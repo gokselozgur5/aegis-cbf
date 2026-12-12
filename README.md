@@ -68,3 +68,28 @@ subject to       L_f h_i(x) + L_g h_i(x) u + alpha_i(h_i(x)) >= 0
 ```
 
 Hard physical barriers (`h_i`) remain unrelaxed wherever feasible, whereas soft stability or secondary objectives (`V_j`) absorb transient conflict via high-penalty slack `delta` (`p >> 1`).
+
+## Determinism & Safety Invariants
+
+All core mathematical crates are specified against hard real-time embedded verification gates.
+
+| Invariant | Target Specification | Verification Gate |
+| :--- | :--- | :--- |
+| Zero Heap Allocation | Strictly `#![no_std]` without `alloc`; all matrices and working sets use `const` generics on the stack. | Bare-metal `thumbv7em-none-eabihf` target check in CI. |
+| Memory & Type Safety | `#![forbid(unsafe_code)]` enforced across `aegis-linalg`, `aegis-qp`, `aegis-cbf`, and `aegis-envelopes`. | Workspace-wide compiler lint denial (`-D warnings`). |
+| Bounded Execution & Fallback | Hard active-set iteration cap (`MAX_ITER`) and non-finite input guard (`NaN` / `Inf`) triggering deterministic braking fallback `u_safe`. | Worst-case iteration bound tests and adversarial input checks. |
+| KKT Optimality & Feasibility | Stationarity and primal feasibility KKT residuals `< 1e-7` (`f64`), alongside dual non-negativity and complementary slackness. | Closed-form KKT residual assertions across randomized QPs. |
+| Ill-Conditioned Regularization | Positive diagonal Tikhonov damping (`eps >= 1e-9`) inside `LDLT` solves for collinear active barriers. | Degenerate multi-surface corner intersection test cases. |
+
+## Milestone Roadmap
+
+| Milestone | Planned Scope |
+| :--- | :--- |
+| `v0.1.0` Fixed-Size Linear Algebra & QP Core | Zero-alloc const-generic matrix primitives, regularized `LDLT` solver, and bounded active-set QP. |
+| `v0.2.0` Control Barrier Function Primitives | Control-affine dynamics traits, first-order and high-order exponential CBFs, and CLF-CBF slack relaxation. |
+| `v0.3.0` Robotics Safety Envelopes | Polyhedral 3D geofences, pairwise velocity-obstacle collision barriers, and actuator saturation constraints. |
+| `v0.4.0` Embedded Verification & C-ABI | Cortex-M `no_std` target verification, deterministic fail-safe fallback policy, and C-ABI safety wrapper. |
+
+## License
+
+Licensed under the MIT License; see [LICENSE](LICENSE) for full terms.
