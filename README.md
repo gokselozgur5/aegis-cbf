@@ -23,9 +23,21 @@ The planned workspace separates pure `#![no_std]` mathematical kernels from host
 | `aegis-linalg` | `#![no_std]` | Const-generic fixed-size stack vectors/matrices, symmetric rank updates, and regularized `LDLT` factorization. |
 | `aegis-qp` | `#![no_std]` | Bounded primal/dual active-set convex QP solver with compile-time state/constraint capacities and KKT diagnostics. |
 | `aegis-cbf` | `#![no_std]` | Control-affine system traits, Lie derivative evaluators, first-order and high-order exponential CBFs, and slack relaxation. |
-| `aegis-envelopes` | `#![no_std]` | Polyhedral 3D keep-in geofences, pairwise velocity-obstacle collision cones, and box/rate actuator constraints. |
+| `aegis-envelopes` | `#![no_std]` | Polyhedral 3D keep-in geofences, pairwise velocity-obstacle collision cones, reciprocal swarm CBFs, and actuator bounds. |
+| `aegis-mpc` | `#![no_std]` | Finite-horizon linear Model Predictive Control and discrete-time LQR/iLQR trajectory reference trackers (`v0.5.0`). |
+| `aegis-geom` | `#![no_std]` | Allocation-free 3D convex GJK separating distance and EPA penetration normal evaluators (`v0.6.0`). |
 | `aegis-ffi` | `#![no_std]` | Deterministic C-ABI wrapper with explicit error codes and panic-free boundary guards for C/C++ flight stacks. |
 | `aegis-cli` | `std` | Closed-loop trajectory simulation harness, KKT residual verifier, and reproducible JSON/CSV benchmark runner. |
+| `aegis-viz` | `wasm32` | Interactive WebAssembly and WebGPU 3D safety polytope and active barrier hyperplane visualizer (`v0.7.0`). |
+
+## Specification Documents
+
+| Document | Scope |
+| :--- | :--- |
+| [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) | Functional requirements (`REQ-001`..`REQ-012`), non-goals, and `#![no_std]` determinism/fallback contracts (`REQ-013`..`REQ-022`). |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Acyclic workspace crate DAG, module ownership boundaries, and const-generic `#![no_std]` trait/struct signatures. |
+| [docs/VERIFICATION.md](docs/VERIFICATION.md) | KKT optimality tolerances, Nagumo forward-invariance Monte Carlo, GJK/EPA gradient checks, and `thumbv7em` CI gates. |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | Sequential milestone plan and quantitative Definition of Done from `v0.1.0` through `v1.0.0`. |
 
 ## Real-Time Safety Filter Pipeline
 
@@ -89,6 +101,10 @@ All core mathematical crates are specified against hard real-time embedded verif
 | `v0.2.0` Control Barrier Function Primitives | Control-affine dynamics traits, first-order and high-order exponential CBFs, and CLF-CBF slack relaxation. |
 | `v0.3.0` Robotics Safety Envelopes | Polyhedral 3D geofences, pairwise velocity-obstacle collision barriers, and actuator saturation constraints. |
 | `v0.4.0` Embedded Verification & C-ABI | Cortex-M `no_std` target verification, deterministic fail-safe fallback policy, and C-ABI safety wrapper. |
+| `v0.5.0` ADMM Solver, Linear MPC & LQR/iLQR Trajectory Tracking | Operator-splitting ADMM QP solver, finite-horizon Model Predictive Control, and discrete LQR/iLQR reference trackers in `no_std`. |
+| `v0.6.0` no_std 3D Convex GJK/EPA Signed-Distance Collision Barriers | Allocation-free Gilbert-Johnson-Keerthi and Expanding Polytope Algorithm 3D signed-distance gradients for convex obstacle CBFs. |
+| `v0.7.0` Multi-Agent Distributed CBF & WebGPU Safety Polytope Studio | Decentralized reciprocal CBF responsibility sharing for `N`-vehicle swarms and WASM/WebGPU 3D safe-set visualizer. |
+| `v1.0.0` Worst-Case Execution Proofs, Reachability Grid & Release | Bounded-iteration certificates, Hamilton-Jacobi offline viability verification harness, and stable 1.0 embedded C-ABI. |
 
 ## License
 
