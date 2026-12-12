@@ -24,3 +24,27 @@ Every convex optimization, barrier forward-invariance, and 3D signed-distance ro
 1. **IEEE-754 Non-Finite Injection:** Inject `f64::NAN`, `f64::INFINITY`, and `f64::NEG_INFINITY` into every public struct field and assert `Err(AegisError::NonFiniteInput)` or `ShieldStatus::FallbackBraking` with zero panics.
 2. **Conflicting Hard Half-Spaces:** Construct empty polytopes (`u >= 2` and `u <= -2`) and verify deterministic emission of `u_safe` clipped to `[u_min, u_max]`.
 3. **Iteration Cap Exhaustion:** Run active-set and ADMM solvers with `max_iter = 1` on multi-constraint problems and assert bounded termination without unbounded looping.
+
+## 3. Repro-First Defect Resolution Protocol
+
+Every numerical, geometric, or safety-invariant defect follows an immutable two-commit verification sequence:
+
+1. **Failing Reproduction Commit:** Isolate the minimal deterministic input (`Mat`, `QpProblem`, or state-action pair) that triggers the KKT violation, non-termination, or barrier breach in an automated unit test.
+2. **Minimal Surgical Fix Commit:** Apply the smallest mathematically sound correction in a separate atomic commit so `git bisect` and reviewers can verify both failure sensitivity and resolution independently.
+
+## 4. Embedded `#![no_std]` & Continuous Integration Gates
+
+Every pull request targeting `main` must pass all five automated gates before merge:
+
+| CI Stage | Command / Target | Pass Criterion |
+| :--- | :--- | :--- |
+| Formatting Gate | `cargo fmt --all -- --check` | Zero formatting diffs across workspace crates. |
+| Strict Lint Gate | `cargo clippy --workspace --all-targets -- -D warnings` | Zero compiler or Clippy warnings; `#![forbid(unsafe_code)]` intact in core crates. |
+| Host Mathematical Suite | `cargo test --workspace` | 100% pass across unit, KKT residual, GJK/EPA gradient, and Monte Carlo invariance tests. |
+| Bare-Metal `no_std` Gate | `cargo check --target thumbv7em-none-eabihf -p aegis-linalg -p aegis-qp -p aegis-cbf -p aegis-envelopes -p aegis-ffi` | Zero `std` or `alloc` leakage on ARM Cortex-M4F/M7F FPU targets (extended to `aegis-mpc` and `aegis-geom` upon creation). |
+| C-ABI Header & Layout Gate | `cargo test -p aegis-ffi` | `#[repr(C)]` struct size/alignment assertions and null-pointer boundary safety checks pass (`v0.4.0+`). |
+
+## 5. Benchmark & Execution-Bound Telemetry (`v0.4.0`..`v1.0.0`)
+
+- **Iteration Histograms:** `aegis-cli` exports worst-case and 99.9th-percentile active-set/ADMM iteration counts across randomized load profiles.
+- **Zero-Allocation Proof:** Bare-metal link checks verify the absence of `#[global_allocator]` symbols in `#![no_std]` safety artifacts.
