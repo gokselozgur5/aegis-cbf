@@ -44,3 +44,49 @@ flowchart TD
 
 - **No Reverse Edges:** Lower mathematical layers (`aegis-linalg`, `aegis-qp`, `aegis-geom`) shall never import higher robotics or I/O layers.
 - **Single Unsafe Perimeter:** Only `aegis-ffi` may validate raw C pointers; all mathematical kernels pass typed Rust references and value arrays.
+
+## 3. Locked Const-Generic `#![no_std]` Contracts
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Mat<const R: usize, const C: usize> {
+    pub data: [[f64; C]; R],
+}
+pub type ColVec<const N: usize> = Mat<N, 1>;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct QpProblem<const N: usize, const M: usize> {
+    pub h: Mat<N, N>,       // Symmetric positive-definite cost matrix H
+    pub c: ColVec<N>,       // Linear objective vector c
+    pub a: Mat<M, N>,       // Inequality constraint matrix A (A z <= b)
+    pub b: ColVec<M>,       // Inequality upper-bound vector b
+    pub active_rows: usize, // Runtime active row count (active_rows <= M)
+}
+
+pub trait ControlAffineSystem<const NX: usize, const NU: usize> {
+    fn drift(&self, x: &ColVec<NX>) -> ColVec<NX>;
+    fn actuation(&self, x: &ColVec<NX>) -> Mat<NX, NU>;
+}
+
+pub trait BarrierConstraint<const NX: usize, const NU: usize> {
+    fn evaluate(&self, x: &ColVec<NX>) -> f64;
+    fn lie_row<S: ControlAffineSystem<NX, NU>>(&self, sys: &S, x: &ColVec<NX>) -> (Mat<1, NU>, f64);
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ShieldStatus {
+    Optimal,
+    SlackRelaxed,
+    FallbackBraking,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AegisError {
+    NonFiniteInput,
+    NotPositiveDefinite,
+    ActiveRowCapacityExceeded,
+    IterationLimitReached,
+    PrimalInfeasible,
+    KktResidualViolation,
+}
+```
