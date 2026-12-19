@@ -6,8 +6,11 @@ impl<const N: usize, const M: usize> QpProblem<N, M> {
     ///
     /// Every nonconstant populated inequality must hold strictly. Satisfied
     /// constant inequalities are redundant. A zero budget checks the origin.
+    /// A negative constant bound or contradictory pair of opposite rows proves
+    /// primal infeasibility. Other unsuccessful searches can exhaust the budget.
     pub fn feasible_start(&self, max_iterations: usize) -> Result<ColVec<N>, AegisError> {
         self.validate()?;
+        self.check_infeasibility()?;
         let mut point = Mat { data: [[0.0]; N] };
         let mut remaining = max_iterations;
         loop {
@@ -15,9 +18,6 @@ impl<const N: usize, const M: usize> QpProblem<N, M> {
             for (row, &[bound]) in self.a.data[..self.active_rows].iter().zip(&self.b.data) {
                 let scale = row.iter().fold(0.0_f64, |max, a| max.max(a.abs()));
                 if scale == 0.0 {
-                    if bound < 0.0 {
-                        return Err(AegisError::PrimalInfeasible);
-                    }
                     continue;
                 }
                 let value: f64 = row.iter().zip(&point.data).map(|(&a, &[x])| a * x).sum();
@@ -45,5 +45,23 @@ impl<const N: usize, const M: usize> QpProblem<N, M> {
                 return Err(AegisError::NonFiniteInput);
             }
         }
+    }
+
+    fn check_infeasibility(&self) -> Result<(), AegisError> {
+        let rows = &self.a.data[..self.active_rows];
+        let bounds = &self.b.data[..self.active_rows];
+        for (index, (row, &[bound])) in rows.iter().zip(bounds).enumerate() {
+            if bound < 0.0 && row.iter().all(|&a| a == 0.0) {
+                return Err(AegisError::PrimalInfeasible);
+            }
+            // Adding opposite rows gives a zero left-hand side. Compare bounds
+            // without adding them, so rounding cannot erase a contradiction.
+            for (other, &[other_bound]) in rows[..index].iter().zip(bounds) {
+                if bound < -other_bound && row.iter().zip(other).all(|(&a, &b)| a == -b) {
+                    return Err(AegisError::PrimalInfeasible);
+                }
+            }
+        }
+        Ok(())
     }
 }
