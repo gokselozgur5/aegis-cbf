@@ -73,7 +73,7 @@ fn rejects_constant_term_rounded_to_zero() {
     let mut coefficients = [-9.0; 4];
     let result = expand_poles(&[-1e-200, -1e-200], &mut coefficients);
     assert_eq!(coefficients, [-9.0; 4]);
-    assert!(result.is_err());
+    assert_eq!(result, Err(PoleError::ConstantTermUnderflow));
 }
 
 #[test]
