@@ -165,3 +165,52 @@ fn rejects_overflow_in_each_residual_computation() {
         );
     }
 }
+
+#[test]
+fn combines_multiple_rows_in_stationarity() {
+    let qp = QpProblem {
+        h: Mat {
+            data: [[2.0, 0.0], [0.0, 4.0]],
+        },
+        c: Mat {
+            data: [[-3.0], [-15.0]],
+        },
+        a: Mat {
+            data: [[1.0, 2.0], [-2.0, 1.0]],
+        },
+        b: Mat {
+            data: [[5.0], [0.0]],
+        },
+        active_rows: 2,
+    };
+    let z = Mat {
+        data: [[1.0], [2.0]],
+    };
+    let lambda = Mat {
+        data: [[3.0], [1.0]],
+    };
+    assert_eq!(
+        qp.kkt_residuals(&z, &lambda),
+        Ok(KktResiduals {
+            min_multiplier: 1.0,
+            ..OPTIMUM
+        })
+    );
+}
+
+#[test]
+fn applies_strict_residual_limits_and_inclusive_dual_limit() {
+    let mut residuals = KktResiduals {
+        min_multiplier: -1e-9,
+        ..OPTIMUM
+    };
+    assert!(residuals.passes());
+    residuals.stationarity = 1e-7;
+    assert!(!residuals.passes());
+    residuals.stationarity = 0.0;
+    residuals.primal_violation = 1e-7;
+    assert!(!residuals.passes());
+    residuals.primal_violation = 0.0;
+    residuals.complementarity = 1e-7;
+    assert!(!residuals.passes());
+}
