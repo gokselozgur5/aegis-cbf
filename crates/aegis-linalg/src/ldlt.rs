@@ -135,10 +135,18 @@ fn factor<const N: usize>(matrix: &Mat<N, N>, damping: f64) -> Result<Ldlt<N>, A
         // Scale accumulated roundoff by z^T diag(A + damping I) z.
         // Accumulate ratios to the pivot so the unscaled bound cannot overflow.
         let limit = (4.0 * row.max(1) as f64 * f64::EPSILON).recip();
+        // Coupled subnormal products still round to the smallest representable
+        // step, so use the normal-range boundary to bound that absolute error.
+        let coupled = prefix.iter().any(|&entry| entry != 0.0);
         let mut scale = 0.0;
         for (index, &weight) in weights[..=row].iter().enumerate() {
             let diagonal = matrix.data[index][index] + damping;
-            let ratio = diagonal_ratio(diagonal, weight.abs(), pivot);
+            let error_scale = if coupled {
+                diagonal.max(f64::MIN_POSITIVE)
+            } else {
+                diagonal
+            };
+            let ratio = diagonal_ratio(error_scale, weight.abs(), pivot);
             if !ratio.is_finite() || ratio >= limit - scale {
                 return Err(AegisError::NotPositiveDefinite);
             }
@@ -154,7 +162,8 @@ fn factor<const N: usize>(matrix: &Mat<N, N>, damping: f64) -> Result<Ldlt<N>, A
 ///
 /// Returns `NonFiniteInput` for non-finite entries or arithmetic overflow
 /// and `NotPositiveDefinite` for asymmetry or a nonpositive pivot, including
-/// positive residuals within the relative roundoff threshold.
+/// positive residuals within the roundoff threshold. Coupled subnormal
+/// pivots may be unresolved at the available floating-point precision.
 pub fn ldlt<const N: usize>(matrix: &Mat<N, N>) -> Result<Ldlt<N>, AegisError> {
     factor(matrix, 0.0)
 }
