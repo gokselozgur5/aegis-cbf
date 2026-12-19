@@ -1,11 +1,13 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+mod bounds;
 mod condense;
 mod cost;
 mod model;
 mod prediction;
 
+pub use bounds::{BoxBounds, CondensedBounds};
 pub use condense::{AffineState, CondenseError, PredictionMap};
 pub use cost::{CondensedCost, TrackingTerm};
 pub use model::{LinearModel, PredictionError};
