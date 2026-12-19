@@ -72,3 +72,30 @@ impl<const D: usize> TrackingTerm<D> {
         })
     }
 }
+
+impl<const N: usize> CondensedCost<N> {
+    /// Sums objective coefficients, rejecting nonfinite results.
+    pub fn checked_add(mut self, other: Self) -> Result<Self, crate::CondenseError> {
+        let left = self
+            .hessian
+            .data
+            .iter_mut()
+            .flatten()
+            .chain(self.linear.data.iter_mut().flatten())
+            .chain(core::iter::once(&mut self.constant));
+        let right = other
+            .hessian
+            .data
+            .into_iter()
+            .flatten()
+            .chain(other.linear.data.into_iter().flatten())
+            .chain(core::iter::once(other.constant));
+        for (left, right) in left.zip(right) {
+            *left += right;
+            if !left.is_finite() {
+                return Err(crate::CondenseError::NonFinite);
+            }
+        }
+        Ok(self)
+    }
+}
