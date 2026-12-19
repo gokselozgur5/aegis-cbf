@@ -38,3 +38,14 @@ fn multiplies_matrices_and_column_vectors() {
         })
     );
 }
+
+#[test]
+fn rejects_non_finite_products() {
+    let matrix = Mat { data: [[f64::MAX]] };
+    for value in [f64::NAN, 2.0] {
+        assert_eq!(
+            matrix.matmul(&Mat { data: [[value]] }),
+            Err(AegisError::NonFiniteInput)
+        );
+    }
+}
