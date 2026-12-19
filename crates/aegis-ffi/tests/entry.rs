@@ -113,3 +113,52 @@ fn invalid_buffers_preserve_output() {
         assert_eq!(input.state, [1., 2., 3., 4.]);
     }
 }
+
+#[test]
+fn numeric_validation_precedes_solver_failure() {
+    let invalid_cases: [fn(&mut ShieldWorkspace, &mut ShieldInput); 10] = [
+        |_, input| input.state[3] = f64::INFINITY,
+        |_, input| input.lower[0] = f64::NAN,
+        |_, input| input.upper[0] = -3.0,
+        |_, input| input.braking[0] = 3.0,
+        |_, input| input.phase_one_budget = ShieldInput::MAX_BUDGET + 1,
+        |workspace, _| workspace.active_rows = 9,
+        |workspace, _| workspace.h[3][3] = f64::NAN,
+        |workspace, _| workspace.c[3] = f64::NAN,
+        |workspace, _| workspace.a[15][3] = f64::INFINITY,
+        |workspace, _| workspace.b[15] = f64::NAN,
+    ];
+    let (mut workspace, input) = fixture();
+    workspace.h = [[0.; 4]; 4];
+    let mut output = [99.; 4];
+    assert_eq!(
+        invoke(&workspace, &input, &mut output),
+        ShieldStatus::Fallback as i32
+    );
+    assert_eq!(output, input.braking);
+
+    for invalidate in invalid_cases {
+        let (mut workspace, mut input) = fixture();
+        workspace.h = [[0.; 4]; 4];
+        invalidate(&mut workspace, &mut input);
+        let mut output = [99.; 4];
+        assert_eq!(
+            invoke(&workspace, &input, &mut output),
+            ShieldStatus::InvalidInput as i32
+        );
+        assert_eq!(output, [99.; 4]);
+    }
+}
+
+#[test]
+fn exhausted_step_writes_configured_braking() {
+    let (workspace, mut input) = fixture();
+    input.iteration_budget = 0;
+    input.braking = [-0.5, 0.25, 0.0, 0.25];
+    let mut output = [99.; 4];
+    assert_eq!(
+        invoke(&workspace, &input, &mut output),
+        ShieldStatus::Exhausted as i32
+    );
+    assert_eq!(output, input.braking);
+}
