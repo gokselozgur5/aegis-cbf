@@ -52,7 +52,7 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
 
     /// Solves with the same budgets and reports each accepted transition.
     ///
-    /// Advance fractions describe the actual step after any feasibility backoff.
+    /// Advance fractions include feasibility backoff, before active-row correction.
     /// Blocker and release indices refer to the original inequality rows.
     pub fn solve_active_set_with_trace(
         &self,
@@ -132,7 +132,20 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
             for ([value], &[delta]) in candidate.data.iter_mut().zip(&direction.data) {
                 *value += fraction * delta;
             }
-            match self.validate_warm_start(&candidate, active, TIGHTNESS, RANK) {
+            let mut validation = self.validate_warm_start(&candidate, active, TIGHTNESS, RANK);
+            // Each correction can affect other rows, so validate the entire point again.
+            for _ in active {
+                let Err(WarmStartError::Infeasible { row }) = validation else {
+                    break;
+                };
+                if !active.contains(&row) {
+                    break;
+                }
+                self.restore_active_bound(&mut candidate, row)
+                    .map_err(ActiveSetError::Step)?;
+                validation = self.validate_warm_start(&candidate, active, TIGHTNESS, RANK);
+            }
+            match validation {
                 Ok(()) => {
                     *primal = candidate;
                     return Ok(fraction);
@@ -144,5 +157,32 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
                 Err(error) => return Err(ActiveSetError::Step(error)),
             }
         }
+    }
+
+    fn restore_active_bound(
+        &self,
+        candidate: &mut ColVec<N>,
+        row: usize,
+    ) -> Result<(), WarmStartError> {
+        let coefficients = &self.a.data[row];
+        let (pivot, &coefficient) = coefficients
+            .iter()
+            .enumerate()
+            .filter(|&(_, &value)| value != 0.0)
+            .max_by(|(_, a), (_, b)| a.abs().total_cmp(&b.abs()))
+            .ok_or(WarmStartError::ZeroRow { row })?;
+        let remainder: f64 = coefficients
+            .iter()
+            .zip(&candidate.data)
+            .enumerate()
+            .filter(|&(column, _)| column != pivot)
+            .map(|(_, (&a, &[x]))| a * x)
+            .sum();
+        let boundary = (self.b.data[row][0] - remainder) / coefficient;
+        if !boundary.is_finite() {
+            return Err(WarmStartError::NonFiniteArithmetic { row });
+        }
+        candidate.data[pivot][0] = boundary;
+        Ok(())
     }
 }
