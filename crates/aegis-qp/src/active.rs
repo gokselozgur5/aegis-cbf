@@ -141,7 +141,7 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
                 if !active.contains(&row) {
                     break;
                 }
-                self.restore_active_bound(&mut candidate, row)
+                self.restore_active_bound(&mut candidate, row, active)
                     .map_err(ActiveSetError::Step)?;
                 validation = self.validate_warm_start(&candidate, active, TIGHTNESS, RANK);
             }
@@ -163,14 +163,34 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
         &self,
         candidate: &mut ColVec<N>,
         row: usize,
+        active: &[usize],
     ) -> Result<(), WarmStartError> {
         let coefficients = &self.a.data[row];
-        let (pivot, &coefficient) = coefficients
+        let (mut pivot, &largest) = coefficients
             .iter()
             .enumerate()
             .filter(|&(_, &value)| value != 0.0)
             .max_by(|(_, a), (_, b)| a.abs().total_cmp(&b.abs()))
             .ok_or(WarmStartError::ZeroRow { row })?;
+        if active.len() > 1 {
+            // Prefer a coordinate whose inward motion preserves the other faces.
+            // Compare relative magnitudes without multiplying subnormal coefficients.
+            if let Some((inward, _)) = coefficients
+                .iter()
+                .enumerate()
+                .filter(|&(column, &value)| {
+                    value.abs() / largest.abs() > RANK
+                        && active.iter().all(|&face| {
+                            let other = self.a.data[face][column];
+                            other == 0.0 || other.is_sign_positive() == value.is_sign_positive()
+                        })
+                })
+                .max_by(|(_, a), (_, b)| a.abs().total_cmp(&b.abs()))
+            {
+                pivot = inward;
+            }
+        }
+        let coefficient = coefficients[pivot];
         let remainder: f64 = coefficients
             .iter()
             .zip(&candidate.data)
@@ -179,7 +199,18 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
             .map(|(_, (&a, &[x]))| a * x)
             .sum();
         let bound = self.b.data[row][0];
-        candidate.data[pivot][0] = (bound - remainder) / coefficient;
+        let coordinate = &mut candidate.data[pivot][0];
+        let restored = (bound - remainder) / coefficient;
+        if active.len() > 1 && restored.is_finite() {
+            // Reordering the dot product for reconstruction can round outward.
+            *coordinate = if coefficient > 0.0 {
+                coordinate.min(restored)
+            } else {
+                coordinate.max(restored)
+            };
+        } else {
+            *coordinate = restored;
+        }
 
         // Reconstruction can round outside the original inequality. Check with
         // the same accumulation order as warm-start validation before nudging.
