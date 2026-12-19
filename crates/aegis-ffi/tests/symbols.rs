@@ -42,3 +42,50 @@ fn permits_core_and_ffi_symbols() {
         assert!(!uses_heap_or_std(symbol), "rejected safe symbol {symbol}");
     }
 }
+
+#[derive(Debug, PartialEq, Eq)]
+enum SymbolError<'a> {
+    Empty,
+    Malformed(&'a str),
+    Forbidden(&'a str),
+    MissingExport,
+}
+
+fn scan_symbols(output: &str) -> Result<(), SymbolError<'_>> {
+    let mut seen = false;
+    let mut exported = false;
+    for line in output.lines().map(str::trim) {
+        if line.is_empty() || line.ends_with(':') {
+            continue;
+        }
+
+        let record = line.split_once(char::is_whitespace);
+        let (kind, symbol) = match record {
+            Some((address, rest)) if address.bytes().all(|byte| byte.is_ascii_hexdigit()) => {
+                rest.trim_start().split_once(char::is_whitespace)
+            }
+            _ => record,
+        }
+        .filter(|(kind, symbol)| kind.len() == 1 && !symbol.trim().is_empty())
+        .ok_or(SymbolError::Malformed(line))?;
+        let symbol = symbol.trim();
+        seen = true;
+        if uses_heap_or_std(symbol) {
+            return Err(SymbolError::Forbidden(symbol));
+        }
+        exported |= kind == "T" && symbol == "aegis_shield_step";
+    }
+    if !seen {
+        return Err(SymbolError::Empty);
+    }
+    if !exported {
+        return Err(SymbolError::MissingExport);
+    }
+    Ok(())
+}
+
+#[test]
+fn detects_forbidden_archive_symbols() {
+    let output = "00000000 T aegis_shield_step\n         U malloc\n";
+    assert_eq!(scan_symbols(output), Err(SymbolError::Forbidden("malloc")));
+}
