@@ -84,3 +84,31 @@ fn factor_refreshes_for_coefficients_row_count_and_each_penalty() {
     problem.active_rows = 0;
     assert_eq!(pivot(&problem, 2.0, 2.0), 5.0);
 }
+
+#[test]
+fn rejects_invalid_penalties_and_recovers_after_singular_refactor() {
+    let mut cache = aegis_qp::AdmmPrimal::default();
+    let mut problem = scalar_problem();
+    let original = *cache.factor(&problem, 1.0, 1.0).unwrap();
+    for invalid in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        assert_eq!(
+            cache.factor(&problem, invalid, 1.0),
+            Err(AdmmError::InvalidPenalty)
+        );
+        assert_eq!(
+            cache.factor(&problem, 1.0, invalid),
+            Err(AdmmError::InvalidPenalty)
+        );
+    }
+
+    problem.h.data[0][0] = -2.0;
+    assert_eq!(
+        cache.factor(&problem, 1.0, 1.0),
+        Err(AdmmError::LinearAlgebra(AegisError::NotPositiveDefinite))
+    );
+    assert_eq!(cache.factor(&scalar_problem(), 1.0, 1.0), Ok(&original));
+    assert_eq!(
+        cache.factor(&problem, 1.0, 2.0).unwrap().diagonal().data,
+        [[1.0]]
+    );
+}
