@@ -2,7 +2,8 @@ use aegis_cbf::fallback::{FallbackReason, FilterOutcome};
 
 /// Stable signed 32-bit status codes for the C interface.
 ///
-/// Every status other than `Optimal` describes an outcome that selected braking.
+/// The C entry point leaves output untouched for `InvalidInput`. Other
+/// non-optimal statuses write the configured braking control.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(i32)]
 pub enum ShieldStatus {
@@ -10,7 +11,7 @@ pub enum ShieldStatus {
     Optimal = 0,
     /// The shield selected braking after another solve or control check failure.
     Fallback = 1,
-    /// Input was nonfinite or exceeded the available row capacity.
+    /// The C boundary rejected a buffer or an input value.
     InvalidInput = 2,
     /// The hard constraints were infeasible.
     Infeasible = 3,
