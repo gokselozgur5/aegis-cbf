@@ -48,3 +48,51 @@ fn reports_indefinite_pivot_without_overwriting_destination() {
     );
     assert_eq!(destination, original);
 }
+
+#[test]
+fn factors_extreme_positive_diagonals() {
+    for pivot in [f64::from_bits(1), f64::MIN_POSITIVE, f64::MAX] {
+        let factors = cholesky(&Mat { data: [[pivot]] }).unwrap();
+        let root = factors.lower().data[0][0];
+        assert!((root / pivot.sqrt() - 1.0).abs() <= f64::EPSILON);
+    }
+}
+
+#[test]
+fn distinguishes_validation_failures_from_pivot_rejection() {
+    use aegis_linalg::AegisError;
+
+    let asymmetric = Mat {
+        data: [[2.0, 0.0], [1.0, 2.0]],
+    };
+    assert_eq!(
+        cholesky(&asymmetric),
+        Err(CholeskyError::Validation(AegisError::NotPositiveDefinite))
+    );
+    assert_eq!(
+        cholesky(&Mat { data: [[f64::NAN]] }),
+        Err(CholeskyError::Validation(AegisError::NonFiniteInput))
+    );
+    assert_eq!(
+        cholesky(&Mat { data: [[0.0]] }),
+        Err(CholeskyError::NonPositivePivot { index: 0 })
+    );
+}
+
+#[test]
+fn solve_failure_preserves_destination() {
+    use aegis_linalg::AegisError;
+
+    let matrix = Mat {
+        data: [[f64::MIN_POSITIVE]],
+    };
+    let original = Mat { data: [[7.0]] };
+    let mut destination = original;
+    for rhs in [f64::NAN, 8.0] {
+        assert_eq!(
+            cholesky_solve_into(&matrix, &Mat { data: [[rhs]] }, &mut destination),
+            Err(CholeskyError::Validation(AegisError::NonFiniteInput))
+        );
+        assert_eq!(destination, original);
+    }
+}
