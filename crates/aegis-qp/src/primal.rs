@@ -16,6 +16,19 @@ impl<const N: usize, const M: usize> AdmmPrimal<N, M> {
         z: &ColVec<M>,
         y: &ColVec<M>,
     ) -> Result<ColVec<N>, AdmmError> {
+        self.solve_step(problem, (rho, sigma), x, (z, y), |split, dual| {
+            rho * split - dual
+        })
+    }
+
+    pub(crate) fn solve_step(
+        &mut self,
+        problem: &QpProblem<N, M>,
+        (rho, sigma): (f64, f64),
+        x: &ColVec<N>,
+        (z, y): (&ColVec<M>, &ColVec<M>),
+        weight: impl Fn(f64, f64) -> f64,
+    ) -> Result<ColVec<N>, AdmmError> {
         if !is_finite(x) || !is_finite(z) || !is_finite(y) {
             return Err(AegisError::NonFiniteInput.into());
         }
@@ -29,7 +42,7 @@ impl<const N: usize, const M: usize> AdmmPrimal<N, M> {
             .zip(z.data)
             .zip(y.data)
         {
-            let weight = rho * split - dual;
+            let weight = weight(split, dual);
             if !weight.is_finite() {
                 return Err(AegisError::NonFiniteInput.into());
             }
