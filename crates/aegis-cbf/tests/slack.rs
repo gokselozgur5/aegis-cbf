@@ -70,3 +70,52 @@ fn solves_conflicting_tracking_and_hard_bound() {
     assert_eq!(z, [0.0, 1.0]);
     assert!(tracking[0] * u > tracking_bound);
 }
+
+#[test]
+fn rejects_invalid_weights_and_penalty_overflow() {
+    use aegis_cbf::slack::SlackError;
+
+    for weight in [0.0, -0.0, -1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert_eq!(
+            HARD.with_lyapunov_slack::<2, 4>(TRACKING, weight),
+            Err(SlackError::InvalidWeight)
+        );
+    }
+    assert_eq!(
+        HARD.with_lyapunov_slack::<2, 4>(TRACKING, f64::MAX),
+        Err(SlackError::PenaltyOverflow)
+    );
+    let qp = HARD
+        .with_lyapunov_slack::<2, 4>(TRACKING, f64::MAX / 2.0)
+        .unwrap();
+    assert_eq!(qp.h.data[1][1], f64::MAX);
+}
+
+#[test]
+fn rejects_invalid_variable_count_and_row_capacity() {
+    use aegis_cbf::slack::SlackError;
+
+    assert_eq!(
+        HARD.with_lyapunov_slack::<1, 4>(TRACKING, 1.0),
+        Err(SlackError::InvalidDimensions)
+    );
+    assert_eq!(
+        HARD.with_lyapunov_slack::<3, 4>(TRACKING, 1.0),
+        Err(SlackError::InvalidDimensions)
+    );
+    assert_eq!(
+        HARD.with_lyapunov_slack::<2, 3>(TRACKING, 1.0),
+        Err(SlackError::InvalidDimensions)
+    );
+    for active_rows in [4, usize::MAX] {
+        let hard = QpCoefficients {
+            active_rows,
+            ..HARD
+        };
+        assert_eq!(
+            hard.with_lyapunov_slack::<2, 6>(TRACKING, 1.0),
+            Err(SlackError::InvalidDimensions)
+        );
+        assert_eq!(hard.active_rows, active_rows);
+    }
+}
