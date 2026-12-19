@@ -1,5 +1,5 @@
-use aegis_linalg::{ColVec, Mat};
-use aegis_qp::QpProblem;
+use aegis_linalg::{AegisError, ColVec, Mat};
+use aegis_qp::{DirectionError, QpProblem, WarmStartError};
 
 const PRIMAL: ColVec<3> = Mat {
     data: [[1.0], [0.0], [0.0]],
@@ -46,4 +46,37 @@ fn two_active_planes_match_kkt_solution() {
     let x = 5.0 / 7.0;
     assert_vector(result.step, [x, -x, x]);
     assert_vector(result.multipliers, [4.0 - 2.0 * x, 0.0, -1.0 - 3.0 * x]);
+}
+
+#[test]
+fn empty_working_set_matches_unconstrained_direction() {
+    let qp = problem();
+    let result = qp.search_direction(&PRIMAL, &[], 0.0, 1e-12).unwrap();
+    assert_vector(result.step, [-1.0 / 11.0, -7.0 / 11.0, 2.0]);
+    assert_vector(result.multipliers, [0.0; 3]);
+}
+
+#[test]
+fn rejects_invalid_working_sets_and_dimensions() {
+    let mut qp = problem();
+    qp.a.data[0] = [2.0, 2.0, 0.0];
+    qp.b.data[0] = [2.0];
+    for (active, error) in [
+        (&[2, 0][..], WarmStartError::DependentRow { row: 0 }),
+        (&[2, 2][..], WarmStartError::DuplicateRow { row: 2 }),
+        (&[3][..], WarmStartError::RowOutOfRange { row: 3 }),
+        (&[0, 1, 2, 3][..], WarmStartError::TooManyActiveRows),
+    ] {
+        assert_eq!(
+            qp.search_direction(&PRIMAL, active, 0.0, 1e-12),
+            Err(DirectionError::InvalidWarmStart(error))
+        );
+    }
+    qp.active_rows = 4;
+    assert_eq!(
+        qp.search_direction(&PRIMAL, &[], 0.0, 1e-12),
+        Err(DirectionError::InvalidWarmStart(
+            WarmStartError::InvalidProblem(AegisError::ActiveRowCapacityExceeded)
+        ))
+    );
 }
