@@ -47,3 +47,44 @@ fn finite_exhausted_budget_writes_braking() {
     let expected = [GUARDED_OUTPUT[0], input.braking, GUARDED_OUTPUT[2]];
     assert_eq!(guarded, expected);
 }
+
+#[test]
+fn rejects_nonfinite_in_every_float_slot() {
+    let expected = GUARDED_OUTPUT.map(|row| row.map(f64::to_bits));
+    for slot in 0..120 {
+        for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let (mut workspace, mut input) = fixture();
+            let fields: [(&str, &mut [f64]); 9] = [
+                ("state", &mut input.state),
+                ("nominal", &mut input.nominal),
+                ("lower", &mut input.lower),
+                ("upper", &mut input.upper),
+                ("braking", &mut input.braking),
+                ("h", workspace.h.as_flattened_mut()),
+                ("c", &mut workspace.c),
+                ("a", workspace.a.as_flattened_mut()),
+                ("b", &mut workspace.b),
+            ];
+            let (field, index, coefficient) = fields
+                .into_iter()
+                .flat_map(|(name, values)| {
+                    values
+                        .iter_mut()
+                        .enumerate()
+                        .map(move |(index, coefficient)| (name, index, coefficient))
+                })
+                .nth(slot)
+                .expect("the C inputs contain 120 floating-point slots");
+            *coefficient = value;
+
+            let mut guarded = GUARDED_OUTPUT;
+            let status = invoke(&workspace, &input, &mut guarded[1]);
+            assert_eq!(status, 2, "{field}[{index}] = {value:?}");
+            assert_eq!(
+                guarded.map(|row| row.map(f64::to_bits)),
+                expected,
+                "{field}[{index}] = {value:?} changed output or guard bytes"
+            );
+        }
+    }
+}
