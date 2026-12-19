@@ -46,3 +46,39 @@ fn identifies_missing_constraints_and_inconsistent_dimensions() {
         },
     );
 }
+
+#[test]
+fn rejects_malformed_or_nonfinite_numbers_at_their_json_path() {
+    for number in ["NaN", "1e999", "null"] {
+        let json = VALID.replace("[1.0, 0.0]", &format!("[{number}, 0.0]"));
+        let ScenarioError::Json(error) = load_scenario(&json).unwrap_err() else {
+            panic!("expected a JSON error for {number}");
+        };
+        assert_eq!(error.path().to_string(), "initial_state[0]");
+    }
+}
+
+#[test]
+fn rejects_unknown_and_duplicate_fields() {
+    for extra in [r#""unknown": 2,"#, r#""state_dim": 2,"#] {
+        let json = VALID.replacen('{', &format!("{{{extra}"), 1);
+        assert!(matches!(load_scenario(&json), Err(ScenarioError::Json(_))));
+    }
+}
+
+#[test]
+fn rejects_wrong_root_trailing_data_and_oversized_documents() {
+    assert!(matches!(
+        load_scenario("[]"),
+        Err(ScenarioError::ExpectedObject)
+    ));
+    assert!(matches!(
+        load_scenario(&format!("{VALID} {{}}")),
+        Err(ScenarioError::TrailingData(_))
+    ));
+    let oversized = " ".repeat(aegis_cli::scenario::MAX_SCENARIO_BYTES + 1);
+    assert!(matches!(
+        load_scenario(&oversized),
+        Err(ScenarioError::InputTooLarge)
+    ));
+}
