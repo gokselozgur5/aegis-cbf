@@ -120,3 +120,33 @@ fn rejects_invalid_actuator_and_time_settings() {
         assert_invalid(&VALID.replace(original, replacement), field, reason);
     }
 }
+
+#[test]
+fn rejects_inconsistent_or_invalid_keep_in_constraints() {
+    for (row, state, reason) in [
+        (
+            "[1.0]",
+            "[1.0, 0.0]",
+            FieldError::Length {
+                expected: 2,
+                actual: 1,
+            },
+        ),
+        ("[0, 0]", "[1.0, 0.0]", FieldError::ZeroConstraintRow),
+        (
+            "[2, 0]",
+            "[1.0, 0.0]",
+            FieldError::InitialStateOutsideConstraint,
+        ),
+        (
+            "[1e308, 0]",
+            "[2.0, 0.0]",
+            FieldError::UnrepresentableProjection,
+        ),
+    ] {
+        let json = VALID
+            .replacen("[1.0, 0.0]", state, 1)
+            .replace("[[1.0, 0.0]]", &format!("[{row}]"));
+        assert_invalid(&json, "constraints[0]", reason);
+    }
+}
