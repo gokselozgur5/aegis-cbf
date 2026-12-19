@@ -10,6 +10,7 @@ use std::process::{Command, Output};
 enum ProbeError {
     Io(io::Error),
     MissingNativeLibraries,
+    MissingCases(Vec<&'static str>),
     Command {
         stage: &'static str,
         output: Output,
@@ -27,6 +28,7 @@ impl fmt::Debug for ProbeError {
             Self::MissingNativeLibraries => {
                 formatter.write_str("rustc did not report its native static link flags")
             }
+            Self::MissingCases(cases) => write!(formatter, "missing C cases: {}", cases.join(", ")),
             Self::Launch { stage, error } => write!(formatter, "{stage}: {error}"),
             Self::Command { stage, output } => write!(
                 formatter,
@@ -314,6 +316,43 @@ int main(void) {
     BAD_WORKSPACE("nonfinite inactive row bound", b[15], NAN);
 "#;
 
+const EXPECTED_CASES: &[&str] = &[
+    "0 optimal interior",
+    "0 optimal at row and budget limits",
+    "1 fallback on singular Hessian",
+    "3 infeasible zero row",
+    "4 exhausted active-set budget",
+    "4 exhausted feasible-start budget",
+    "2 null workspace",
+    "2 null input",
+    "2 null output",
+    "2 short workspace",
+    "2 long input",
+    "2 short output",
+    "2 misaligned workspace",
+    "2 misaligned input",
+    "2 misaligned output",
+    "2 workspace address overflow",
+    "2 workspace overlaps input",
+    "2 output overlaps workspace",
+    "2 output overlaps input",
+    "2 nonfinite state",
+    "2 nonfinite nominal",
+    "2 nonfinite lower bound",
+    "2 nonfinite upper bound",
+    "2 nonfinite braking",
+    "2 reversed bounds",
+    "2 braking outside bounds",
+    "2 oversized feasible-start budget",
+    "2 oversized active-set budget",
+    "2 centered cost overflow",
+    "2 too many active rows",
+    "2 nonfinite Hessian",
+    "2 nonfinite linear cost",
+    "2 nonfinite inactive row coefficient",
+    "2 nonfinite inactive row bound",
+];
+
 #[test]
 fn c_caller_observes_shield_contract() -> Result<(), ProbeError> {
     let scratch = Scratch::new()?;
@@ -323,9 +362,18 @@ fn c_caller_observes_shield_contract() -> Result<(), ProbeError> {
     )?;
     compile_rust_libraries(&scratch)?;
     link_caller(&scratch)?;
-    run(
+    let output = run(
         "execute C caller",
         &mut Command::new(scratch.0.join("caller")),
     )?;
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let missing: Vec<_> = EXPECTED_CASES
+        .iter()
+        .copied()
+        .filter(|expected| !stdout.lines().any(|actual| actual == *expected))
+        .collect();
+    if !missing.is_empty() {
+        return Err(ProbeError::MissingCases(missing));
+    }
     Ok(())
 }
