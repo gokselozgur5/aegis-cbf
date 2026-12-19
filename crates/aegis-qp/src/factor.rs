@@ -20,6 +20,13 @@ impl<const N: usize, const M: usize> QpProblem<N, M> {
     pub fn factor_admm_primal(&self, rho: f64, sigma: f64) -> Result<Ldlt<N>, AdmmError> {
         self.validate()?;
         validate_penalties(rho, sigma)?;
+        for (row, entries) in self.h.data.iter().enumerate() {
+            for (column, &value) in entries[..row].iter().enumerate() {
+                if value != self.h.data[column][row] {
+                    return Err(AegisError::NotPositiveDefinite.into());
+                }
+            }
+        }
         let mut system = self.h;
         for (index, row) in system.data.iter_mut().enumerate() {
             row[index] += sigma;
@@ -36,7 +43,7 @@ impl<const N: usize, const M: usize> QpProblem<N, M> {
     }
 }
 
-pub(crate) fn validate_penalties(rho: f64, sigma: f64) -> Result<(), AdmmError> {
+fn validate_penalties(rho: f64, sigma: f64) -> Result<(), AdmmError> {
     if rho.is_finite() && rho > 0.0 && sigma.is_finite() && sigma > 0.0 {
         Ok(())
     } else {
