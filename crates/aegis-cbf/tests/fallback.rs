@@ -88,3 +88,52 @@ fn selects_exact_braking_and_recovers_after_each_failure() {
         assert_bounded_optimum(filter.filter(&vector([0.0]), problem, 8, 16));
     }
 }
+
+#[test]
+fn rejects_invalid_configuration_before_solving() {
+    use aegis_cbf::fallback::BrakingConfigError::*;
+
+    let lower = vector([-1.0, -3.0]);
+    let upper = vector([2.0, 0.5]);
+    for (lower, upper, braking, error) in [
+        (
+            vector([f64::NEG_INFINITY, -3.0]),
+            upper,
+            BRAKING,
+            NonFinite { channel: 0 },
+        ),
+        (
+            lower,
+            vector([2.0, f64::INFINITY]),
+            BRAKING,
+            NonFinite { channel: 1 },
+        ),
+        (
+            lower,
+            upper,
+            vector([-0.75, f64::NAN]),
+            NonFinite { channel: 1 },
+        ),
+        (
+            lower,
+            vector([2.0, -4.0]),
+            BRAKING,
+            ReversedBounds { channel: 1 },
+        ),
+        (
+            lower,
+            upper,
+            vector([-1.25, 0.25]),
+            BrakingOutOfBounds { channel: 0 },
+        ),
+        (
+            lower,
+            upper,
+            vector([-0.75, 0.75]),
+            BrakingOutOfBounds { channel: 1 },
+        ),
+    ] {
+        assert_eq!(BrakingFilter::new(lower, upper, braking), Err(error));
+    }
+    assert!(BrakingFilter::new(lower, upper, vector([-1.0, 0.5])).is_ok());
+}
