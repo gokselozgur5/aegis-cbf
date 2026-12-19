@@ -16,9 +16,10 @@ pub unsafe extern "C" fn aegis_shield_step(
     workspace_bytes: usize,
     input: *const ShieldInput,
     input_bytes: usize,
-    output: *mut [f64; 4],
+    output: *mut f64,
     output_bytes: usize,
 ) -> i32 {
+    let output = output.cast::<[f64; 4]>();
     let buffers = || -> Result<(), BufferError> {
         disjoint([
             range(workspace, workspace_bytes)?,
