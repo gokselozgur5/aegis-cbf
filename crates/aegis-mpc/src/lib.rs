@@ -12,6 +12,6 @@ mod riccati;
 pub use bounds::{BoxBounds, CondensedBounds};
 pub use condense::{AffineState, CondenseError, PredictionMap};
 pub use cost::{CondensedCost, TrackingTerm};
-pub use lqr::{LqrError, LqrSolution, LqrStage};
+pub use lqr::{finite_horizon_lqr, LqrError, LqrSolution, LqrStage};
 pub use model::{LinearModel, PredictionError};
 pub use prediction::predict_states;
