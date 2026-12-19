@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 pub mod boxbounds;
+pub mod compose;
 pub mod cones;
 pub mod planes;
 pub mod slew;
