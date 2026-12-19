@@ -1,5 +1,5 @@
 use aegis_linalg::Mat;
-use aegis_mpc::{BoxBounds, LinearModel, PredictionMap, TrackingTerm};
+use aegis_mpc::{BoxBounds, CondenseError, LinearModel, PredictionMap, TrackingTerm};
 
 fn scalar(value: f64) -> Mat<1, 1> {
     Mat { data: [[value]] }
@@ -122,4 +122,46 @@ fn reduced_bounds_match_direct_residuals() {
         assert_eq!(reduced, direct);
         assert_eq!(reduced.iter().all(|&value| value <= 0.0), feasible);
     }
+}
+
+#[test]
+fn horizon_one_has_expected_coefficients_and_checks_capacity() {
+    let model = models()[0];
+    let initial = scalar(1.0);
+    let map = PredictionMap::<1, 1, 1, 2>::new(&initial, &[model]).unwrap();
+    let cost = map
+        .condense_cost(
+            &[tracking(0.0, 0.0)],
+            &[tracking(2.0, -1.0)],
+            &tracking(2.0, 1.0),
+        )
+        .unwrap();
+    assert_eq!(cost.hessian.data, [[4.0, 0.0], [0.0, 0.0]]);
+    assert_eq!(cost.linear.data, [[6.0], [0.0]]);
+    assert_eq!(cost.constant, 5.0);
+
+    let states = [limits(2.0, 5.0)];
+    let inputs = [limits(-2.0, 3.0)];
+    let bounds = map.condense_bounds::<4>(&states, &inputs).unwrap();
+    assert_eq!(
+        bounds.a.data,
+        [[1.0, 0.0], [-1.0, 0.0], [1.0, 0.0], [-1.0, 0.0]]
+    );
+    assert_eq!(bounds.b.data, [[2.0], [1.0], [3.0], [2.0]]);
+    assert_eq!(
+        map.condense_bounds::<3>(&states, &inputs),
+        Err(CondenseError::CapacityExceeded)
+    );
+    assert_eq!(
+        map.condense_bounds::<4>(&[], &inputs),
+        Err(CondenseError::StageCountMismatch)
+    );
+    assert_eq!(
+        PredictionMap::<1, 1, 1, 2>::new(&initial, &[model; 2]),
+        Err(CondenseError::CapacityExceeded)
+    );
+    assert_eq!(
+        PredictionMap::<1, 1, 2, 1>::new(&initial, &[model; 2]),
+        Err(CondenseError::CapacityExceeded)
+    );
 }
