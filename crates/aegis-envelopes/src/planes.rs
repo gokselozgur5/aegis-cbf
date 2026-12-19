@@ -7,6 +7,8 @@ pub enum PlaneError {
     NonFinitePosition,
     /// The signed margin calculation overflowed.
     NonFiniteMargin,
+    /// A nonzero projection term rounded to zero.
+    UnrepresentableMargin,
     /// An input coefficient is NaN or infinite.
     NonFiniteCoefficient,
     /// All three normal components are zero.
@@ -59,12 +61,14 @@ impl KeepInPlane {
         if position.iter().any(|value| !value.is_finite()) {
             return Err(PlaneError::NonFinitePosition);
         }
-        let projection = self
-            .outward
-            .into_iter()
-            .zip(position)
-            .map(|(n, x)| n * x)
-            .sum::<f64>();
+        let mut projection = 0.0;
+        for (normal, coordinate) in self.outward.into_iter().zip(position) {
+            let term = normal * coordinate;
+            if term == 0.0 && normal != 0.0 && coordinate != 0.0 {
+                return Err(PlaneError::UnrepresentableMargin);
+            }
+            projection += term;
+        }
         let margin = self.offset - projection;
         if !margin.is_finite() {
             return Err(PlaneError::NonFiniteMargin);
