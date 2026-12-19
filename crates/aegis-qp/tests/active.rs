@@ -131,3 +131,41 @@ fn phase_one_budget_and_invalid_inputs_are_explicit() {
         Err(FeasibleStart(AegisError::NonFiniteInput))
     );
 }
+
+#[test]
+fn tied_blockers_follow_original_row_order() {
+    use aegis_qp::ActiveSetStep::Advance;
+
+    let mut trace = Vec::new();
+    box_corner([2.0, 2.0])
+        .solve_active_set_with_trace(0, 3, |step| trace.push(step))
+        .unwrap();
+    assert_eq!(
+        trace,
+        [
+            Advance {
+                fraction: 0.5,
+                blocker: Some(0)
+            },
+            Advance {
+                fraction: 0.0,
+                blocker: Some(2)
+            },
+        ]
+    );
+}
+
+#[test]
+fn stationary_point_of_indefinite_objective_is_rejected() {
+    use aegis_linalg::AegisError;
+    use aegis_qp::{ActiveSetError, DirectionError};
+
+    let mut problem = box_corner([0.0, 0.0]);
+    problem.h.data[0][0] = -1.0;
+    assert_eq!(
+        problem.solve_active_set(0, 1),
+        Err(ActiveSetError::Direction(DirectionError::Hessian(
+            AegisError::NotPositiveDefinite,
+        )))
+    );
+}
