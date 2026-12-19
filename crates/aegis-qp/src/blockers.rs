@@ -29,6 +29,15 @@ impl<const N: usize, const M: usize> QpProblem<N, M> {
         primal: &ColVec<N>,
         direction: &ColVec<N>,
     ) -> Result<BlockingStep, BlockingStepError> {
+        self.blocking_step_excluding(primal, direction, &[])
+    }
+
+    pub(crate) fn blocking_step_excluding(
+        &self,
+        primal: &ColVec<N>,
+        direction: &ColVec<N>,
+        active: &[usize],
+    ) -> Result<BlockingStep, BlockingStepError> {
         use BlockingStepError::*;
         self.validate().map_err(InvalidProblem)?;
         if !is_finite(primal) {
@@ -52,7 +61,7 @@ impl<const N: usize, const M: usize> QpProblem<N, M> {
             if slack < 0.0 {
                 return Err(Infeasible { row });
             }
-            if slope > 0.0 && slack <= slope {
+            if !active.contains(&row) && slope > 0.0 && slack <= slope {
                 let candidate = slack.max(0.0) / slope;
                 if blocker.is_none() || candidate < fraction {
                     fraction = candidate;
