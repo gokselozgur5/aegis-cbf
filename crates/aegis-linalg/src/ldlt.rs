@@ -63,3 +63,32 @@ fn fill_lower_row<const N: usize>(
     }
     Ok(())
 }
+
+fn factor<const N: usize>(matrix: &Mat<N, N>, damping: f64) -> Result<Ldlt<N>, AegisError> {
+    check_symmetric(matrix)?;
+    let mut factors = Ldlt {
+        lower: Mat {
+            data: [[0.0; N]; N],
+        },
+        diagonal: ColVec {
+            data: [[0.0; 1]; N],
+        },
+        damping,
+    };
+    for (row, input) in matrix.data.iter().enumerate() {
+        let (previous, remaining) = factors.lower.data.split_at_mut(row);
+        let entries = &mut remaining[0];
+        fill_lower_row(entries, input, previous, &factors.diagonal)?;
+        let prefix = &entries[..row];
+        let pivot = schur_entry(input[row] + damping, prefix, prefix, &factors.diagonal.data);
+        if !pivot.is_finite() {
+            return Err(AegisError::NonFiniteInput);
+        }
+        if pivot <= 0.0 {
+            return Err(AegisError::NotPositiveDefinite);
+        }
+        factors.diagonal.data[row][0] = pivot;
+        entries[row] = 1.0;
+    }
+    Ok(factors)
+}
