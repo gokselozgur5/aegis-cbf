@@ -54,7 +54,7 @@ fn rejects_malformed_or_nonfinite_numbers_at_their_json_path() {
         let ScenarioError::Json(error) = load_scenario(&json).unwrap_err() else {
             panic!("expected a JSON error for {number}");
         };
-        assert_eq!(error.path().to_string(), "initial_state[0]");
+        assert_eq!(error.path(), "initial_state[0]");
     }
 }
 
