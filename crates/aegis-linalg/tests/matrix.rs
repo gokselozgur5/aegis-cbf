@@ -16,3 +16,25 @@ fn transposes_rectangular_matrices() {
         Err(AegisError::NonFiniteInput)
     );
 }
+
+#[test]
+fn multiplies_matrices_and_column_vectors() {
+    let left = Mat {
+        data: [[1.0, 2.0], [3.0, 4.0]],
+    };
+    let vector = Mat {
+        data: [[2.0], [-1.0]],
+    };
+    assert_eq!(
+        left.matmul(&vector),
+        Ok(Mat {
+            data: [[0.0], [2.0]]
+        })
+    );
+    assert_eq!(
+        left.matmul(&left),
+        Ok(Mat {
+            data: [[7.0, 10.0], [15.0, 22.0]],
+        })
+    );
+}
