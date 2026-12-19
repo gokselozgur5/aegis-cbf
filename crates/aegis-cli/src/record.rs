@@ -7,6 +7,9 @@ use std::{
     io::{self, Write},
 };
 
+/// Maximum solver status length in UTF-8 bytes.
+pub const MAX_SOLVER_STATUS_BYTES: usize = 4096;
+
 /// One simulation decision and its constraint margins.
 #[derive(Clone, Copy, Debug)]
 pub struct SimulationRecord<'a> {
@@ -16,7 +19,7 @@ pub struct SimulationRecord<'a> {
     pub margins: &'a [f64],
     /// Chosen actuator command in scenario input order.
     pub chosen_action: &'a [f64],
-    /// Number of active constraint rows.
+    /// Number of active scenario constraint rows.
     pub active_rows: usize,
     /// Solver outcome, including the reason for failure when available.
     pub solver_status: &'a str,
@@ -57,6 +60,7 @@ impl Error for RecordError {
 /// The header and column order are fixed. Actions are bracketed numeric arrays
 /// in quoted CSV fields. Solver statuses are quoted verbatim with doubled quotes.
 /// Time and margins use round-trip decimal formatting. Records use CRLF endings.
+/// All records are validated against the scenario before writing any bytes.
 pub fn write_csv(
     mut output: impl Write,
     scenario: &Scenario,
@@ -66,12 +70,30 @@ pub fn write_csv(
     if records.len() > limit {
         return Err(RecordError::StepBudgetExceeded { limit });
     }
+    let constraint_count = scenario.constraints().0.len();
     for (row, record) in records.iter().enumerate() {
-        if record.margins.len() != scenario.constraints().0.len() {
-            return Err(RecordError::InvalidRow {
-                row,
-                field: "margins",
-            });
+        let fields = [
+            ("time", record.time.is_finite()),
+            (
+                "margins",
+                record.margins.len() == constraint_count
+                    && record.margins.iter().all(|value| value.is_finite()),
+            ),
+            (
+                "chosen_action",
+                record.chosen_action.len() == scenario.input_dim()
+                    && record.chosen_action.iter().all(|value| value.is_finite()),
+            ),
+            ("active_rows", record.active_rows <= constraint_count),
+            (
+                "solver_status",
+                (1..=MAX_SOLVER_STATUS_BYTES).contains(&record.solver_status.len()),
+            ),
+        ];
+        for (field, valid) in fields {
+            if !valid {
+                return Err(RecordError::InvalidRow { row, field });
+            }
         }
     }
     output
