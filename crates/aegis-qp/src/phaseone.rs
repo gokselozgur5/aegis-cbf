@@ -17,13 +17,43 @@ impl<const N: usize> Constraint<'_, N> {
             .sum()
     }
 
+    fn correct_pair(&self, other: Self, point: &ColVec<N>, value: f64) -> Option<ColVec<N>> {
+        let a = self.normal();
+        let b = other.normal();
+        let dot =
+            |u: &[f64; N], v: &[f64; N]| -> f64 { u.iter().zip(v).map(|(&x, &y)| x * y).sum() };
+        let cross = dot(&a, &b);
+        if cross >= 0.0 {
+            return None;
+        }
+        // Equalize the inward slopes without dividing by a Gram determinant.
+        let weight = (dot(&a, &a) - cross) / (dot(&b, &b) - cross);
+        let direction = core::array::from_fn(|i| a[i] + weight * b[i]);
+        let slope = dot(&a, &direction).min(dot(&b, &direction));
+        if slope <= 0.0 {
+            return None;
+        }
+        let gap = (value - self.bound) / self.scale;
+        let other_gap = (other.value(point) - other.bound) / other.scale;
+        let magnitude: f64 = point.data.iter().map(|[x]| x.abs() * f64::EPSILON).sum();
+        let margin = (4.0 * N as f64 * magnitude).next_up();
+        let step = (gap.max(other_gap) + margin) / slope;
+        let candidate = Mat {
+            data: core::array::from_fn(|i| [point.data[i][0] - step * direction[i]]),
+        };
+        (is_finite(&candidate)
+            && self.value(&candidate) < self.bound
+            && other.value(&candidate) < other.bound)
+            .then_some(candidate)
+    }
+
     fn normal(&self) -> [f64; N] {
         self.row.map(|a| a / self.scale)
     }
 }
 
 impl<const N: usize, const M: usize> QpProblem<N, M> {
-    /// Searches from the origin using at most `max_iterations` row projections.
+    /// Searches from the origin using at most `max_iterations` projection steps.
     ///
     /// Every nonconstant populated inequality must hold strictly. Satisfied
     /// constant inequalities are redundant. A zero budget checks the origin.
@@ -38,6 +68,7 @@ impl<const N: usize, const M: usize> QpProblem<N, M> {
         self.check_infeasibility()?;
         let mut point = Mat { data: [[0.0]; N] };
         let mut remaining = max_iterations;
+        let mut history: [Option<Constraint<'_, N>>; 2] = [None; 2];
         loop {
             let mut violation = None;
             for (row, &[bound]) in self.a.data[..self.active_rows].iter().zip(&self.b.data) {
@@ -61,6 +92,16 @@ impl<const N: usize, const M: usize> QpProblem<N, M> {
                 return Err(AegisError::IterationLimitReached);
             }
             remaining -= 1;
+            if let [Some(earlier), Some(previous)] = history {
+                if core::ptr::eq(earlier.row, constraint.row) {
+                    if let Some(candidate) = constraint.correct_pair(previous, &point, value) {
+                        point = candidate;
+                        history = [None; 2];
+                        continue;
+                    }
+                }
+            }
+            history = [history[1], Some(constraint)];
             let Constraint { row, bound, scale } = constraint;
             let normal = constraint.normal();
             let norm_squared: f64 = normal.iter().map(|a| a * a).sum();
