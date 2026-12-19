@@ -2,8 +2,10 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+mod input;
 mod layout;
 mod status;
 
+pub use input::ShieldInput;
 pub use layout::{ShieldWorkspace, WorkspaceInitError};
 pub use status::{ShieldStatus, UnknownStatusCode};
