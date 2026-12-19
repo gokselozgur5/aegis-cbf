@@ -6,8 +6,12 @@ impl<const N: usize, const M: usize> QpProblem<N, M> {
     ///
     /// Every nonconstant populated inequality must hold strictly. Satisfied
     /// constant inequalities are redundant. A zero budget checks the origin.
-    /// A negative constant bound or contradictory pair of opposite rows proves
-    /// primal infeasibility. Other unsuccessful searches can exhaust the budget.
+    ///
+    /// Before projecting, the search checks for negative constant bounds and
+    /// contradictory pairs with exactly opposite coefficients. This check
+    /// examines at most a quadratic number of pairs in the populated row count.
+    /// A feasible problem can still exhaust the projection budget. Arithmetic
+    /// that produces a nonfinite value returns `AegisError::NonFiniteInput`.
     pub fn feasible_start(&self, max_iterations: usize) -> Result<ColVec<N>, AegisError> {
         self.validate()?;
         self.check_infeasibility()?;
