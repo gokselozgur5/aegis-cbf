@@ -19,15 +19,16 @@ pub enum EvaluationError {
 
 /// Dynamics of the form `dx/dt = f(x) + G(x) u`.
 pub trait ControlAffineSystem<const N: usize, const M: usize> {
-    /// Returns the drift and input matrix at the finite `state`.
-    ///
-    /// Column `j` of the matrix multiplies input `u[j]`. Implementations
-    /// should use bounded computation and return finite entries.
-    fn dynamics(&self, state: &ColVec<N>) -> (ColVec<N>, Mat<N, M>);
+    /// Returns the drift at the finite `state` using bounded computation.
+    fn drift(&self, state: &ColVec<N>) -> ColVec<N>;
+
+    /// Returns the input matrix at the finite `state` using bounded
+    /// computation. Column `j` multiplies input `u[j]`.
+    fn actuation(&self, state: &ColVec<N>) -> Mat<N, M>;
 }
 
 /// Evaluates `system` at `state`, rejecting nonfinite state before invoking
-/// the callback and rejecting nonfinite drift or input matrix afterward.
+/// either callback and validating each output before proceeding.
 pub fn evaluate_dynamics<const N: usize, const M: usize>(
     system: &(impl ControlAffineSystem<N, M> + ?Sized),
     state: &ColVec<N>,
@@ -35,10 +36,11 @@ pub fn evaluate_dynamics<const N: usize, const M: usize>(
     if !is_finite(state) {
         return Err(EvaluationError::NonFiniteState);
     }
-    let (drift, input) = system.dynamics(state);
+    let drift = system.drift(state);
     if !is_finite(&drift) {
         return Err(EvaluationError::NonFiniteDrift);
     }
+    let input = system.actuation(state);
     if !is_finite(&input) {
         return Err(EvaluationError::NonFiniteInputMatrix);
     }
