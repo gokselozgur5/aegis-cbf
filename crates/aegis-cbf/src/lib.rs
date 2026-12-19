@@ -3,5 +3,6 @@
 #![forbid(unsafe_code)]
 
 pub mod affine;
+pub mod alpha;
 pub mod lie;
 pub mod poles;
