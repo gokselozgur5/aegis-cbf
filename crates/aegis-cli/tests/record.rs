@@ -134,3 +134,33 @@ fn rejects_invalid_records_before_writing_any_bytes() {
     ));
     assert!(output.is_empty());
 }
+
+#[test]
+fn reports_zero_progress_and_flush_failures() {
+    use aegis_cli::record::RecordError;
+    use std::io::{self, Write};
+
+    struct StalledWriter {
+        accepts_bytes: bool,
+    }
+
+    impl Write for StalledWriter {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            Ok(if self.accepts_bytes { bytes.len() } else { 0 })
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Err(io::Error::new(io::ErrorKind::BrokenPipe, "flush failed"))
+        }
+    }
+
+    let scenario = scenario();
+    for (accepts_bytes, expected) in [
+        (false, io::ErrorKind::WriteZero),
+        (true, io::ErrorKind::BrokenPipe),
+    ] {
+        let writer = StalledWriter { accepts_bytes };
+        let error = write_csv(writer, &scenario, &[]).unwrap_err();
+        assert!(matches!(error, RecordError::Io(source) if source.kind() == expected));
+    }
+}
