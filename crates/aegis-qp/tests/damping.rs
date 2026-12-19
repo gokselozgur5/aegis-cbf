@@ -47,3 +47,52 @@ fn strict_working_set_reports_loss_of_conditioning() {
         }
     }
 }
+
+#[test]
+fn damped_schur_sweep_preserves_original_qp_residuals() {
+    const DAMPING: f64 = 1e-9;
+
+    for slope in SLOPES {
+        let problem = corner(slope);
+        let diagonal = 1.0 + slope * slope;
+        let off_diagonal = 1.0 - slope * slope;
+        // With H = I, the Schur system is A A^T lambda = -A c.
+        let schur = Mat {
+            data: [[diagonal, off_diagonal], [off_diagonal, diagonal]],
+        };
+        let factors = aegis_linalg::ldlt_damped(&schur, DAMPING)
+            .unwrap_or_else(|error| panic!("slope={slope:e}, factorization: {error:?}"));
+        assert_eq!(factors.damping(), DAMPING, "slope={slope:e}");
+        let multipliers = factors
+            .solve(&Mat { data: [[2.0]; 2] })
+            .unwrap_or_else(|error| panic!("slope={slope:e}, solve: {error:?}"));
+        let [[first], [second]] = multipliers.data;
+        let primal = [2.0 - (first + second), slope * (first - second)];
+
+        // The origin with multipliers (1, 1) satisfies the original KKT equations.
+        // At coincidence only their sum is determined.
+        for coordinate in primal {
+            assert!(
+                coordinate.abs() < TOLERANCE,
+                "slope={slope:e}, primal={primal:?}"
+            );
+        }
+        for (row, [multiplier]) in multipliers.data.into_iter().enumerate() {
+            let [a, b] = problem.a.data[row];
+            let slack = a * primal[0] + b * primal[1] - problem.b.data[row][0];
+            assert!(
+                slack.abs() < TOLERANCE,
+                "slope={slope:e}, row={row}, slack={slack:e}"
+            );
+            assert!(
+                multiplier >= 0.0,
+                "slope={slope:e}, row={row}, multiplier={multiplier:e}"
+            );
+            assert!(
+                (multiplier * slack).abs() < TOLERANCE,
+                "slope={slope:e}, row={row}, complementarity={:e}",
+                multiplier * slack
+            );
+        }
+    }
+}
