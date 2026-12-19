@@ -4,5 +4,6 @@
 
 pub mod affine;
 pub mod alpha;
+pub mod ecbf;
 pub mod lie;
 pub mod poles;
