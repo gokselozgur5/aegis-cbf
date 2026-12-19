@@ -1,4 +1,5 @@
 use aegis_cbf::fallback::{BrakingFilter, FallbackReason, FilterOutcome};
+use aegis_cli::record::{write_csv, RecordError, SimulationRecord};
 use aegis_cli::scenario::{load_scenario, Scenario};
 use aegis_linalg::{ColVec, Mat};
 use aegis_qp::QpProblem;
@@ -70,4 +71,48 @@ fn contradictory_actuator_and_barrier_bounds_select_braking() {
         },
         "vertical drift 4"
     );
+}
+
+fn record(
+    scenario: &Scenario,
+    step: usize,
+    outcome: FilterOutcome<2>,
+) -> Result<Vec<u8>, RecordError> {
+    let (control, active_rows, status) = match outcome {
+        FilterOutcome::Optimal(control) => (control, 2, String::from("Optimal")),
+        FilterOutcome::FallbackBraking { control, reason } => {
+            (control, 0, format!("FallbackBraking({reason:?})"))
+        }
+    };
+    let [[x], [y]] = control.data;
+    let mut csv = Vec::new();
+    write_csv(
+        &mut csv,
+        scenario,
+        &[SimulationRecord {
+            time: step as f64 * scenario.time_settings().0,
+            margins: scenario.constraints().1,
+            chosen_action: &[x, y],
+            active_rows,
+            solver_status: &status,
+        }],
+    )?;
+    Ok(csv)
+}
+
+#[test]
+fn replays_corner_and_conflict_byte_for_byte() {
+    let scenario = load_scenario(CORNER).expect("valid corner scenario");
+    let state = column(scenario.initial_state());
+    let run = || {
+        let filter = filter(&scenario);
+        [0.0, 4.0].map(|drift| filter.filter(&state, problem(&scenario, drift), 64, 64))
+    };
+    let (first, second) = (run(), run());
+    for (step, (a, b)) in first.into_iter().zip(second).enumerate() {
+        let context = format!("step {step}, vertical drift {}", [0.0, 4.0][step]);
+        assert_eq!(a, b, "{context}");
+        let output = |outcome| record(&scenario, step, outcome).expect(&context);
+        assert_eq!(output(a), output(b), "{context}");
+    }
 }
