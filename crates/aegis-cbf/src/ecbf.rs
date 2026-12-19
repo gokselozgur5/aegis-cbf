@@ -1,6 +1,8 @@
 //! Exponential control barrier gains and inequalities.
 
+use crate::lie::BarrierRow;
 use crate::poles::{expand_poles, PoleError};
+use aegis_linalg::Mat;
 
 /// A monic gain polynomial with strictly negative real poles.
 ///
@@ -88,5 +90,51 @@ impl<const CAPACITY: usize> ExponentialGain<CAPACITY> {
             return Err(NonFiniteBound);
         }
         Ok(bound)
+    }
+}
+
+impl<const CAPACITY: usize> ExponentialGain<CAPACITY> {
+    /// Builds the normalized inequality `a * u <= b` at one state.
+    ///
+    /// Use the same drift chain as in [Self::drift_bound]. Each corresponding
+    /// control row is the derivative of that chain element along the input
+    /// directions. All rows before the last must be exactly zero at this state.
+    pub fn row<const M: usize>(
+        &self,
+        drift_chain: &[f64],
+        final_drift: f64,
+        control_chain: &[Mat<1, M>],
+    ) -> Result<BarrierRow<M>, ExponentialRowError> {
+        use ExponentialRowError::*;
+
+        if control_chain.len() != self.degree {
+            return Err(DegreeMismatch);
+        }
+        let bound = self.drift_bound(drift_chain, final_drift)?;
+        for (index, row) in control_chain.iter().enumerate() {
+            let [control] = row.data;
+            if control.iter().any(|entry| !entry.is_finite()) {
+                return Err(NonFiniteDerivative);
+            }
+            if index + 1 < self.degree && control.iter().any(|&entry| entry != 0.0) {
+                return Err(EarlyControl { order: index + 1 });
+            }
+        }
+
+        let [control] = control_chain[self.degree - 1].data;
+        let scale = control.iter().map(|value| value.abs()).fold(0.0, f64::max);
+        if scale == 0.0 {
+            return Err(NoControlAuthority);
+        }
+        let a = control.map(|value| -value / scale);
+        let b = bound / scale;
+        let lost = |(scaled, original)| scaled == 0.0 && original != 0.0;
+        if !b.is_finite() || lost((b, bound)) || a.into_iter().zip(control).any(lost) {
+            return Err(UnrepresentableRow);
+        }
+        Ok(BarrierRow {
+            a: Mat { data: [a] },
+            b,
+        })
     }
 }
