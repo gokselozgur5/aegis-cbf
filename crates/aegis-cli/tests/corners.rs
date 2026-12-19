@@ -7,7 +7,7 @@ use aegis_qp::QpProblem;
 const CORNER: &str = r#"{
     "state_dim": 2, "input_dim": 2, "initial_state": [0, 0],
     "actuator_lower": [-2, -2], "actuator_upper": [3, 4],
-    "braking": [-1.5, -2], "dt": 0.125, "steps": 4,
+    "braking": [-1.5, -2], "dt": 0.125, "steps": 6,
     "constraints": [[1, 1], [0, 1]], "constraint_limits": [2, 1]
 }"#;
 
@@ -104,15 +104,47 @@ fn record(
 fn replays_corner_and_conflict_byte_for_byte() {
     let scenario = load_scenario(CORNER).expect("valid corner scenario");
     let state = column(scenario.initial_state());
-    let run = || {
-        let filter = filter(&scenario);
-        [0.0, 4.0].map(|drift| filter.filter(&state, problem(&scenario, drift), 64, 64))
-    };
-    let (first, second) = (run(), run());
-    for (step, (a, b)) in first.into_iter().zip(second).enumerate() {
-        let context = format!("step {step}, vertical drift {}", [0.0, 4.0][step]);
+    let (first, second) = (filter(&scenario), filter(&scenario));
+    let cases = [
+        (0.0, 64, None),
+        (4.0, 64, Some(FallbackReason::PrimalInfeasible)),
+        (0.0, 64, None),
+        (0.0, 0, Some(FallbackReason::IterationLimit)),
+        (f64::NAN, 64, Some(FallbackReason::NonFiniteInput)),
+        (0.0, 64, None),
+    ];
+    for (step, (drift, budget, expected)) in cases.into_iter().enumerate() {
+        let context = format!("step {step}, vertical drift {drift}, search budget {budget}");
+        let qp = problem(&scenario, drift);
+        let a = first.filter(&state, qp, 64, budget);
+        let b = second.filter(&state, qp, 64, budget);
+        let status = match expected {
+            Some(reason) => {
+                assert_eq!(
+                    a,
+                    FilterOutcome::FallbackBraking {
+                        control: column(scenario.braking()),
+                        reason,
+                    },
+                    "{context}"
+                );
+                format!("FallbackBraking({reason:?})")
+            }
+            None => {
+                let FilterOutcome::Optimal(control) = a else {
+                    panic!("{context}: expected convergence, got {a:?}");
+                };
+                let [[x], [y]] = control.data;
+                assert!((x + y - 2.0).abs() <= 1e-7, "{context}: {control:?}");
+                assert!((y - 1.0).abs() <= 1e-7, "{context}: {control:?}");
+                String::from("Optimal")
+            }
+        };
         assert_eq!(a, b, "{context}");
         let output = |outcome| record(&scenario, step, outcome).expect(&context);
-        assert_eq!(output(a), output(b), "{context}");
+        let csv = output(a);
+        assert_eq!(csv, output(b), "{context}");
+        let suffix = format!(",\"{status}\"\r\n");
+        assert!(csv.ends_with(suffix.as_bytes()), "{context}");
     }
 }
