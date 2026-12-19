@@ -104,6 +104,31 @@ fn detects_forbidden_archive_symbols() {
 }
 
 #[test]
+fn detects_allocator_variants_in_symbol_records() {
+    for symbol in [
+        "posix_memalign",
+        "_malloc_r",
+        "_calloc_r",
+        "_realloc_r",
+        "_free_r",
+        "__rustc::__rust_no_alloc_shim_is_unstable",
+    ] {
+        let output = format!("00000000 T aegis_shield_step\n         U {symbol}\n");
+        assert_eq!(
+            scan_symbols(&output),
+            Err(SymbolError::Forbidden(symbol)),
+            "scanning {symbol}"
+        );
+    }
+    let output = concat!(
+        "00000000 T aegis_shield_step\n",
+        "00000004 T aegis_ffi::posix_memalign_status\n",
+        "00000008 T aegis_ffi::_free_records\n",
+    );
+    assert_eq!(scan_symbols(output), Ok(()));
+}
+
+#[test]
 fn requires_a_nonempty_scan_and_a_defined_global_export() {
     assert_eq!(scan_symbols("fixture.o:\n"), Err(SymbolError::Empty));
     for output in [
