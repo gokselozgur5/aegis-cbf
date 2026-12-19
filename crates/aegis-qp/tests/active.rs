@@ -169,3 +169,42 @@ fn stationary_point_of_indefinite_objective_is_rejected() {
         )))
     );
 }
+
+#[test]
+fn rounded_active_faces_reach_certified_optima() {
+    let problem = QpProblem {
+        h: Mat {
+            data: [[1.0, 0.0], [0.0, 1.0]],
+        },
+        c: Mat {
+            data: [[-1.0], [-5.0]],
+        },
+        a: Mat { data: [[1.0, 1.0]] },
+        b: Mat { data: [[1.0]] },
+        active_rows: 1,
+    };
+    let solution = problem.solve_active_set(16, 32).unwrap();
+    let [[x], [y]] = solution.primal.data;
+    assert!(x + y <= 1.0);
+    assert!(solution.residuals.passes());
+    assert!((x + 1.5).abs() < 1e-14);
+    assert!((y - 2.5).abs() < 1e-14);
+    assert!((solution.multipliers.data[0][0] - 2.5).abs() < 1e-14);
+
+    let scale = 8_589_934_592.0;
+    let bound = 0.1 * scale;
+    let problem = QpProblem {
+        h: Mat { data: [[1.0]] },
+        c: Mat {
+            data: [[-11.0 * scale]],
+        },
+        a: Mat { data: [[1.0]] },
+        b: Mat { data: [[bound]] },
+        active_rows: 1,
+    };
+    let solution = problem.solve_active_set(16, 32).unwrap();
+    assert!(solution.primal.data[0][0] <= bound);
+    assert!(solution.residuals.passes());
+    assert_eq!(solution.primal.data[0][0], bound);
+    assert_eq!(solution.multipliers.data[0][0], 11.0 * scale - bound);
+}
