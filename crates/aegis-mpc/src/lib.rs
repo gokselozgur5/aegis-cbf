@@ -6,6 +6,7 @@ mod condense;
 mod cost;
 mod model;
 mod prediction;
+mod riccati;
 
 pub use bounds::{BoxBounds, CondensedBounds};
 pub use condense::{AffineState, CondenseError, PredictionMap};
