@@ -22,4 +22,4 @@ jobs:
           cargo +stable clippy --workspace --all-targets -- -D warnings
           cargo +stable test --workspace
           cargo +stable test --workspace --release
-          cargo +stable check --target thumbv7em-none-eabihf -p aegis-linalg
+          cargo +stable check --target thumbv7em-none-eabihf -p aegis-linalg -p aegis-qp
