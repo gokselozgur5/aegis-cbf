@@ -64,10 +64,9 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
         if max_iter == 0 {
             return Err(IterationLimitReached);
         }
-        let interior = self
+        let mut primal = self
             .feasible_start(phase_one_budget)
             .map_err(FeasibleStart)?;
-        let mut primal = interior;
         let mut rows = [0; M];
         let mut count = 0;
         for _ in 0..max_iter {
@@ -108,13 +107,8 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
                 rows[count] = row;
                 count += 1;
             }
-            let fraction = self.advance_feasibly(
-                &mut primal,
-                &direction.step,
-                &rows[..count],
-                step.fraction,
-                &interior,
-            )?;
+            let fraction =
+                self.advance_feasibly(&mut primal, &direction.step, &rows[..count], step.fraction)?;
             trace(ActiveSetStep::Advance {
                 fraction,
                 blocker: step.row,
@@ -129,7 +123,6 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
         direction: &ColVec<N>,
         active: &[usize],
         mut fraction: f64,
-        interior: &ColVec<N>,
     ) -> Result<f64, ActiveSetError> {
         // A blocking fraction can round onto the infeasible side of the face.
         // Retry from the original point so tentative steps never accumulate error.
@@ -148,7 +141,7 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
                 if !active.contains(&row) {
                     break;
                 }
-                self.restore_active_bound(&mut candidate, row, active, interior)
+                self.restore_active_bound(&mut candidate, row, active)
                     .map_err(ActiveSetError::Step)?;
                 validation = self.validate_warm_start(&candidate, active, TIGHTNESS, RANK);
             }
@@ -219,7 +212,6 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
         candidate: &mut ColVec<N>,
         row: usize,
         active: &[usize],
-        interior: &ColVec<N>,
     ) -> Result<(), WarmStartError> {
         let coefficients = &self.a.data[row];
         let (mut pivot, &largest) = coefficients
@@ -244,28 +236,11 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
                 .max_by(|(_, a), (_, b)| a.abs().total_cmp(&b.abs()))
             {
                 pivot = inward;
-            } else if let [first, second] = *active {
-                return self.restore_active_pair(candidate, [first, second]);
-            } else {
-                // A blend toward the strict start moves inward on all tight
-                // faces together, including the prospective blocker.
-                let dot = |point: &ColVec<N>| -> f64 {
-                    coefficients
-                        .iter()
-                        .zip(&point.data)
-                        .map(|(&a, &[x])| a * x)
-                        .sum()
-                };
-                let value = dot(candidate);
-                let gap = value - dot(interior);
-                if gap.is_finite() && gap > 0.0 {
-                    let crossing = (value - self.b.data[row][0]) / gap;
-                    let weight = (2.0 * crossing).clamp(2.0 * f64::EPSILON, 1.0);
-                    for ([x], &[inside]) in candidate.data.iter_mut().zip(&interior.data) {
-                        *x = (1.0 - weight) * *x + weight * inside;
-                    }
-                    return Ok(());
-                }
+            } else if let Some(other) = active.iter().copied().find(|&face| {
+                let value = self.a.data[face][pivot];
+                value != 0.0 && value.is_sign_positive() != largest.is_sign_positive()
+            }) {
+                return self.restore_active_pair(candidate, [row, other]);
             }
         }
         let coefficient = coefficients[pivot];
