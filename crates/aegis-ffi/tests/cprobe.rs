@@ -224,6 +224,39 @@ int main(void) {
     constrained.b[0] = -0.25;
     EXPECT("exhausted feasible-start budget", 4, input.braking,
            CALL(&constrained, &exhausted, out));
+
+#define REJECT(name, ...) EXPECT(name, 2, sentinel, __VA_ARGS__)
+    const size_t wb = sizeof(workspace), ib = sizeof(input), ob = sizeof(sentinel);
+    REJECT("null workspace", CALL(NULL, &input, out));
+    REJECT("null input", CALL(&workspace, NULL, out));
+    REJECT("null output", CALL(&workspace, &input, NULL));
+    REJECT("short workspace", &workspace, wb - 1, &input, ib, out, ob);
+    REJECT("long input", &workspace, wb, &input, ib + 1, out, ob);
+    REJECT("short output", &workspace, wb, &input, ib, out, ob - 1);
+    REJECT("misaligned workspace",
+           CALL((const ShieldWorkspace *)((uintptr_t)&workspace + 1), &input, out));
+    REJECT("misaligned input",
+           CALL(&workspace, (const ShieldInput *)((uintptr_t)&input + 1), out));
+    REJECT("misaligned output", CALL(&workspace, &input, (double *)((uintptr_t)out + 1)));
+    REJECT("workspace address overflow",
+           CALL((const ShieldWorkspace *)(UINTPTR_MAX & ~(uintptr_t)7), &input, out));
+    REJECT("workspace overlaps input",
+           CALL(&workspace, (const ShieldInput *)(uintptr_t)&workspace, out));
+
+    ShieldWorkspace overlapping_workspace = workspace;
+    ShieldInput overlapping_input = input;
+    REJECT("output overlaps workspace", CALL(&overlapping_workspace, &input, overlapping_workspace.h[0]));
+    REJECT("output overlaps input", CALL(&workspace, &overlapping_input, overlapping_input.state));
+    for (size_t channel = 0; channel < 4; ++channel) {
+        if (overlapping_workspace.h[0][channel] != workspace.h[0][channel]) {
+            fputs("output overlaps workspace: workspace changed\n", stderr);
+            return 1;
+        }
+        if (overlapping_input.state[channel] != input.state[channel]) {
+            fputs("output overlaps input: input changed\n", stderr);
+            return 1;
+        }
+    }
 "#;
 
 #[test]
