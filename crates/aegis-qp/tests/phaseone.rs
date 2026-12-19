@@ -139,3 +139,11 @@ fn preserves_budget_exhaustion_for_scaled_touching_bounds() {
     let qp = problem([[1.0, 0.0], [-2.0, 0.0]], [1.0, -2.0]);
     assert_eq!(qp.feasible_start(0), Err(AegisError::IterationLimitReached));
 }
+
+#[test]
+fn leaves_a_diagonal_boundary_above_one() {
+    let qp = problem([[-1.0, 0.0], [0.0, -1.0], [1.0, -1.0]], [-1.0, -1.0, 0.0]);
+    let [[x], [y]] = qp.feasible_start(32).unwrap().data;
+    assert!(x.is_finite() && y.is_finite());
+    assert!(1.0 < x && x < y);
+}
