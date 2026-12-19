@@ -202,3 +202,21 @@ fn malformed_tracking_and_overflow_return_typed_errors() {
         Err(CondenseError::NonSymmetricWeight)
     );
 }
+
+#[test]
+fn invalid_limits_and_shift_overflow_return_typed_errors() {
+    let map = PredictionMap::<1, 1, 1, 1>::new(&scalar(1.0), &models()[..1]).unwrap();
+    let valid = [limits(-1.0, 2.0)];
+    assert_eq!(
+        map.condense_bounds::<4>(&valid, &[limits(1.0, 0.0)]),
+        Err(CondenseError::InvertedBounds)
+    );
+    assert_eq!(
+        map.condense_bounds::<4>(&[limits(f64::NEG_INFINITY, 0.0)], &valid),
+        Err(CondenseError::NonFinite)
+    );
+    assert_eq!(
+        limits(-f64::MAX, 0.0).shifted(&scalar(f64::MAX)),
+        Err(CondenseError::NonFinite)
+    );
+}
