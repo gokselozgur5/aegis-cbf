@@ -89,3 +89,23 @@ fn detects_forbidden_archive_symbols() {
     let output = "00000000 T aegis_shield_step\n         U malloc\n";
     assert_eq!(scan_symbols(output), Err(SymbolError::Forbidden("malloc")));
 }
+
+#[test]
+fn requires_a_nonempty_scan_and_a_defined_global_export() {
+    assert_eq!(scan_symbols("fixture.o:\n"), Err(SymbolError::Empty));
+    for output in [
+        "         U aegis_shield_step\n",
+        "00000000 t aegis_shield_step\n",
+        "00000000 T aegis_shield_step_other\n",
+    ] {
+        assert_eq!(scan_symbols(output), Err(SymbolError::MissingExport));
+    }
+    assert_eq!(
+        scan_symbols("unexpected output\n"),
+        Err(SymbolError::Malformed("unexpected output"))
+    );
+    assert_eq!(
+        scan_symbols("fixture.o:\n00000000 T aegis_shield_step\n         U core::alloc::Layout\n"),
+        Ok(())
+    );
+}
