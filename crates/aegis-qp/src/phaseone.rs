@@ -37,7 +37,12 @@ impl<const N: usize, const M: usize> QpProblem<N, M> {
             remaining -= 1;
             let normal = row.map(|a| a / scale);
             let norm_squared: f64 = normal.iter().map(|a| a * a).sum();
-            let step = ((bound.next_down() - value) / scale) / norm_squared;
+            let mut step = ((bound.next_down() - value) / scale) / norm_squared;
+            if step == 0.0 {
+                // A strict target can disappear when divided by the squared norm.
+                // Keep a nonzero step along the largest component of the normal.
+                step = 0.0_f64.next_down();
+            }
             for ([x], a) in point.data.iter_mut().zip(normal) {
                 *x += step * a;
             }
