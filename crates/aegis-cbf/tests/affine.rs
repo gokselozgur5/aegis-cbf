@@ -6,15 +6,16 @@ use aegis_linalg::{ColVec, Mat};
 struct Integrator;
 
 impl ControlAffineSystem<2, 2> for Integrator {
-    fn dynamics(&self, state: &ColVec<2>) -> (ColVec<2>, Mat<2, 2>) {
-        (
-            Mat {
-                data: [[state.data[1][0]], [0.0]],
-            },
-            Mat {
-                data: [[0.0, 2.0], [1.0, 0.0]],
-            },
-        )
+    fn drift(&self, state: &ColVec<2>) -> ColVec<2> {
+        Mat {
+            data: [[state.data[1][0]], [0.0]],
+        }
+    }
+
+    fn actuation(&self, _: &ColVec<2>) -> Mat<2, 2> {
+        Mat {
+            data: [[0.0, 2.0], [1.0, 0.0]],
+        }
     }
 }
 
@@ -47,9 +48,14 @@ fn evaluates_analytic_integrator_and_barrier() {
 struct Outputs(f64, f64, f64, f64);
 
 impl ControlAffineSystem<1, 1> for Outputs {
-    fn dynamics(&self, state: &ColVec<1>) -> (ColVec<1>, Mat<1, 1>) {
+    fn drift(&self, state: &ColVec<1>) -> ColVec<1> {
         assert!(state.data[0][0].is_finite());
-        (Mat { data: [[self.0]] }, Mat { data: [[self.1]] })
+        Mat { data: [[self.0]] }
+    }
+
+    fn actuation(&self, state: &ColVec<1>) -> Mat<1, 1> {
+        assert!(state.data[0][0].is_finite() && self.0.is_finite());
+        Mat { data: [[self.1]] }
     }
 }
 
