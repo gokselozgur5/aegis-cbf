@@ -3,6 +3,7 @@
 
 mod direction;
 mod kkt;
+mod phaseone;
 mod problem;
 mod unconstrained;
 mod warm;
