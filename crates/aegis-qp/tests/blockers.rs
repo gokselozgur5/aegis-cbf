@@ -82,3 +82,47 @@ fn empty_problem_still_requires_finite_direction() {
         Err(aegis_qp::BlockingStepError::NonFinitePrimal)
     );
 }
+
+#[test]
+fn validates_later_rows_after_finding_a_zero_step() {
+    use aegis_qp::BlockingStepError::{Infeasible, NonFiniteArithmetic};
+
+    let mut qp = problem();
+    qp.b.data[0] = [0.0];
+    qp.b.data[1] = [-1.0];
+    assert_eq!(
+        qp.blocking_step(&ORIGIN, &DIRECTION),
+        Err(Infeasible { row: 1 })
+    );
+    qp.b.data[1] = [1.0];
+    qp.a.data[1] = [0.0, f64::MAX];
+    assert_eq!(
+        qp.blocking_step(&ORIGIN, &DIRECTION),
+        Err(NonFiniteArithmetic { row: 1 })
+    );
+}
+
+#[test]
+fn rejects_invalid_capacity_before_indexing() {
+    use aegis_linalg::AegisError::ActiveRowCapacityExceeded;
+    use aegis_qp::BlockingStepError::InvalidProblem;
+
+    let mut qp = problem();
+    qp.active_rows = 7;
+    assert_eq!(
+        qp.blocking_step(&ORIGIN, &DIRECTION),
+        Err(InvalidProblem(ActiveRowCapacityExceeded))
+    );
+}
+
+#[test]
+fn skips_a_distant_bound_whose_fraction_would_overflow() {
+    let mut qp = problem();
+    qp.active_rows = 1;
+    qp.b.data[0] = [f64::MAX];
+    let direction = Mat {
+        data: [[0.5], [0.0]],
+    };
+    let step = qp.blocking_step(&ORIGIN, &direction).unwrap();
+    assert_eq!((step.fraction, step.row), (1.0, None));
+}
