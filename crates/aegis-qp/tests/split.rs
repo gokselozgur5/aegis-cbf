@@ -56,3 +56,31 @@ fn primal_step_matches_dense_elimination_for_a_bounded_quadratic() {
     assert!((actual.data[0][0] - first).abs() < 1e-12);
     assert!((actual.data[1][0] - second).abs() < 1e-12);
 }
+
+fn scalar_problem() -> QpProblem<1, 1> {
+    QpProblem {
+        h: Mat { data: [[2.0]] },
+        c: Mat { data: [[0.0]] },
+        a: Mat { data: [[1.0]] },
+        b: Mat { data: [[1.0]] },
+        active_rows: 1,
+    }
+}
+
+#[test]
+fn factor_refreshes_for_coefficients_row_count_and_each_penalty() {
+    let mut problem = scalar_problem();
+    let mut cache = aegis_qp::AdmmPrimal::default();
+    let mut pivot = |problem: &QpProblem<1, 1>, rho, sigma| {
+        cache.factor(problem, rho, sigma).unwrap().diagonal().data[0][0]
+    };
+    assert_eq!(pivot(&problem, 1.0, 1.0), 4.0);
+    problem.h.data[0][0] = 3.0;
+    assert_eq!(pivot(&problem, 1.0, 1.0), 5.0);
+    problem.a.data[0][0] = 2.0;
+    assert_eq!(pivot(&problem, 1.0, 1.0), 8.0);
+    assert_eq!(pivot(&problem, 2.0, 1.0), 12.0);
+    assert_eq!(pivot(&problem, 2.0, 2.0), 13.0);
+    problem.active_rows = 0;
+    assert_eq!(pivot(&problem, 2.0, 2.0), 5.0);
+}
