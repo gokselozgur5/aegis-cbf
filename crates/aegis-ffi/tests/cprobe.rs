@@ -98,3 +98,35 @@ fn public_header_has_documented_abi() -> Result<(), ProbeError> {
     )?;
     Ok(())
 }
+
+fn rustc(scratch: &Scratch) -> Command {
+    let mut rustc = Command::new(option_env!("RUSTC").unwrap_or("rustc"));
+    rustc
+        .current_dir(&scratch.0)
+        .args(["--edition=2021", "-L", "dependency=."])
+        .env("TMPDIR", &scratch.0);
+    rustc
+}
+
+fn compile_rust_libraries(scratch: &Scratch) -> Result<(), ProbeError> {
+    // Compile the current sources in dependency order. Cargo's artifact names
+    // and build directory layout are independent of this host C probe.
+    let crates = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+    for (name, dependencies) in [
+        ("aegis-linalg", &[][..]),
+        ("aegis-qp", &["aegis_linalg"][..]),
+        ("aegis-cbf", &["aegis_linalg", "aegis_qp"][..]),
+        ("aegis-ffi", &["aegis_linalg", "aegis_qp", "aegis_cbf"][..]),
+    ] {
+        let mut rustc = rustc(scratch);
+        rustc
+            .args(["--crate-type=rlib", "--crate-name"])
+            .arg(name.replace('-', "_"))
+            .arg(crates.join(name).join("src/lib.rs"));
+        for dependency in dependencies {
+            rustc.args(["--extern", &format!("{dependency}=lib{dependency}.rlib")]);
+        }
+        run(name, &mut rustc)?;
+    }
+    Ok(())
+}
