@@ -107,3 +107,32 @@ fn coupled_row_matches_analytic_half_space() {
         assert_eq!(a * u + b * v <= row.b, 3.0 * u - 4.0 * v >= -2.0);
     }
 }
+
+#[test]
+fn normalization_preserves_extreme_finite_authority() {
+    let state = Mat { data: [[0.0]] };
+    for control in [f64::from_bits(1), f64::MAX] {
+        let system = Scalar {
+            drift: -control,
+            control,
+        };
+        let row = first_order_row(&system, &Position, &state, |h| h)
+            .unwrap()
+            .unwrap();
+        assert_eq!(row.a.data, [[-1.0]]);
+        assert_eq!(row.b, -1.0);
+    }
+}
+
+#[test]
+fn normalization_rejects_unrepresentable_bounds() {
+    let state = Mat { data: [[0.0]] };
+    let tiny = f64::from_bits(1);
+    for (drift, control) in [(-f64::MAX, tiny), (-tiny, f64::MAX)] {
+        let system = Scalar { drift, control };
+        assert_eq!(
+            first_order_row(&system, &Position, &state, |h| h),
+            Err(LieError::UnrepresentableRow)
+        );
+    }
+}
