@@ -1,5 +1,5 @@
 use aegis_linalg::{ColVec, Mat};
-use aegis_qp::QpProblem;
+use aegis_qp::{QpProblem, ReleaseError, WarmStartError};
 
 const ORIGIN: ColVec<2> = Mat { data: [[0.0]; 2] };
 
@@ -67,4 +67,34 @@ fn ties_use_original_row_order_and_small_multipliers_stay_active() {
         qp.select_release_row(&ORIGIN, &[], &ORIGIN, 0.0, 1e-12, 0.0),
         Ok(None)
     );
+}
+
+#[test]
+fn rejects_invalid_release_inputs() {
+    let qp = problem();
+    for (active, error) in [
+        (&[2][..], WarmStartError::RowOutOfRange { row: 2 }),
+        (&[0, 0][..], WarmStartError::DuplicateRow { row: 0 }),
+        (&[0, 1, 0][..], WarmStartError::TooManyActiveRows),
+    ] {
+        assert_eq!(
+            qp.select_release_row(&ORIGIN, active, &ORIGIN, 0.0, 1e-12, 0.0),
+            Err(ReleaseError::InvalidWarmStart(error))
+        );
+    }
+    for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        let dual = Mat {
+            data: [[-1.0], [value]],
+        };
+        assert_eq!(
+            qp.select_release_row(&ORIGIN, &[0, 1], &dual, 0.0, 1e-12, 0.0),
+            Err(ReleaseError::NonFiniteMultiplier { row: 1 })
+        );
+    }
+    for tolerance in [-1.0, f64::NAN, f64::INFINITY] {
+        assert_eq!(
+            qp.select_release_row(&ORIGIN, &[0], &ORIGIN, 0.0, 1e-12, tolerance),
+            Err(ReleaseError::InvalidDualTolerance)
+        );
+    }
 }
