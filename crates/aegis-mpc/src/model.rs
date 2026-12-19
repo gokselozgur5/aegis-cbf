@@ -4,6 +4,9 @@ use aegis_linalg::{ColVec, Mat};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PredictionError {
     ZeroDimension,
+    EmptyHorizon,
+    CapacityExceeded,
+    ControlCountMismatch,
     NonFinite,
 }
 
