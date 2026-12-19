@@ -89,3 +89,16 @@ fn exhausts_the_budget_when_constraints_only_allow_a_boundary_point() {
     let qp = problem([[1.0, 0.0], [-1.0, 0.0]], [0.0, 0.0]);
     assert_eq!(qp.feasible_start(4), Err(AegisError::IterationLimitReached));
 }
+
+#[test]
+fn certifies_scaled_opposing_planes_at_zero_budget() {
+    for (normals, bounds) in [
+        ([[1.0, 0.0], [-2.0, 0.0]], [1.0, -4.0]),
+        ([[2.0, -4.0], [-3.0, 6.0]], [2.0, -6.0]),
+    ] {
+        assert_eq!(
+            problem(normals, bounds).feasible_start(0),
+            Err(AegisError::PrimalInfeasible)
+        );
+    }
+}
