@@ -67,3 +67,47 @@ fn mixed_envelope_matches_physical_predicates_on_grid() {
         }
     });
 }
+
+#[test]
+fn rejects_mismatched_and_nonfinite_rows() {
+    assert_eq!(
+        EnvelopeRows::new(&[[1.0]], &[]),
+        Err(ComposeError::RowCountMismatch)
+    );
+    assert_eq!(
+        EnvelopeRows::new(&[[1.0], [f64::NAN]], &[[0.0], [1.0]]),
+        Err(ComposeError::NonFiniteRow { row: 1 })
+    );
+    assert_eq!(
+        EnvelopeRows::new(&[[1.0]], &[[f64::INFINITY]]),
+        Err(ComposeError::NonFiniteRow { row: 0 })
+    );
+}
+
+#[test]
+fn box_validation_checks_only_active_rows_and_fixed_values() {
+    let mut bounds = BoxBounds::<1, 1>::new([2.0], [2.0]).unwrap();
+    bounds.b.data[0][0] = f64::NAN;
+    assert!(EnvelopeRows::from_box(&bounds).is_ok());
+
+    bounds.active_rows = 1;
+    assert_eq!(
+        EnvelopeRows::from_box(&bounds),
+        Err(ComposeError::NonFiniteRow { row: 0 })
+    );
+    bounds.active_rows = 2;
+    assert_eq!(
+        EnvelopeRows::from_box(&bounds),
+        Err(ComposeError::InvalidActiveRows {
+            active_rows: 2,
+            capacity: 1,
+        })
+    );
+
+    bounds.active_rows = 0;
+    bounds.fixed[0] = Some(f64::NEG_INFINITY);
+    assert_eq!(
+        EnvelopeRows::from_box(&bounds),
+        Err(ComposeError::NonFiniteFixed { axis: 0 })
+    );
+}
