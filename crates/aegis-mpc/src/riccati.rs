@@ -4,14 +4,15 @@ pub(crate) fn backward_step<const NX: usize, const NU: usize>(
     a: &Mat<NX, NX>,
     b: &Mat<NX, NU>,
     q: &mut Mat<NX, NX>,
-    mut r: Mat<NU, NU>,
+    r: Mat<NU, NU>,
     next: &Mat<NX, NX>,
     gain: &mut Mat<NU, NX>,
 ) -> Result<(), AegisError> {
     let bt = b.transpose()?;
     let pa = next.matmul(a)?;
-    add_lower(&mut r, &bt.matmul(&next.matmul(b)?)?)?;
-    let factor = ldlt(&r)?;
+    let mut control_block = r;
+    add_lower(&mut control_block, &bt.matmul(&next.matmul(b)?)?)?;
+    let factor = ldlt(&control_block)?;
     let coupling = bt.matmul(&pa)?;
     for column in 0..NX {
         let rhs = ColVec {
@@ -23,9 +24,16 @@ pub(crate) fn backward_step<const NX: usize, const NU: usize>(
         }
     }
 
-    // P = Q + A^T P_next A + (B^T P_next A)^T K.
-    add_lower(q, &a.transpose()?.matmul(&pa)?)?;
-    add_lower(q, &coupling.transpose()?.matmul(gain)?)
+    // Evaluate the cost under the computed feedback to avoid Schur subtraction.
+    let mut closed_loop = b.matmul(gain)?;
+    for (row, dynamics) in closed_loop.data.iter_mut().zip(&a.data) {
+        for (entry, coefficient) in row.iter_mut().zip(dynamics) {
+            *entry += coefficient;
+        }
+    }
+    let closed_loop_t = closed_loop.transpose()?;
+    add_lower(q, &closed_loop_t.matmul(&next.matmul(&closed_loop)?)?)?;
+    add_lower(q, &gain.transpose()?.matmul(&r.matmul(gain)?)?)
 }
 
 // Evaluate one triangle of a mathematically symmetric sum and mirror it.
