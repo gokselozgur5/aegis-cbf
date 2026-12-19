@@ -90,3 +90,48 @@ fn append_independent_row<const N: usize>(
     basis[count] = (candidate, pivot);
     Ok(())
 }
+
+impl<const N: usize, const M: usize> QpProblem<N, M> {
+    /// Validates a feasible primal point and a subset of populated constraint rows.
+    ///
+    /// All populated inequalities must hold without slack. Selected rows may be
+    /// below their bounds by at most the finite, nonnegative `tightness_tolerance`.
+    /// Each selected row is scaled by its largest absolute coefficient. Its
+    /// largest remaining coefficient after elimination in selection order must
+    /// exceed `rank_tolerance`, which must be finite and strictly between zero and one.
+    pub fn validate_warm_start(
+        &self,
+        primal: &ColVec<N>,
+        active: &[usize],
+        tightness_tolerance: f64,
+        rank_tolerance: f64,
+    ) -> Result<(), WarmStartError> {
+        if !tightness_tolerance.is_finite()
+            || tightness_tolerance < 0.0
+            || !(rank_tolerance > 0.0 && rank_tolerance < 1.0)
+        {
+            return Err(WarmStartError::InvalidTolerance);
+        }
+        let residuals = validate_primal(self, primal)?;
+        if active.len() > N.min(self.active_rows) {
+            return Err(WarmStartError::TooManyActiveRows);
+        }
+
+        let mut seen = [false; M];
+        let mut basis = [([0.0; N], 0); N];
+        for (count, &row) in active.iter().enumerate() {
+            if row >= self.active_rows {
+                return Err(WarmStartError::RowOutOfRange { row });
+            }
+            if seen[row] {
+                return Err(WarmStartError::DuplicateRow { row });
+            }
+            seen[row] = true;
+            if residuals[row].abs() > tightness_tolerance {
+                return Err(WarmStartError::NotTight { row });
+            }
+            append_independent_row(self.a.data[row], row, rank_tolerance, &mut basis, count)?;
+        }
+        Ok(())
+    }
+}

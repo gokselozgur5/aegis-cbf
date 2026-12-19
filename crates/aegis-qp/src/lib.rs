@@ -3,6 +3,8 @@
 
 mod kkt;
 mod problem;
+mod warm;
 
 pub use kkt::KktResiduals;
 pub use problem::QpProblem;
+pub use warm::WarmStartError;
