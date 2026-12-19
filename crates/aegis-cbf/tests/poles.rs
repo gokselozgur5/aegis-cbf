@@ -67,3 +67,21 @@ fn preserves_buffer_when_capacity_is_insufficient() {
         Err(PoleError::InsufficientCapacity)
     );
 }
+
+#[test]
+fn rejects_constant_term_rounded_to_zero() {
+    let mut coefficients = [-9.0; 4];
+    let result = expand_poles(&[-1e-200, -1e-200], &mut coefficients);
+    assert_eq!(coefficients, [-9.0; 4]);
+    assert!(result.is_err());
+}
+
+#[test]
+fn preserves_representable_subnormal_constant_term() {
+    let mut coefficients = [-9.0; 4];
+    assert_eq!(
+        expand_poles(&[-f64::MIN_POSITIVE, -0.5], &mut coefficients),
+        Ok(3)
+    );
+    assert_eq!(coefficients, [f64::MIN_POSITIVE * 0.5, 0.5, 1.0, -9.0]);
+}
