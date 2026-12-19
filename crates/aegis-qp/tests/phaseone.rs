@@ -102,3 +102,40 @@ fn certifies_scaled_opposing_planes_at_zero_budget() {
         );
     }
 }
+
+#[test]
+fn certifies_products_outside_the_binary64_range() {
+    for scale in [f64::from_bits(1), f64::MAX / 4.0] {
+        let qp = problem(
+            [[scale, -scale], [-2.0 * scale, 2.0 * scale]],
+            [scale, -4.0 * scale],
+        );
+        assert_eq!(qp.feasible_start(0), Err(AegisError::PrimalInfeasible));
+    }
+}
+
+#[test]
+fn certifies_a_bound_gap_smaller_than_product_rounding() {
+    let epsilon = f64::EPSILON;
+    let qp = problem(
+        [[1.0, 0.0], [-(1.0 - epsilon), -0.0]],
+        [1.0 + epsilon, -1.0],
+    );
+    assert_eq!(qp.feasible_start(0), Err(AegisError::PrimalInfeasible));
+}
+
+#[test]
+fn does_not_certify_almost_parallel_planes_from_rounded_products() {
+    let epsilon = f64::EPSILON;
+    let qp = problem(
+        [[1.0, 1.0 + epsilon], [-(1.0 - epsilon), -1.0]],
+        [0.0, -1.0],
+    );
+    assert_eq!(qp.feasible_start(0), Err(AegisError::IterationLimitReached));
+}
+
+#[test]
+fn preserves_budget_exhaustion_for_scaled_touching_bounds() {
+    let qp = problem([[1.0, 0.0], [-2.0, 0.0]], [1.0, -2.0]);
+    assert_eq!(qp.feasible_start(0), Err(AegisError::IterationLimitReached));
+}
