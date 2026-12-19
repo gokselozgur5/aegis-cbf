@@ -5,15 +5,25 @@ use crate::boxbounds::{validate_limits, BoxBounds, BoxBoundsError};
 /// Failure to construct a slew-constrained actuator box.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SlewError {
+    /// The timestep is nonfinite or nonpositive.
     InvalidTimestep,
+    /// An actuator limit pair is invalid or the result exceeds row capacity.
     ActuatorBounds(BoxBoundsError),
+    /// A signed rate limit pair is nonfinite or inverted.
     RateBounds(BoxBoundsError),
+    /// The previous command is nonfinite on this axis.
     NonFinitePrevious { axis: usize },
+    /// Scaling or translating the rate limits overflowed on this axis.
     Unrepresentable { axis: usize },
+    /// The reachable interval and actuator interval are disjoint on this axis.
     EmptyIntersection { axis: usize },
 }
 
 /// Intersects inclusive actuator limits with the previous command plus signed rates times `dt`.
+///
+/// Rate limits are signed command changes per unit time. The previous command
+/// may lie outside the actuator limits if the reachable interval overlaps them.
+/// A single-point intersection is encoded as a fixed axis and uses no rows.
 pub fn intersect<const N: usize, const M: usize>(
     mut lower: [f64; N],
     mut upper: [f64; N],
