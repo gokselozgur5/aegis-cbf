@@ -47,11 +47,30 @@ impl<const N: usize, const M: usize> QpProblem<N, M> {
                 // Keep a nonzero step along the largest component of the normal.
                 step = 0.0_f64.next_down();
             }
+            let mut moved = false;
             for ([x], a) in point.data.iter_mut().zip(normal) {
+                let previous = *x;
                 *x += step * a;
+                moved |= *x != previous;
             }
             if !step.is_finite() || !is_finite(&point) {
                 return Err(AegisError::NonFiniteInput);
+            }
+            if !moved {
+                // Rounding erased the projection. Move every available
+                // coordinate opposite its coefficient in the original row.
+                for ([x], &a) in point.data.iter_mut().zip(row) {
+                    let next = if a > 0.0 {
+                        x.next_down()
+                    } else if a < 0.0 {
+                        x.next_up()
+                    } else {
+                        continue;
+                    };
+                    if next.is_finite() {
+                        *x = next;
+                    }
+                }
             }
         }
     }
