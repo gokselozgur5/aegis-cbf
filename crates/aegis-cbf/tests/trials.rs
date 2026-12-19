@@ -119,3 +119,43 @@ fn filter_stops_motion_at_the_boundary() {
     };
     assert!(control.data[0][0].abs() <= 1e-7, "control={control:?}");
 }
+
+#[test]
+fn filtered_trials_preserve_the_hard_barrier() {
+    let filter = braking_filter();
+    let mut seed = SEED;
+    let mut minimum = f64::INFINITY;
+    for trial in 0..500 {
+        let (initial, nominal) = trial_input(&mut seed);
+        let mut state = initial;
+        minimum = minimum.min(state);
+        assert!(
+            state.is_finite() && state >= MIN_H,
+            "seed={SEED:#x}, trial={trial}, initial={initial}, nominal={nominal}, minimum h={minimum}"
+        );
+        for step in 0..STEPS {
+            let outcome = filter_step(&filter, state, nominal);
+            let Ok(Some(FilterOutcome::Optimal(control))) = outcome else {
+                panic!(
+                    "seed={SEED:#x}, trial={trial}, step={step}, initial={initial},                      state={state}, nominal={nominal}, minimum h={minimum}, outcome={outcome:?}"
+                );
+            };
+            let [[control]] = control.data;
+            // The scalar QP projects the nominal input onto [-state, 3].
+            assert!(
+                (control + state).abs() <= 1e-7,
+                "seed={SEED:#x}, trial={trial}, step={step}, initial={initial},                  state={state}, nominal={nominal}, control={control}, minimum h={minimum}"
+            );
+            let states = rk4_step(state, control);
+            for (stage, evaluated) in states.into_iter().enumerate() {
+                minimum = minimum.min(evaluated);
+                assert!(
+                    evaluated.is_finite() && evaluated >= MIN_H,
+                    "seed={SEED:#x}, trial={trial}, step={step}, stage={stage}, initial={initial},                      state={state}, nominal={nominal}, control={control},                      evaluated state={evaluated}, minimum h={minimum}"
+                );
+            }
+            state = states[3];
+        }
+    }
+    eprintln!("seed={SEED:#x}, minimum h={minimum}");
+}
