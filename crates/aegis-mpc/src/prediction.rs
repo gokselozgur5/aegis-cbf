@@ -31,3 +31,51 @@ pub fn predict_states<const NX: usize, const NU: usize, const CAPACITY: usize>(
     }
     Ok(states)
 }
+
+impl<const NX: usize, const NU: usize, const H: usize, const N: usize>
+    crate::PredictionMap<NX, NU, H, N>
+{
+    /// Builds the affine state map for one model per transition.
+    ///
+    /// The horizon must fit in `H` and its scalar control count in `N`.
+    pub fn new(
+        initial: &ColVec<NX>,
+        models: &[LinearModel<NX, NU>],
+    ) -> Result<Self, crate::CondenseError> {
+        use crate::{AffineState, CondenseError};
+
+        let horizon = models.len();
+        if horizon == 0 {
+            return Err(PredictionError::EmptyHorizon.into());
+        }
+        let control_count = horizon
+            .checked_mul(NU)
+            .filter(|&count| count <= N && horizon <= H)
+            .ok_or(CondenseError::CapacityExceeded)?;
+        let mut state = AffineState {
+            gain: aegis_linalg::Mat {
+                data: [[0.0; N]; NX],
+            },
+            offset: *initial,
+        };
+        let mut states = [state; H];
+        let zero = ColVec { data: [[0.0]; NU] };
+        for (step, (model, output)) in models.iter().zip(&mut states).enumerate() {
+            state.offset = model.step(&state.offset, &zero)?;
+            state.gain = model
+                .a
+                .matmul(&state.gain)
+                .map_err(|_| PredictionError::NonFinite)?;
+            let start = step * NU;
+            for (row, input) in state.gain.data.iter_mut().zip(&model.b.data) {
+                row[start..start + NU].copy_from_slice(input);
+            }
+            *output = state;
+        }
+        Ok(Self {
+            states,
+            horizon,
+            control_count,
+        })
+    }
+}
