@@ -163,8 +163,10 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
         &self,
         candidate: &mut ColVec<N>,
         rows: [usize; 2],
+        active: &[usize],
     ) -> Result<(), WarmStartError> {
-        let mut rhs = [0.0; 2];
+        let mut exact = [0.0; 2];
+        let mut inward = [0.0; 2];
         let mut normals = [[0.0; N]; 2];
         for (slot, row) in rows.into_iter().enumerate() {
             let coefficients = self.a.data[row];
@@ -177,7 +179,9 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
             // Allow for dot-product rounding.
             let relative_margin = (N as f64 + 2.0) * f64::EPSILON;
             let margin: f64 = products.map(|p| relative_margin * p.abs()).sum();
-            rhs[slot] = ((self.b.data[row][0] - value) - margin) / scale;
+            let residual = self.b.data[row][0] - value;
+            exact[slot] = residual / scale;
+            inward[slot] = (residual - margin) / scale;
             normals[slot] = coefficients.map(|a| a / scale);
         }
         let [a, b] = normals;
@@ -197,13 +201,23 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
             return Err(WarmStartError::DependentRow { row: other });
         }
         let (i, j) = columns;
-        let x = candidate.data[i][0] + (rhs[0] * b[j] - a[j] * rhs[1]) / determinant;
-        let y = candidate.data[j][0] + (a[i] * rhs[1] - rhs[0] * b[i]) / determinant;
-        if !x.is_finite() || !y.is_finite() {
-            return Err(WarmStartError::NonFiniteArithmetic { row });
+        for (target, rhs) in [exact, inward].into_iter().enumerate() {
+            let mut repaired = *candidate;
+            repaired.data[i][0] += (rhs[0] * b[j] - a[j] * rhs[1]) / determinant;
+            repaired.data[j][0] += (a[i] * rhs[1] - rhs[0] * b[i]) / determinant;
+            if !repaired.data[i][0].is_finite() || !repaired.data[j][0].is_finite() {
+                return Err(WarmStartError::NonFiniteArithmetic { row });
+            }
+            // Prefer the exact target. The caller validates the inward attempt.
+            if target == 1
+                || self
+                    .validate_warm_start(&repaired, active, TIGHTNESS, RANK)
+                    .is_ok()
+            {
+                *candidate = repaired;
+                break;
+            }
         }
-        candidate.data[i] = [x];
-        candidate.data[j] = [y];
         Ok(())
     }
 
@@ -240,7 +254,7 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
                 let value = self.a.data[face][pivot];
                 value != 0.0 && value.is_sign_positive() != largest.is_sign_positive()
             }) {
-                return self.restore_active_pair(candidate, [row, other]);
+                return self.restore_active_pair(candidate, [row, other], active);
             }
         }
         let coefficient = coefficients[pivot];
