@@ -33,3 +33,37 @@ fn refuses_to_drop_the_final_plane_row() {
         );
     });
 }
+
+#[test]
+fn mixed_envelope_matches_physical_predicates_on_grid() {
+    with_mixed_sources(|sources| {
+        let set = compose::<3, 9>(sources).unwrap();
+        assert_eq!(set.active_rows, 9);
+        assert_eq!(set.fixed, [None, Some(0.0), Some(1.0)]);
+        for i in -5..=5 {
+            for j in -5..=5 {
+                for k in -5..=5 {
+                    let u @ [x, y, z] = [i, j, k].map(|n| f64::from(n) / 2.0);
+                    let physical = (-2.0..=2.0).contains(&x)
+                        && (-2.0..=2.0).contains(&y)
+                        && z == 1.0
+                        && (-1.0..=1.0).contains(&x)
+                        && (0.0..=2.0).contains(&y)
+                        && (-2.0..=0.0).contains(&y)
+                        && (-2.0..=2.0).contains(&z)
+                        && x + y <= 0.5;
+                    let rows = (0..set.active_rows).all(|r| {
+                        set.a.data[r].iter().zip(u).map(|(a, u)| a * u).sum::<f64>()
+                            <= set.b.data[r][0]
+                    });
+                    let fixed = set
+                        .fixed
+                        .into_iter()
+                        .zip(u)
+                        .all(|(v, u)| v.is_none() || v == Some(u));
+                    assert_eq!(rows && fixed, physical, "input {u:?}");
+                }
+            }
+        }
+    });
+}
