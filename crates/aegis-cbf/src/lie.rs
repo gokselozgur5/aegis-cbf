@@ -5,6 +5,7 @@ use aegis_linalg::{ColVec, Mat};
 use crate::affine::{
     evaluate_barrier, evaluate_dynamics, BarrierConstraint, ControlAffineSystem, EvaluationError,
 };
+use crate::alpha::{BarrierGain, GainError};
 
 /// Failure to evaluate a first-order barrier.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -70,7 +71,38 @@ pub fn first_order_row<const N: usize, const M: usize>(
     alpha: impl FnOnce(f64) -> f64,
 ) -> Result<Option<BarrierRow<M>>, LieError> {
     let lie = evaluate_lie(system, barrier, state)?;
-    let bound = lie.drift + alpha(lie.value);
+    let schedule = alpha(lie.value);
+    normalize_row(lie, schedule)
+}
+
+/// Failure to build a first-order row with a checked gain.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GainRowError {
+    /// The gain could not be evaluated.
+    Gain(GainError),
+    /// Model evaluation or row construction failed.
+    Lie(LieError),
+}
+
+/// Builds the normalized first-order row using a checked extended class-`K_inf` gain.
+///
+/// Zero authority with a satisfied inequality returns `Ok(None)`.
+pub fn first_order_row_with_gain<const N: usize, const M: usize>(
+    system: &(impl ControlAffineSystem<N, M> + ?Sized),
+    barrier: &(impl BarrierConstraint<N> + ?Sized),
+    state: &ColVec<N>,
+    gain: BarrierGain,
+) -> Result<Option<BarrierRow<M>>, GainRowError> {
+    let lie = evaluate_lie(system, barrier, state).map_err(GainRowError::Lie)?;
+    let schedule = gain.evaluate(lie.value).map_err(GainRowError::Gain)?;
+    normalize_row(lie, schedule).map_err(GainRowError::Lie)
+}
+
+fn normalize_row<const M: usize>(
+    lie: LieDerivatives<M>,
+    schedule: f64,
+) -> Result<Option<BarrierRow<M>>, LieError> {
+    let bound = lie.drift + schedule;
     if !bound.is_finite() {
         return Err(LieError::NonFiniteBound);
     }
