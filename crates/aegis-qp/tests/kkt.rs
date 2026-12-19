@@ -42,3 +42,44 @@ fn detects_stationary_but_infeasible_candidate() {
     );
     assert!(!residuals.passes());
 }
+
+#[test]
+fn detects_each_remaining_residual_independently() {
+    let mut shifted_cost = problem();
+    shifted_cost.c = scalar(-5.0);
+    let mut negative_dual = problem();
+    negative_dual.c = scalar(-1.0);
+    let mut slack = problem();
+    slack.b = scalar(2.0);
+
+    for (qp, dual, expected) in [
+        (
+            shifted_cost,
+            2.0,
+            KktResiduals {
+                stationarity: 1.0,
+                ..OPTIMUM
+            },
+        ),
+        (
+            negative_dual,
+            -1.0,
+            KktResiduals {
+                min_multiplier: -1.0,
+                ..OPTIMUM
+            },
+        ),
+        (
+            slack,
+            2.0,
+            KktResiduals {
+                complementarity: 2.0,
+                ..OPTIMUM
+            },
+        ),
+    ] {
+        let residuals = qp.kkt_residuals(&scalar(1.0), &scalar(dual)).unwrap();
+        assert_eq!(residuals, expected);
+        assert!(!residuals.passes());
+    }
+}
