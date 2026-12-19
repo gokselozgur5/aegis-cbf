@@ -42,3 +42,29 @@ fn releasing_spurious_lower_bound_lowers_objective() {
     let kkt = qp.kkt_residuals(&next.step, &next.multipliers).unwrap();
     assert!(kkt.passes());
 }
+
+#[test]
+fn ties_use_original_row_order_and_small_multipliers_stay_active() {
+    let qp = problem();
+    for (values, expected) in [
+        ([-2.0, -2.0], Some(0)),
+        ([-2.0, -2.125], Some(0)),
+        ([-2.0, -2.25], Some(1)),
+        ([-0.125, -0.25], Some(1)),
+        ([0.0, -0.125], None),
+    ] {
+        let dual = Mat {
+            data: values.map(|value| [value]),
+        };
+        for active in [[0, 1], [1, 0]] {
+            assert_eq!(
+                qp.select_release_row(&ORIGIN, &active, &dual, 0.0, 1e-12, 0.125),
+                Ok(expected)
+            );
+        }
+    }
+    assert_eq!(
+        qp.select_release_row(&ORIGIN, &[], &ORIGIN, 0.0, 1e-12, 0.0),
+        Ok(None)
+    );
+}
