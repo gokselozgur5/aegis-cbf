@@ -88,3 +88,45 @@ fn applies_the_absolute_tightness_limit() {
     );
     assert_eq!(qp.validate_warm_start(&point, &[2], 2.0, 1e-9), Ok(()));
 }
+
+#[test]
+fn rejects_invalid_tolerances_even_for_an_empty_selection() {
+    let qp = problem();
+    let origin = primal(0.0, 0.0);
+    for (tightness, rank) in [
+        (f64::NAN, 1e-9),
+        (f64::INFINITY, 1e-9),
+        (-1.0, 1e-9),
+        (0.0, f64::NAN),
+        (0.0, f64::INFINITY),
+        (0.0, -1.0),
+        (0.0, 0.0),
+        (0.0, 1.0),
+    ] {
+        assert_eq!(
+            qp.validate_warm_start(&origin, &[], tightness, rank),
+            Err(WarmStartError::InvalidTolerance)
+        );
+    }
+}
+
+#[test]
+fn rejects_non_finite_inputs_and_arithmetic() {
+    use aegis_linalg::AegisError;
+
+    let mut qp = problem();
+    assert_eq!(
+        qp.validate_warm_start(&primal(f64::NAN, 0.0), &[], 0.0, 1e-9),
+        Err(WarmStartError::NonFinitePrimal)
+    );
+    assert_eq!(
+        qp.validate_warm_start(&primal(0.0, -f64::MAX), &[], 0.0, 1e-9),
+        Err(WarmStartError::NonFiniteArithmetic { row: 1 })
+    );
+
+    qp.b.data[3][0] = f64::INFINITY;
+    assert_eq!(
+        qp.validate_warm_start(&primal(0.0, 0.0), &[], 0.0, 1e-9),
+        Err(WarmStartError::InvalidProblem(AegisError::NonFiniteInput))
+    );
+}
