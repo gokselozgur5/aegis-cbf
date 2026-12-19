@@ -92,3 +92,42 @@ fn trace_releases_the_first_face_and_repeats() {
         assert_eq!(solution.multipliers.data, [[0.0], [0.5]]);
     }
 }
+
+#[test]
+fn iteration_exhaustion_never_returns_a_candidate() {
+    use aegis_qp::ActiveSetError::IterationLimitReached;
+
+    let mut stationary = box_corner([0.0, 0.0]);
+    stationary.active_rows = 0;
+    assert_eq!(
+        stationary.solve_active_set(0, 0),
+        Err(IterationLimitReached)
+    );
+
+    let mut transitions = 0;
+    let result = box_corner([2.0, 2.0]).solve_active_set_with_trace(0, 1, |_| transitions += 1);
+    assert_eq!(result, Err(IterationLimitReached));
+    assert_eq!(transitions, 1);
+}
+
+#[test]
+fn phase_one_budget_and_invalid_inputs_are_explicit() {
+    use aegis_linalg::AegisError;
+    use aegis_qp::ActiveSetError::FeasibleStart;
+
+    let mut problem = box_corner([0.0, 0.0]);
+    problem.b.data[0][0] = -1.0;
+    assert_eq!(
+        problem.solve_active_set(0, 2),
+        Err(FeasibleStart(AegisError::IterationLimitReached))
+    );
+    let solution = problem.solve_active_set(1, 2).unwrap();
+    assert_eq!(solution.primal.data, [[-1.0], [0.0]]);
+    assert_eq!(solution.multipliers.data, [[1.0], [0.0], [0.0]]);
+
+    problem.c.data[0][0] = f64::INFINITY;
+    assert_eq!(
+        problem.solve_active_set(1, 2),
+        Err(FeasibleStart(AegisError::NonFiniteInput))
+    );
+}
