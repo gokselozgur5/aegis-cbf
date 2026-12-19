@@ -17,10 +17,12 @@ pub struct KktResiduals {
 impl KktResiduals {
     /// Checks the repository's stationarity, feasibility and complementarity tolerances.
     pub fn passes(&self) -> bool {
-        self.stationarity < 1e-7
-            && self.primal_violation < 1e-7
+        let magnitude_range = 0.0..1e-7;
+        magnitude_range.contains(&self.stationarity)
+            && magnitude_range.contains(&self.primal_violation)
+            && self.min_multiplier.is_finite()
             && self.min_multiplier >= -1e-9
-            && self.complementarity < 1e-7
+            && magnitude_range.contains(&self.complementarity)
     }
 }
 
