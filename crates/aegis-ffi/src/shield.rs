@@ -1,15 +1,16 @@
-use aegis_cbf::fallback::BrakingConfigError;
-use aegis_linalg::{AegisError, ColVec};
+use aegis_cbf::fallback::{BrakingFilter, FilterOutcome};
+use aegis_linalg::ColVec;
 use aegis_qp::QpProblem;
 
-use crate::{ShieldInput, ShieldWorkspace};
+use crate::{ShieldInput, ShieldStatus, ShieldWorkspace};
 
 #[derive(Debug)]
 pub(crate) enum InputError {
     NonFinite,
     Budget,
-    Braking(BrakingConfigError),
-    Problem(AegisError),
+    Braking,
+    RowCapacity,
+    Coefficient,
 }
 
 fn column(values: [f64; 4]) -> ColVec<4> {
@@ -34,15 +35,39 @@ fn prepare(
         return Err(InputError::Budget);
     }
     if workspace.active_rows > 8 {
-        return Err(InputError::Problem(AegisError::ActiveRowCapacityExceeded));
+        return Err(InputError::RowCapacity);
     }
-    let mut problem = QpProblem::try_from(workspace).map_err(InputError::Problem)?;
+    let mut problem = QpProblem::try_from(workspace).map_err(|_| InputError::Coefficient)?;
     // Expand the centered cost into the native objective in absolute controls.
     for (linear, row) in problem.c.data.iter_mut().zip(workspace.h) {
         for (coefficient, nominal) in row.into_iter().zip(input.nominal) {
             linear[0] -= coefficient * nominal;
         }
     }
-    problem.validate().map_err(InputError::Problem)?;
+    problem.validate().map_err(|_| InputError::Coefficient)?;
     Ok(problem)
+}
+
+pub(crate) fn step(
+    workspace: &ShieldWorkspace,
+    input: &ShieldInput,
+) -> Result<(ShieldStatus, [f64; 4]), InputError> {
+    let filter = BrakingFilter::new(
+        column(input.lower),
+        column(input.upper),
+        column(input.braking),
+    )
+    .map_err(|_| InputError::Braking)?;
+    let problem = prepare(workspace, input)?;
+    let outcome = filter.filter(
+        &column(input.state),
+        problem,
+        input.phase_one_budget as usize,
+        input.iteration_budget as usize,
+    );
+    let status = ShieldStatus::from(&outcome);
+    let control = match outcome {
+        FilterOutcome::Optimal(control) | FilterOutcome::FallbackBraking { control, .. } => control,
+    };
+    Ok((status, control.data.map(|[value]| value)))
 }
