@@ -1,6 +1,27 @@
 use crate::{problem::is_finite, QpProblem};
 use aegis_linalg::{AegisError, ColVec, Mat};
 
+#[derive(Clone, Copy)]
+struct Constraint<'a, const N: usize> {
+    row: &'a [f64; N],
+    bound: f64,
+    scale: f64,
+}
+
+impl<const N: usize> Constraint<'_, N> {
+    fn value(&self, point: &ColVec<N>) -> f64 {
+        self.row
+            .iter()
+            .zip(&point.data)
+            .map(|(&a, &[x])| a * x)
+            .sum()
+    }
+
+    fn normal(&self) -> [f64; N] {
+        self.row.map(|a| a / self.scale)
+    }
+}
+
 impl<const N: usize, const M: usize> QpProblem<N, M> {
     /// Searches from the origin using at most `max_iterations` row projections.
     ///
@@ -24,22 +45,24 @@ impl<const N: usize, const M: usize> QpProblem<N, M> {
                 if scale == 0.0 {
                     continue;
                 }
-                let value: f64 = row.iter().zip(&point.data).map(|(&a, &[x])| a * x).sum();
+                let constraint = Constraint { row, bound, scale };
+                let value = constraint.value(&point);
                 if !value.is_finite() {
                     return Err(AegisError::NonFiniteInput);
                 }
                 if value >= bound && violation.is_none() {
-                    violation = Some((row, bound, value, scale));
+                    violation = Some((constraint, value));
                 }
             }
-            let Some((row, bound, value, scale)) = violation else {
+            let Some((constraint, value)) = violation else {
                 return Ok(point);
             };
             if remaining == 0 {
                 return Err(AegisError::IterationLimitReached);
             }
             remaining -= 1;
-            let normal = row.map(|a| a / scale);
+            let Constraint { row, bound, scale } = constraint;
+            let normal = constraint.normal();
             let norm_squared: f64 = normal.iter().map(|a| a * a).sum();
             let mut step = ((bound.next_down() - value) / scale) / norm_squared;
             if step == 0.0 {
