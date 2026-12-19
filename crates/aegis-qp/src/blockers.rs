@@ -1,4 +1,6 @@
+use crate::{problem::is_finite, QpProblem};
 use aegis_linalg::AegisError;
+use aegis_linalg::ColVec;
 
 /// Failure to select a feasible step fraction.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -17,4 +19,50 @@ pub struct BlockingStep {
     pub fraction: f64,
     /// Original constraint row index, if the step reaches an approaching face.
     pub row: Option<usize>,
+}
+
+impl<const N: usize, const M: usize> QpProblem<N, M> {
+    /// Finds the first populated inequality reached along `primal + fraction * direction`.
+    /// An unobstructed step returns fraction one and no row. Ties retain the lowest row index.
+    pub fn blocking_step(
+        &self,
+        primal: &ColVec<N>,
+        direction: &ColVec<N>,
+    ) -> Result<BlockingStep, BlockingStepError> {
+        use BlockingStepError::*;
+        self.validate().map_err(InvalidProblem)?;
+        if !is_finite(primal) {
+            return Err(NonFinitePrimal);
+        }
+        if !is_finite(direction) {
+            return Err(NonFiniteDirection);
+        }
+        let mut fraction = 1.0;
+        let mut blocker = None;
+        for (row, coefficients) in self.a.data[..self.active_rows].iter().enumerate() {
+            let dot = |vector: &ColVec<N>| -> f64 {
+                let pairs = coefficients.iter().zip(&vector.data);
+                pairs.map(|(&a, &[x])| a * x).sum()
+            };
+            let slack = self.b.data[row][0] - dot(primal);
+            let slope = dot(direction);
+            if !slack.is_finite() || !slope.is_finite() {
+                return Err(NonFiniteArithmetic { row });
+            }
+            if slack < 0.0 {
+                return Err(Infeasible { row });
+            }
+            if slope > 0.0 && slack <= slope {
+                let candidate = slack.max(0.0) / slope;
+                if blocker.is_none() || candidate < fraction {
+                    fraction = candidate;
+                    blocker = Some(row);
+                }
+            }
+        }
+        Ok(BlockingStep {
+            fraction,
+            row: blocker,
+        })
+    }
 }
