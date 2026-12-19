@@ -43,3 +43,36 @@ impl<const D: usize> BoxBounds<D> {
         Ok(result)
     }
 }
+
+impl<const M: usize, const N: usize> CondensedBounds<M, N> {
+    /// Appends upper and lower rows for each axis of an affine value.
+    pub fn append<const D: usize>(
+        &mut self,
+        map: &crate::AffineState<D, N>,
+        bounds: &BoxBounds<D>,
+    ) -> Result<(), CondenseError> {
+        D.checked_mul(2)
+            .and_then(|rows| self.active_rows.checked_add(rows))
+            .filter(|&end| end <= M)
+            .ok_or(CondenseError::CapacityExceeded)?;
+        if map.gain.data.iter().flatten().any(|v| !v.is_finite()) {
+            return Err(CondenseError::NonFinite);
+        }
+        let shifted = bounds.shifted(&map.offset)?;
+        for ((row, [upper]), [lower]) in map
+            .gain
+            .data
+            .iter()
+            .zip(shifted.upper.data)
+            .zip(shifted.lower.data)
+        {
+            let i = self.active_rows;
+            self.a.data[i] = *row;
+            self.a.data[i + 1] = row.map(|value| -value);
+            self.b.data[i] = [upper];
+            self.b.data[i + 1] = [-lower];
+            self.active_rows += 2;
+        }
+        Ok(())
+    }
+}
