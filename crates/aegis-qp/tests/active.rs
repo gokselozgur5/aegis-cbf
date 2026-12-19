@@ -277,7 +277,19 @@ fn one_row_solutions_match_analytic_projections() {
 
 #[test]
 fn coupled_active_corner_is_strictly_feasible() {
-    let problem = QpProblem {
+    assert_coupled_corner(&coupled_corner(), [4.0, 0.0, 2.5]);
+}
+
+#[test]
+fn permuted_coupled_corner_preserves_multiplier_order() {
+    let mut problem = coupled_corner();
+    problem.a.data.swap(0, 2);
+    problem.b.data.swap(0, 2);
+    assert_coupled_corner(&problem, [2.5, 0.0, 4.0]);
+}
+
+fn coupled_corner() -> QpProblem<2, 3> {
+    QpProblem {
         h: Mat {
             data: [[6.25, 0.9375], [0.9375, 5.5]],
         },
@@ -291,8 +303,7 @@ fn coupled_active_corner_is_strictly_feasible() {
             data: [[8.25], [8.375], [5.125]],
         },
         active_rows: 3,
-    };
-    assert_coupled_corner(&problem, [4.0, 0.0, 2.5]);
+    }
 }
 
 fn assert_coupled_corner(problem: &QpProblem<2, 3>, expected_dual: [f64; 3]) {
