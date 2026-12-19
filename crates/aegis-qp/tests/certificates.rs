@@ -109,3 +109,22 @@ fn seeded_mutations_isolate_kkt_failures() {
         check("complementarity", noncomplementary, lambda, 0.0, 0.0, u);
     }
 }
+
+#[test]
+fn accepts_a_tight_row_with_zero_multiplier() {
+    let mut state = SEED;
+    let (mut qp, z, lambda) = certificate(&mut state);
+    let [[x], [y]] = z.data;
+    let [a20, a21] = qp.a.data[2];
+    qp.b.data[2][0] = a20 * x + a21 * y;
+
+    assert_eq!(
+        qp.kkt_residuals(&z, &lambda),
+        Ok(KktResiduals {
+            stationarity: 0.0,
+            primal_violation: 0.0,
+            min_multiplier: 0.0,
+            complementarity: 0.0,
+        })
+    );
+}
