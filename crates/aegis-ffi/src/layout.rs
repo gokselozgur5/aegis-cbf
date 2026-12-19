@@ -1,3 +1,6 @@
+use aegis_linalg::{AegisError, Mat};
+use aegis_qp::QpProblem;
+
 /// Coefficient storage for a four-variable QP with up to sixteen inequalities.
 ///
 /// The C layout is 808 bytes with 8-byte alignment and no padding on targets
@@ -54,5 +57,29 @@ impl ShieldWorkspace {
         }
         workspace.fill(0);
         Ok(())
+    }
+}
+
+impl TryFrom<&ShieldWorkspace> for QpProblem<4, 16> {
+    type Error = AegisError;
+
+    /// Copies the coefficients and checks row capacity and coefficient finiteness.
+    /// Positive definiteness and feasibility are checked by the solver.
+    fn try_from(workspace: &ShieldWorkspace) -> Result<Self, Self::Error> {
+        let active_rows = usize::try_from(workspace.active_rows)
+            .map_err(|_| AegisError::ActiveRowCapacityExceeded)?;
+        let problem = Self {
+            h: Mat { data: workspace.h },
+            c: Mat {
+                data: workspace.c.map(|value| [value]),
+            },
+            a: Mat { data: workspace.a },
+            b: Mat {
+                data: workspace.b.map(|value| [value]),
+            },
+            active_rows,
+        };
+        problem.validate()?;
+        Ok(problem)
     }
 }
