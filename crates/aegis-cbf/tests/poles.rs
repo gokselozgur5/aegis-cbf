@@ -1,4 +1,4 @@
-use aegis_cbf::poles::expand_poles;
+use aegis_cbf::poles::{expand_poles, PoleError};
 
 #[test]
 fn expands_distinct_and_repeated_poles() {
@@ -24,4 +24,46 @@ fn supports_empty_product_and_exact_capacity() {
     let mut linear = [-9.0; 2];
     assert_eq!(expand_poles(&[-0.5], &mut linear), Ok(2));
     assert_eq!(linear, [0.5, 1.0]);
+}
+
+#[test]
+fn preserves_buffer_on_invalid_poles_or_overflow() {
+    for (pole, error) in [
+        (0.0, PoleError::UnstablePole),
+        (-0.0, PoleError::UnstablePole),
+        (1.0, PoleError::UnstablePole),
+        (f64::NAN, PoleError::NonFinitePole),
+        (f64::INFINITY, PoleError::NonFinitePole),
+        (f64::NEG_INFINITY, PoleError::NonFinitePole),
+    ] {
+        let mut coefficients = [-9.0; 4];
+        assert_eq!(expand_poles(&[-1.0, pole], &mut coefficients), Err(error));
+        assert_eq!(coefficients, [-9.0; 4]);
+    }
+
+    for poles in [
+        &[-f64::MAX, -2.0][..],
+        &[-(0.75 * f64::MAX), -0.75, -0.75][..],
+    ] {
+        let mut coefficients = [-9.0; 4];
+        assert_eq!(
+            expand_poles(poles, &mut coefficients),
+            Err(PoleError::NonFiniteCoefficient)
+        );
+        assert_eq!(coefficients, [-9.0; 4]);
+    }
+}
+
+#[test]
+fn preserves_buffer_when_capacity_is_insufficient() {
+    let mut coefficients = [-9.0; 2];
+    assert_eq!(
+        expand_poles(&[-1.0, -2.0], &mut coefficients),
+        Err(PoleError::InsufficientCapacity)
+    );
+    assert_eq!(coefficients, [-9.0; 2]);
+    assert_eq!(
+        expand_poles(&[], &mut []),
+        Err(PoleError::InsufficientCapacity)
+    );
 }
