@@ -13,7 +13,17 @@ fn uses_heap_or_std(symbol: &str) -> bool {
                 || path.split("::").any(|name| {
                     matches!(
                         name,
-                        "malloc" | "calloc" | "realloc" | "free" | "aligned_alloc"
+                        "malloc"
+                            | "calloc"
+                            | "realloc"
+                            | "free"
+                            | "aligned_alloc"
+                            | "posix_memalign"
+                            | "_malloc_r"
+                            | "_calloc_r"
+                            | "_realloc_r"
+                            | "_free_r"
+                            | "__rust_no_alloc_shim_is_unstable"
                     ) || [
                         "__rust_alloc",
                         "__rust_dealloc",
