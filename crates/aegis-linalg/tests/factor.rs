@@ -1,4 +1,4 @@
-use aegis_linalg::{ldlt, Ldlt, Mat};
+use aegis_linalg::{ldlt, ldlt_damped, AegisError, Ldlt, Mat};
 
 fn assert_reconstructs<const N: usize>(matrix: &Mat<N, N>, factors: &Ldlt<N>, eps: f64) {
     let lower = &factors.lower().data;
@@ -26,4 +26,29 @@ fn strict_factor_reconstructs_spd_matrix() {
     assert_eq!(factors.lower().data[1][0], 0.5);
     assert_eq!(factors.diagonal().data, [[4.0], [2.0]]);
     assert_reconstructs(&matrix, &factors, 0.0);
+}
+
+#[test]
+fn duplicate_rows_require_explicit_damping() {
+    let matrix = Mat {
+        data: [[1.0; 2]; 2],
+    };
+    assert_eq!(ldlt(&matrix), Err(AegisError::NotPositiveDefinite));
+
+    for eps in [1e-9, 1e-6] {
+        let factors = ldlt_damped(&matrix, eps).unwrap();
+        assert!(factors.diagonal().data[1][0] > 0.0);
+        assert_reconstructs(&matrix, &factors, eps);
+    }
+}
+
+#[test]
+fn rejects_damping_below_minimum() {
+    let matrix = Mat { data: [[1.0]] };
+    for eps in [-1.0, 0.0, 1e-10] {
+        assert_eq!(
+            ldlt_damped(&matrix, eps),
+            Err(AegisError::NotPositiveDefinite)
+        );
+    }
 }
