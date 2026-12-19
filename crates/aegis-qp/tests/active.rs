@@ -15,3 +15,35 @@ fn rounded_blocking_step_stays_feasible() {
     assert!((solution.primal.data[0][0] - 0.1).abs() < 1e-14);
     assert!((solution.multipliers.data[0][0] - 10.9).abs() < 1e-14);
 }
+
+fn box_corner(target: [f64; 2]) -> QpProblem<2, 3> {
+    QpProblem {
+        h: Mat {
+            data: [[1.0, 0.0], [0.0, 1.0]],
+        },
+        c: Mat {
+            data: target.map(|value| [-value]),
+        },
+        a: Mat {
+            data: [[1.0, 0.0], [2.0, 0.0], [0.0, 1.0]],
+        },
+        b: Mat {
+            data: [[1.0], [2.0], [1.0]],
+        },
+        active_rows: 3,
+    }
+}
+
+#[test]
+fn solves_known_interior_edge_and_corner() {
+    for (target, primal, dual) in [
+        ([0.25, 0.5], [[0.25], [0.5]], [[0.0], [0.0], [0.0]]),
+        ([2.0, 0.5], [[1.0], [0.5]], [[1.0], [0.0], [0.0]]),
+        ([2.0, 2.0], [[1.0], [1.0]], [[1.0], [0.0], [1.0]]),
+    ] {
+        let solution = box_corner(target).solve_active_set(0, 3).unwrap();
+        assert_eq!(solution.primal.data, primal);
+        assert_eq!(solution.multipliers.data, dual);
+        assert!(solution.residuals.passes());
+    }
+}
