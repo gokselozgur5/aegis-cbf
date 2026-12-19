@@ -14,9 +14,15 @@ fn uses_heap_or_std(symbol: &str) -> bool {
                     matches!(
                         name,
                         "malloc" | "calloc" | "realloc" | "free" | "aligned_alloc"
-                    ) || ["__rust_alloc", "__rust_realloc", "__rg_", "__rdl_"]
-                        .iter()
-                        .any(|prefix| name.starts_with(prefix))
+                    ) || [
+                        "__rust_alloc",
+                        "__rust_dealloc",
+                        "__rust_realloc",
+                        "__rg_",
+                        "__rdl_",
+                    ]
+                    .iter()
+                    .any(|prefix| name.starts_with(prefix))
                 })
         })
 }
