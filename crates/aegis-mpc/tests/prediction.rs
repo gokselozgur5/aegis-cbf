@@ -1,5 +1,5 @@
 use aegis_linalg::{ColVec, Mat};
-use aegis_mpc::{predict_states, LinearModel};
+use aegis_mpc::{predict_states, LinearModel, PredictionError};
 
 fn vector<const N: usize>(values: [f64; N]) -> ColVec<N> {
     Mat {
@@ -33,4 +33,40 @@ fn time_varying_models_match_explicit_rollout_at_capacity() {
     let predicted: [ColVec<2>; 2] =
         predict_states(&vector([x, y]), &models, &[vector([u0]), vector([u1])]).unwrap();
     assert_eq!(predicted, [vector(first), vector(second)]);
+}
+
+#[test]
+fn horizon_one_preserves_state_and_control_dimensions() {
+    let model = LinearModel {
+        a: Mat {
+            data: [[1.0, 0.0], [0.0, 1.0]],
+        },
+        b: vector([2.0, -1.0]),
+        offset: vector([0.0, 0.0]),
+    };
+    let initial = vector([1.0, 2.0]);
+    let control = vector([3.0]);
+
+    let predicted: [ColVec<2>; 1] = predict_states(&initial, &[model], &[control]).unwrap();
+    assert_eq!(predicted, [vector([7.0, -1.0])]);
+    assert_eq!(
+        predict_states::<2, 1, 2>(&initial, &[model], &[control]),
+        Ok([vector([7.0, -1.0]), vector([0.0, 0.0])])
+    );
+    assert_eq!(
+        predict_states::<2, 1, 1>(&initial, &[model; 2], &[control; 2]),
+        Err(PredictionError::CapacityExceeded)
+    );
+    assert_eq!(
+        predict_states::<2, 1, 1>(&initial, &[], &[]),
+        Err(PredictionError::EmptyHorizon)
+    );
+    assert_eq!(
+        predict_states::<2, 1, 1>(&initial, &[model], &[]),
+        Err(PredictionError::ControlCountMismatch)
+    );
+    assert_eq!(
+        predict_states::<2, 1, 1>(&initial, &[model], &[control; 2]),
+        Err(PredictionError::ControlCountMismatch)
+    );
 }
