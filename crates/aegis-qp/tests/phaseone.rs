@@ -21,3 +21,35 @@ fn leaves_a_diagonal_boundary_at_the_origin() {
     let [[x], [y]] = qp.feasible_start(1).unwrap().data;
     assert!(x + y < 0.0);
 }
+
+#[test]
+fn finds_a_strict_interior_point_in_a_shifted_box() {
+    let qp = problem(
+        [[1.0, 0.0], [-1.0, 0.0], [0.0, 1.0], [0.0, -1.0]],
+        [4.0, -2.0, -1.0, 3.0],
+    );
+    let [[x], [y]] = qp.feasible_start(2).unwrap().data;
+    assert!(2.0 < x && x < 4.0);
+    assert!(-3.0 < y && y < -1.0);
+    assert_eq!(qp.feasible_start(1), Err(AegisError::IterationLimitReached));
+}
+
+#[test]
+fn certifies_opposite_planes_even_with_no_projection_budget() {
+    let qp = problem([[1.0, 0.0], [-1.0, 0.0]], [1.0, -2.0]);
+    assert_eq!(qp.feasible_start(0), Err(AegisError::PrimalInfeasible));
+}
+
+#[test]
+fn finds_an_interior_point_with_one_representable_coordinate() {
+    let lower = 1.0_f64;
+    let interior = lower.next_up();
+    let upper = interior.next_up();
+    let qp = problem([[1.0, 0.0], [-1.0, 0.0]], [upper, -lower]);
+    assert_eq!(
+        qp.feasible_start(1),
+        Ok(Mat {
+            data: [[interior], [0.0]]
+        })
+    );
+}
