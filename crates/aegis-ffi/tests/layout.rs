@@ -55,3 +55,41 @@ fn initialization_zeroes_only_the_workspace() {
         assert_eq!(buffer.0[816..], [0xa5; 8]);
     }
 }
+
+#[test]
+fn workspace_coefficients_feed_the_active_set_solver() {
+    let mut workspace = ShieldWorkspace {
+        c: [-1.0, 2.0, 0.0, 0.0],
+        ..ShieldWorkspace::default()
+    };
+    for (index, row) in workspace.h.iter_mut().enumerate() {
+        row[index] = 1.0;
+    }
+
+    let problem = aegis_qp::QpProblem::try_from(&workspace).unwrap();
+    let solution = problem.solve_active_set(0, 8).unwrap();
+    for ([actual], expected) in solution.primal.data.into_iter().zip([1.0, -2.0, 0.0, 0.0]) {
+        assert!((actual - expected).abs() < 1e-7);
+    }
+}
+
+#[test]
+fn conversion_rejects_row_overflow_and_nonfinite_coefficients() {
+    use aegis_linalg::AegisError;
+
+    let mut workspace = ShieldWorkspace {
+        active_rows: u64::MAX,
+        ..ShieldWorkspace::default()
+    };
+    assert_eq!(
+        aegis_qp::QpProblem::try_from(&workspace),
+        Err(AegisError::ActiveRowCapacityExceeded)
+    );
+
+    workspace.active_rows = 16;
+    workspace.b[15] = f64::NAN;
+    assert_eq!(
+        aegis_qp::QpProblem::try_from(&workspace),
+        Err(AegisError::NonFiniteInput)
+    );
+}
