@@ -220,3 +220,21 @@ fn invalid_limits_and_shift_overflow_return_typed_errors() {
         Err(CondenseError::NonFinite)
     );
 }
+
+#[test]
+fn symmetrization_preserves_subnormal_cross_terms() {
+    let cross = f64::from_bits(1);
+    let term = TrackingTerm {
+        weight: Mat {
+            data: [[1.0, cross], [cross, 1.0]],
+        },
+        reference: Mat { data: [[0.0]; 2] },
+    };
+    let state = aegis_mpc::AffineState {
+        gain: Mat {
+            data: [[1.0, 0.0], [0.0, 1.0]],
+        },
+        offset: term.reference,
+    };
+    assert_eq!(term.condense(&state).unwrap().hessian, term.weight);
+}
