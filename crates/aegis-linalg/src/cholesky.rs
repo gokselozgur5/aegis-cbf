@@ -1,4 +1,4 @@
-use crate::{ldlt, AegisError, Mat};
+use crate::{ldlt, AegisError, ColVec, Mat};
 
 /// Failure to factor or solve a strictly positive system.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,6 +19,36 @@ impl<const N: usize> Cholesky<N> {
     /// Returns the factor whose product with its transpose reconstructs the input.
     pub fn lower(&self) -> &Mat<N, N> {
         &self.lower
+    }
+
+    /// Solves the factored system, checking each substitution for non-finite results.
+    pub fn solve(&self, rhs: &ColVec<N>) -> Result<ColVec<N>, CholeskyError> {
+        let lower = &self.lower.data;
+        let mut solution = *rhs;
+        for (row, entries) in lower.iter().enumerate() {
+            let (known, remaining) = solution.data.split_at_mut(row);
+            let value = &mut remaining[0][0];
+            for (&coefficient, &[previous]) in entries.iter().zip(known.iter()) {
+                *value -= coefficient * previous;
+            }
+            *value /= entries[row];
+            if !value.is_finite() {
+                return Err(CholeskyError::Validation(AegisError::NonFiniteInput));
+            }
+        }
+
+        for (row, entries) in lower.iter().enumerate().rev() {
+            let (current, known) = solution.data.split_at_mut(row + 1);
+            let value = &mut current[row][0];
+            for (next_row, &[next]) in lower[row + 1..].iter().zip(known.iter()) {
+                *value -= next_row[row] * next;
+            }
+            *value /= entries[row];
+            if !value.is_finite() {
+                return Err(CholeskyError::Validation(AegisError::NonFiniteInput));
+            }
+        }
+        Ok(solution)
     }
 }
 
@@ -87,4 +117,14 @@ fn factor_error<const N: usize>(matrix: &Mat<N, N>, error: AegisError) -> Choles
         }
     }
     CholeskyError::NonPositivePivot { index: good }
+}
+
+/// Factors and solves a strictly positive system, writing the destination only on success.
+pub fn cholesky_solve_into<const N: usize>(
+    matrix: &Mat<N, N>,
+    rhs: &ColVec<N>,
+    destination: &mut ColVec<N>,
+) -> Result<(), CholeskyError> {
+    *destination = cholesky(matrix)?.solve(rhs)?;
+    Ok(())
 }
