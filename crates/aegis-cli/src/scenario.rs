@@ -8,6 +8,9 @@ pub const MAX_SCENARIO_BYTES: usize = 1024 * 1024;
 /// Maximum number of state or actuator components.
 pub const MAX_DIMENSION: usize = 64;
 
+/// Maximum number of fixed simulation steps.
+pub const MAX_STEPS: usize = 1_000_000;
+
 /// A validated scenario for offline simulation.
 #[derive(Debug)]
 pub struct Scenario(ScenarioData);
@@ -21,6 +24,8 @@ struct ScenarioData {
     actuator_lower: Vec<f64>,
     actuator_upper: Vec<f64>,
     braking: Vec<f64>,
+    dt: f64,
+    steps: usize,
 }
 
 impl Scenario {
@@ -42,6 +47,11 @@ impl Scenario {
     /// Returns the fallback actuator command.
     pub fn braking(&self) -> &[f64] {
         &self.0.braking
+    }
+
+    /// Returns the fixed timestep and the number of steps.
+    pub fn time_settings(&self) -> (f64, usize) {
+        (self.0.dt, self.0.steps)
     }
 
     /// Returns the state at the beginning of the simulation.
@@ -66,6 +76,9 @@ pub enum FieldError {
     DimensionOutOfRange,
     InvertedBounds,
     OutsideActuatorBounds,
+    InvalidTimestep,
+    StepCountOutOfRange,
+    NonFiniteHorizon,
     Length { expected: usize, actual: usize },
 }
 
@@ -149,6 +162,15 @@ pub fn load_scenario(json: &str) -> Result<Scenario, ScenarioError> {
                 FieldError::OutsideActuatorBounds,
             ));
         }
+    }
+    if !scenario.dt.is_finite() || scenario.dt <= 0.0 {
+        return Err(invalid("dt", FieldError::InvalidTimestep));
+    }
+    if !(1..=MAX_STEPS).contains(&scenario.steps) {
+        return Err(invalid("steps", FieldError::StepCountOutOfRange));
+    }
+    if !(scenario.dt * scenario.steps as f64).is_finite() {
+        return Err(invalid("dt", FieldError::NonFiniteHorizon));
     }
     Ok(Scenario(scenario))
 }
