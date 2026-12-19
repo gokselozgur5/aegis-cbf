@@ -3,6 +3,7 @@
 
 mod kkt;
 mod problem;
+mod unconstrained;
 mod warm;
 
 pub use kkt::KktResiduals;
