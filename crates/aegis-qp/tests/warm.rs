@@ -39,3 +39,52 @@ fn rejects_a_hard_bound_violation_without_selected_rows() {
         Err(WarmStartError::Infeasible { row: 0 })
     );
 }
+
+#[test]
+fn rejects_invalid_active_row_selections() {
+    use WarmStartError as Error;
+
+    let qp = problem();
+    let origin = primal(0.0, 0.0);
+    for (rows, expected) in [
+        (&[0, 1, 2][..], Error::TooManyActiveRows),
+        (&[0, 0][..], Error::DuplicateRow { row: 0 }),
+        (&[3][..], Error::RowOutOfRange { row: 3 }),
+        (&[usize::MAX][..], Error::RowOutOfRange { row: usize::MAX }),
+        (&[0, 2][..], Error::DependentRow { row: 2 }),
+    ] {
+        assert_eq!(
+            qp.validate_warm_start(&origin, rows, 0.0, 1e-9),
+            Err(expected)
+        );
+    }
+}
+
+#[test]
+fn rejects_zero_rows_and_applies_the_rank_tolerance() {
+    let mut qp = problem();
+    let origin = primal(0.0, 0.0);
+    qp.a.data[1] = [0.0, 0.0];
+    assert_eq!(
+        qp.validate_warm_start(&origin, &[1], 0.0, 1e-9),
+        Err(WarmStartError::ZeroRow { row: 1 })
+    );
+
+    qp.a.data[1] = [1.0, 1e-8];
+    assert_eq!(
+        qp.validate_warm_start(&origin, &[0, 1], 0.0, 1e-8),
+        Err(WarmStartError::DependentRow { row: 1 })
+    );
+    assert_eq!(qp.validate_warm_start(&origin, &[0, 1], 0.0, 1e-9), Ok(()));
+}
+
+#[test]
+fn applies_the_absolute_tightness_limit() {
+    let qp = problem();
+    let point = primal(-1.0, 0.0);
+    assert_eq!(
+        qp.validate_warm_start(&point, &[2], 1.0, 1e-9),
+        Err(WarmStartError::NotTight { row: 2 })
+    );
+    assert_eq!(qp.validate_warm_start(&point, &[2], 2.0, 1e-9), Ok(()));
+}
