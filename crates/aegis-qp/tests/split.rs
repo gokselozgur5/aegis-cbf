@@ -112,3 +112,43 @@ fn rejects_invalid_penalties_and_recovers_after_singular_refactor() {
         [[1.0]]
     );
 }
+
+#[test]
+fn rejects_non_finite_data_and_arithmetic() {
+    let mut cache = aegis_qp::AdmmPrimal::default();
+    let mut problem = scalar_problem();
+    let zero = Mat { data: [[0.0]] };
+    let invalid = Mat { data: [[f64::NAN]] };
+    let huge = Mat { data: [[f64::MAX]] };
+    let expected = Err(AdmmError::LinearAlgebra(AegisError::NonFiniteInput));
+    for (x, z, y) in [
+        (&invalid, &zero, &zero),
+        (&zero, &invalid, &zero),
+        (&zero, &zero, &invalid),
+    ] {
+        assert_eq!(cache.step(&problem, 1.0, 1.0, x, z, y), expected);
+    }
+    assert_eq!(
+        cache.step(&problem, 2.0, 1.0, &zero, &huge, &zero),
+        expected
+    );
+    assert_eq!(
+        cache.step(&problem, 1.0, 2.0, &huge, &zero, &zero),
+        expected
+    );
+
+    cache.factor(&problem, 1.0, 1.0).unwrap();
+    problem.c = invalid;
+    assert_eq!(
+        cache.factor(&problem, 1.0, 1.0),
+        Err(AdmmError::LinearAlgebra(AegisError::NonFiniteInput))
+    );
+    problem.c = zero;
+    problem.active_rows = 2;
+    assert_eq!(
+        cache.factor(&problem, 1.0, 1.0),
+        Err(AdmmError::LinearAlgebra(
+            AegisError::ActiveRowCapacityExceeded
+        ))
+    );
+}
