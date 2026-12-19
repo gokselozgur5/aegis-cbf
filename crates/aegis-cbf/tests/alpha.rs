@@ -1,0 +1,49 @@
+use aegis_cbf::affine::{BarrierConstraint, ControlAffineSystem};
+use aegis_cbf::alpha::BarrierGain;
+use aegis_cbf::lie::first_order_row_with_gain;
+use aegis_linalg::{ColVec, Mat};
+
+struct Scalar {
+    drift: f64,
+}
+
+impl ControlAffineSystem<1, 1> for Scalar {
+    fn drift(&self, _: &ColVec<1>) -> ColVec<1> {
+        Mat {
+            data: [[self.drift]],
+        }
+    }
+
+    fn actuation(&self, _: &ColVec<1>) -> Mat<1, 1> {
+        Mat { data: [[2.0]] }
+    }
+}
+
+impl BarrierConstraint<1> for Scalar {
+    fn value_and_gradient(&self, state: &ColVec<1>) -> (f64, ColVec<1>) {
+        (state.data[0][0], Mat { data: [[1.0]] })
+    }
+}
+
+#[test]
+fn linear_and_cubic_gains_match_analytic_rows() {
+    let model = Scalar { drift: 4.0 };
+    let linear = BarrierGain::linear(2.0).unwrap();
+    let cubic = BarrierGain::cubic(2.0).unwrap();
+    let cases = [
+        (linear, [-4.0, -2.0, 0.0, 2.0, 4.0]),
+        (cubic, [-16.0, -2.0, 0.0, 2.0, 16.0]),
+    ];
+
+    for (gain, expected) in cases {
+        for (h, alpha) in [-2.0, -1.0, 0.0, 1.0, 2.0].into_iter().zip(expected) {
+            assert_eq!(gain.evaluate(h), Ok(alpha));
+            let state = Mat { data: [[h]] };
+            let row = first_order_row_with_gain(&model, &model, &state, gain)
+                .unwrap()
+                .unwrap();
+            assert_eq!(row.a.data, [[-1.0]]);
+            assert_eq!(row.b, (4.0 + alpha) / 2.0);
+        }
+    }
+}
