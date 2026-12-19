@@ -44,12 +44,7 @@ impl<const N: usize, const M: usize> BoxBounds<N, M> {
             fixed: [None; N],
         };
         for (axis, (lower, upper)) in lower.into_iter().zip(upper).enumerate() {
-            if !lower.is_finite() || !upper.is_finite() {
-                return Err(BoxBoundsError::NonFiniteLimit { axis });
-            }
-            if lower > upper {
-                return Err(BoxBoundsError::InvertedLimits { axis });
-            }
+            validate_limits(axis, lower, upper)?;
             if lower == upper {
                 bounds.fixed[axis] = Some(lower);
                 continue;
@@ -67,4 +62,14 @@ impl<const N: usize, const M: usize> BoxBounds<N, M> {
         }
         Ok(bounds)
     }
+}
+
+pub(crate) fn validate_limits(axis: usize, lower: f64, upper: f64) -> Result<(), BoxBoundsError> {
+    if !lower.is_finite() || !upper.is_finite() {
+        return Err(BoxBoundsError::NonFiniteLimit { axis });
+    }
+    if lower > upper {
+        return Err(BoxBoundsError::InvertedLimits { axis });
+    }
+    Ok(())
 }
