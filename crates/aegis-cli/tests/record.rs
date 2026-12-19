@@ -90,3 +90,47 @@ fn retries_short_writes_and_reports_partial_failure() {
         assert_eq!(writer.output, &expected.as_bytes()[..limit]);
     }
 }
+
+#[test]
+fn rejects_invalid_records_before_writing_any_bytes() {
+    use aegis_cli::record::{RecordError, MAX_SOLVER_STATUS_BYTES};
+
+    let scenario = scenario();
+    let mut output = Vec::new();
+    let mut check = |record, expected| {
+        assert!(matches!(
+            write_csv(&mut output, &scenario, &[DECISION, record]),
+            Err(RecordError::InvalidRow { row: 1, field }) if field == expected
+        ));
+        assert!(output.is_empty());
+    };
+
+    let mut record = DECISION;
+    record.time = f64::INFINITY;
+    check(record, "time");
+    record = DECISION;
+    record.margins = &[0.0];
+    check(record, "margins");
+    record.margins = &[0.0, f64::NAN];
+    check(record, "margins");
+    record = DECISION;
+    record.chosen_action = &[];
+    check(record, "chosen_action");
+    record.chosen_action = &[f64::NEG_INFINITY, 0.0];
+    check(record, "chosen_action");
+    record = DECISION;
+    record.active_rows = 3;
+    check(record, "active_rows");
+    record = DECISION;
+    record.solver_status = "";
+    check(record, "solver_status");
+    let oversized = "x".repeat(MAX_SOLVER_STATUS_BYTES + 1);
+    record.solver_status = &oversized;
+    check(record, "solver_status");
+
+    assert!(matches!(
+        write_csv(&mut output, &scenario, &[DECISION; 3]),
+        Err(RecordError::StepBudgetExceeded { limit: 2 })
+    ));
+    assert!(output.is_empty());
+}
