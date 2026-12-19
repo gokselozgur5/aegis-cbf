@@ -163,6 +163,7 @@ fn link_caller(scratch: &Scratch) -> Result<(), ProbeError> {
 
 const CALLER: &str = r#"
 #include "aegis.h"
+#include <float.h>
 #include <math.h>
 #include <stdio.h>
 #define CALL(w, i, o) (w), sizeof(ShieldWorkspace), (i), sizeof(ShieldInput), (o), sizeof(double[4])
@@ -257,6 +258,31 @@ int main(void) {
             return 1;
         }
     }
+#define BAD_INPUT(name, field, value) do { \
+    ShieldInput invalid = input; \
+    invalid.field = (value); \
+    REJECT(name, CALL(&workspace, &invalid, out)); \
+} while (0)
+#define BAD_WORKSPACE(name, field, value) do { \
+    ShieldWorkspace invalid = workspace; \
+    invalid.field = (value); \
+    REJECT(name, CALL(&invalid, &input, out)); \
+} while (0)
+    BAD_INPUT("nonfinite state", state[3], INFINITY);
+    BAD_INPUT("nonfinite nominal", nominal[0], NAN);
+    BAD_INPUT("nonfinite lower bound", lower[0], -INFINITY);
+    BAD_INPUT("nonfinite upper bound", upper[0], INFINITY);
+    BAD_INPUT("nonfinite braking", braking[0], NAN);
+    BAD_INPUT("reversed bounds", upper[0], -3);
+    BAD_INPUT("braking outside bounds", braking[0], 3);
+    BAD_INPUT("oversized feasible-start budget", phase_one_budget, 1025);
+    BAD_INPUT("oversized active-set budget", iteration_budget, 1025);
+    BAD_INPUT("centered cost overflow", nominal[0], DBL_MAX);
+    BAD_WORKSPACE("too many active rows", active_rows, 9);
+    BAD_WORKSPACE("nonfinite Hessian", h[3][3], NAN);
+    BAD_WORKSPACE("nonfinite linear cost", c[3], INFINITY);
+    BAD_WORKSPACE("nonfinite inactive row coefficient", a[15][3], -INFINITY);
+    BAD_WORKSPACE("nonfinite inactive row bound", b[15], NAN);
 "#;
 
 #[test]
