@@ -61,22 +61,25 @@ pub fn evaluate(
     let [x, y, z] = position;
     let projection = x * u + y * v + z * w;
     let squared = |v: [f64; 3]| v.into_iter().map(|x| x * x).sum::<f64>();
-    let (time, distance_squared) = if projection < 0.0 {
+    let (time, distance_vector, divisor_squared) = if projection < 0.0 {
         let speed_squared = squared([u, v, w]);
         let cross = [y * w - z * v, z * u - x * w, x * v - y * u];
         (
             (-projection / speed_squared) / divisor,
-            squared(cross) / speed_squared,
+            cross,
+            speed_squared,
         )
     } else {
-        (0.0, squared(position))
+        (0.0, position, 1.0)
     };
+    let distance_squared = squared(distance_vector) / divisor_squared;
     let radius_squared = radius * radius;
     let margin = distance_squared - radius_squared;
     if !projection.is_finite()
         || !time.is_finite()
         || !margin.is_finite()
         || (projection < 0.0 && time == 0.0)
+        || (distance_vector != [0.0; 3] && distance_squared == 0.0)
         || (radius != 0.0 && radius_squared == 0.0)
     {
         return Err(ConeError::Unrepresentable);
