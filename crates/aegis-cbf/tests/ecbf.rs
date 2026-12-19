@@ -71,3 +71,28 @@ fn rejects_relative_degree_mismatches() {
         Err(NoControlAuthority)
     );
 }
+
+#[test]
+fn rejects_invalid_poles_and_exhausted_capacity() {
+    use aegis_cbf::ecbf::ExponentialGainError::*;
+    use aegis_cbf::poles::PoleError::*;
+
+    assert_eq!(
+        ExponentialGain::<3>::from_poles(&[-2.0]),
+        Err(DegreeTooSmall)
+    );
+    assert_eq!(
+        ExponentialGain::<2>::from_poles(&[-2.0, -3.0]),
+        Err(Polynomial(InsufficientCapacity))
+    );
+    for (pole, error) in [
+        (f64::NAN, NonFinitePole),
+        (0.0, UnstablePole),
+        (1.0, UnstablePole),
+    ] {
+        assert_eq!(
+            ExponentialGain::<3>::from_poles(&[-2.0, pole]),
+            Err(Polynomial(error))
+        );
+    }
+}
