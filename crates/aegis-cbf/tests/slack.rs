@@ -119,3 +119,29 @@ fn rejects_invalid_variable_count_and_row_capacity() {
         assert_eq!(hard.active_rows, active_rows);
     }
 }
+
+#[test]
+fn rejects_nonfinite_active_data_and_ignores_unused_rows() {
+    use aegis_cbf::slack::SlackError;
+
+    let mut hard = HARD;
+    hard.a.data[2][0] = f64::NAN;
+    hard.b.data[2][0] = f64::INFINITY;
+    let qp = hard.with_lyapunov_slack::<2, 5>(TRACKING, 3.0).unwrap();
+    assert_eq!(qp.a.data[4], [0.0, 0.0]);
+    assert_eq!(qp.b.data[4], [0.0]);
+
+    let tracking = LyapunovRow {
+        b: f64::NEG_INFINITY,
+        ..TRACKING
+    };
+    assert_eq!(
+        hard.with_lyapunov_slack::<2, 4>(tracking, 3.0),
+        Err(SlackError::NonFiniteInput)
+    );
+    hard.active_rows = 3;
+    assert_eq!(
+        hard.with_lyapunov_slack::<2, 5>(TRACKING, 3.0),
+        Err(SlackError::NonFiniteInput)
+    );
+}
