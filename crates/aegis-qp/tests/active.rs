@@ -325,6 +325,8 @@ fn assert_coupled_corner(problem: &QpProblem<2, 3>, expected_dual: [f64; 3]) {
 
 #[test]
 fn opposing_faces_reach_a_feasible_corner_under_reflection() {
+    use aegis_qp::{ActiveSetError::IterationLimitReached, ActiveSetStep::Advance};
+
     for [sx, sy] in [[1.0, 1.0], [-1.0, 1.0], [1.0, -1.0], [-1.0, -1.0]] {
         let problem = QpProblem {
             h: Mat {
@@ -339,6 +341,23 @@ fn opposing_faces_reach_a_feasible_corner_under_reflection() {
             b: Mat { data: [[0.25]; 2] },
             active_rows: 2,
         };
+        let mut trace = Vec::new();
+        let limited = problem.solve_active_set_with_trace(16, 2, |step| trace.push(step));
+        assert_eq!(limited, Err(IterationLimitReached));
+        assert!(matches!(
+            trace.as_slice(),
+            [
+                Advance {
+                    blocker: Some(0),
+                    ..
+                },
+                Advance {
+                    blocker: Some(1),
+                    ..
+                }
+            ]
+        ));
+
         let solution = problem
             .solve_active_set(16, 32)
             .unwrap_or_else(|error| panic!("reflection [{sx}, {sy}]: {error:?}"));
