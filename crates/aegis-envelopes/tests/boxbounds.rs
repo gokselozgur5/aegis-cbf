@@ -46,3 +46,49 @@ fn fixed_axes_are_equalities_in_original_coordinates() {
     assert_eq!(bounds.a.data, [[0.0, -1.0, 0.0], [0.0, 1.0, 0.0]]);
     assert_eq!(bounds.b.data, [[4.0], [5.0]]);
 }
+
+#[test]
+fn rejects_invalid_limits() {
+    assert_eq!(
+        BoxBounds::<1, 2>::new([1.0], [0.0]),
+        Err(BoxBoundsError::InvertedLimits { axis: 0 })
+    );
+    for (lower, upper) in [
+        (f64::NAN, 0.0),
+        (0.0, f64::NAN),
+        (f64::NEG_INFINITY, 0.0),
+        (0.0, f64::INFINITY),
+        (f64::INFINITY, f64::INFINITY),
+    ] {
+        assert_eq!(
+            BoxBounds::<1, 2>::new([lower], [upper]),
+            Err(BoxBoundsError::NonFiniteLimit { axis: 0 })
+        );
+    }
+}
+
+#[test]
+fn requires_capacity_for_each_complete_pair() {
+    assert_eq!(
+        BoxBounds::<2, 3>::new([-1.0, -2.0], [1.0, 2.0]),
+        Err(BoxBoundsError::CapacityExceeded { axis: 1 })
+    );
+    assert_eq!(
+        BoxBounds::<1, 0>::new([-1.0], [1.0]),
+        Err(BoxBoundsError::CapacityExceeded { axis: 0 })
+    );
+    let fixed = BoxBounds::<1, 0>::new([0.0], [0.0]).unwrap();
+    assert_eq!(fixed.active_rows, 0);
+    assert_eq!(fixed.fixed, [Some(0.0)]);
+}
+
+#[test]
+fn preserves_extreme_finite_limits() {
+    let bounds = BoxBounds::<1, 3>::new([-f64::MAX], [f64::MAX]).unwrap();
+    assert_eq!(bounds.active_rows, 2);
+    assert_eq!(bounds.b.data, [[f64::MAX], [f64::MAX], [0.0]]);
+    assert_eq!(bounds.a.data, [[-1.0], [1.0], [0.0]]);
+
+    let empty = BoxBounds::<0, 0>::new([], []).unwrap();
+    assert_eq!(empty.active_rows, 0);
+}
