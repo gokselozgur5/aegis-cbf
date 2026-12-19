@@ -53,3 +53,29 @@ fn matches_two_step_scalar_recurrence_with_terminal_cost() {
     assert_eq!(output.gains[2], scalar(0.0));
     assert_eq!(output.values[2], scalar(0.0));
 }
+
+#[test]
+fn matches_coupled_matrix_recurrence() {
+    let dynamics = Mat {
+        data: [[1.0, 1.0], [0.0, 1.0]],
+    };
+    let stage = LqrStage {
+        a: dynamics,
+        b: dynamics,
+        q: Mat {
+            data: [[1.0, 0.0], [0.0, 2.0]],
+        },
+        r: Mat {
+            data: [[2.0, 1.0], [1.0, 3.0]],
+        },
+    };
+    let terminal = Mat {
+        data: [[2.0, 1.0], [1.0, 2.0]],
+    };
+    let output = finite_horizon_lqr::<2, 2, 1>(&[stage], &terminal).unwrap();
+
+    // The control block is [[4, 4], [4, 9]], and B^T P A is [[2, 3], [3, 6]].
+    assert_close(output.gains[0], [[-0.3, -0.15], [-0.2, -0.6]]);
+    assert_close(output.values[0], [[1.8, 0.9], [0.9, 3.95]]);
+    assert_eq!(output.values[0].data[0][1], output.values[0].data[1][0]);
+}
