@@ -93,3 +93,53 @@ pub enum FilterOutcome<const N: usize> {
         reason: FallbackReason,
     },
 }
+
+impl<const N: usize> BrakingFilter<N> {
+    /// Solves a control-only QP for the supplied state and appends actuator rows.
+    /// The QP must have room for two more rows per channel and have a
+    /// symmetric positive-definite Hessian. Assemble its coefficients from the current state.
+    /// Feasible regions without a strict interior can exhaust the projection budget.
+    pub fn filter<const X: usize, const M: usize>(
+        &self,
+        state: &ColVec<X>,
+        mut problem: aegis_qp::QpProblem<N, M>,
+        phase_one_budget: usize,
+        max_iter: usize,
+    ) -> FilterOutcome<N> {
+        let mut solve = || {
+            if state.data.iter().any(|[value]| !value.is_finite()) {
+                return Err(FallbackReason::NonFiniteInput);
+            }
+            if problem.active_rows > M || (M - problem.active_rows) / 2 < N {
+                return Err(FallbackReason::RowCapacityExceeded);
+            }
+            problem
+                .validate()
+                .map_err(|_| FallbackReason::NonFiniteInput)?;
+            for channel in 0..N {
+                let row = problem.active_rows;
+                problem.a.data[row] = [0.0; N];
+                problem.a.data[row + 1] = [0.0; N];
+                problem.a.data[row][channel] = 1.0;
+                problem.a.data[row + 1][channel] = -1.0;
+                problem.b.data[row] = self.upper.data[channel];
+                problem.b.data[row + 1] = [-self.lower.data[channel][0]];
+                problem.active_rows += 2;
+            }
+            let control = problem.solve_active_set(phase_one_budget, max_iter)?.primal;
+            (0..N)
+                .all(|i| {
+                    (self.lower.data[i][0]..=self.upper.data[i][0]).contains(&control.data[i][0])
+                })
+                .then_some(control)
+                .ok_or(FallbackReason::ControlOutOfBounds)
+        };
+        match solve() {
+            Ok(control) => FilterOutcome::Optimal(control),
+            Err(reason) => FilterOutcome::FallbackBraking {
+                control: self.braking,
+                reason,
+            },
+        }
+    }
+}
