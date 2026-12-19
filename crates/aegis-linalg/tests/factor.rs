@@ -146,7 +146,7 @@ fn damped_factors_reconstruct_dependent_rows() {
 
 #[test]
 fn strict_accepts_a_tiny_uncancelled_pivot() {
-    let tiny = f64::MIN_POSITIVE / 2.0;
+    let tiny = f64::from_bits(1);
     let matrix = Mat {
         data: [[1.0, 0.0], [0.0, tiny]],
     };
