@@ -2,9 +2,11 @@
 #![forbid(unsafe_code)]
 
 mod condense;
+mod cost;
 mod model;
 mod prediction;
 
 pub use condense::{AffineState, CondenseError, PredictionMap};
+pub use cost::{CondensedCost, TrackingTerm};
 pub use model::{LinearModel, PredictionError};
 pub use prediction::predict_states;
