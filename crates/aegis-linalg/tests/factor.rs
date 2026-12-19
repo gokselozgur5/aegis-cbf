@@ -153,3 +153,11 @@ fn strict_accepts_a_tiny_uncancelled_pivot() {
     let factors = ldlt(&matrix).unwrap();
     assert_eq!(factors.diagonal().data, [[1.0], [tiny]]);
 }
+
+#[test]
+fn strict_rejects_rank_deficiency_amplified_by_coupled_pivots() {
+    let matrix = Mat {
+        data: [[5.0, 7.0, 1.0], [7.0, 10.0, 1.0], [1.0, 1.0, 1.0]],
+    };
+    assert_eq!(ldlt(&matrix), Err(AegisError::NotPositiveDefinite));
+}
