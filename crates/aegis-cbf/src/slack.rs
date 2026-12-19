@@ -38,3 +38,53 @@ pub enum SlackError {
     /// At least one input coefficient is nonfinite.
     NonFiniteInput,
 }
+
+impl<const N: usize, const M: usize> QpCoefficients<N, M> {
+    /// Appends a nonnegative slack to the decision vector with cost `weight * slack^2`.
+    ///
+    /// Row order is active hard rows, tracking row, slack lower bound, then zero padding.
+    pub fn with_lyapunov_slack<const Z: usize, const R: usize>(
+        &self,
+        tracking: LyapunovRow<N>,
+        weight: f64,
+    ) -> Result<QpCoefficients<Z, R>, SlackError> {
+        let Some(active_rows) = self.active_rows.checked_add(2) else {
+            return Err(SlackError::InvalidDimensions);
+        };
+        if N == 0 || N.checked_add(1) != Some(Z) || self.active_rows > M || active_rows > R {
+            return Err(SlackError::InvalidDimensions);
+        }
+        if !weight.is_finite() || weight <= 0.0 {
+            return Err(SlackError::InvalidWeight);
+        }
+        let penalty = 2.0 * weight;
+        if !penalty.is_finite() {
+            return Err(SlackError::PenaltyOverflow);
+        }
+        let mut h = [[0.0; Z]; Z];
+        let mut c = [[0.0]; Z];
+        let mut a = [[0.0; Z]; R];
+        let mut b = [[0.0]; R];
+        for (dst, src) in h.iter_mut().zip(&self.h.data) {
+            dst[..N].copy_from_slice(src);
+        }
+        h[N][N] = penalty;
+        c[..N].copy_from_slice(&self.c.data);
+        let soft_row = self.active_rows;
+        for (dst, src) in a[..soft_row].iter_mut().zip(&self.a.data) {
+            dst[..N].copy_from_slice(src);
+        }
+        b[..soft_row].copy_from_slice(&self.b.data[..soft_row]);
+        a[soft_row][..N].copy_from_slice(&tracking.a.data[0]);
+        a[soft_row][N] = -1.0;
+        b[soft_row] = [tracking.b];
+        a[soft_row + 1][N] = -1.0;
+        Ok(QpCoefficients {
+            h: Mat { data: h },
+            c: Mat { data: c },
+            a: Mat { data: a },
+            b: Mat { data: b },
+            active_rows,
+        })
+    }
+}
