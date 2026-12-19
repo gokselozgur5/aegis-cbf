@@ -1,5 +1,5 @@
 use aegis_linalg::{ColVec, Mat};
-use aegis_qp::QpProblem;
+use aegis_qp::{KktResiduals, QpProblem};
 
 const SEED: u32 = 0x4b4b_5431;
 
@@ -67,4 +67,45 @@ fn seeded_optimality_certificates_pass() {
     println!(
         "seed {SEED:#010x}, {CASES} cases; maxima (stationarity, primal violation, dual violation, complementarity): {maxima:?}"
     );
+}
+
+#[test]
+fn seeded_mutations_isolate_kkt_failures() {
+    let mut state = SEED;
+    for case in 0..CASES {
+        let (qp, z, lambda) = certificate(&mut state);
+        let check = |kind, qp: QpProblem<2, 3>, lambda, primal, dual, product| {
+            let context = || format!("seed {SEED:#010x}, first failing case {case}, {kind}");
+            let actual = qp
+                .kkt_residuals(&z, &lambda)
+                .unwrap_or_else(|error| panic!("{}: {error:?}", context()));
+            let expected = KktResiduals {
+                stationarity: 0.0,
+                primal_violation: primal,
+                min_multiplier: dual,
+                complementarity: product,
+            };
+            assert_eq!(actual, expected, "{}", context());
+            assert!(!actual.passes(), "accepted {}", context());
+        };
+
+        let mut infeasible = qp;
+        let [a20, a21] = qp.a.data[2];
+        let [[x], [y]] = z.data;
+        infeasible.b.data[2][0] = a20 * x + a21 * y - 1.0;
+        check("primal feasibility", infeasible, lambda, 1.0, 0.0, 0.0);
+
+        let mut negative_dual = qp;
+        let mut flipped = lambda;
+        let u = lambda.data[0][0];
+        flipped.data[0][0] = -u;
+        for (linear, coefficient) in negative_dual.c.data.iter_mut().zip(qp.a.data[0]) {
+            linear[0] += 2.0 * coefficient * u;
+        }
+        check("dual feasibility", negative_dual, flipped, 0.0, -u, 0.0);
+
+        let mut noncomplementary = qp;
+        noncomplementary.b.data[0][0] += 1.0;
+        check("complementarity", noncomplementary, lambda, 0.0, 0.0, u);
+    }
 }
