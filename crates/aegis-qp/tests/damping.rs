@@ -71,13 +71,27 @@ fn damped_schur_sweep_preserves_original_qp_residuals() {
 
         // The origin with multipliers (1, 1) satisfies the original KKT equations.
         // At coincidence only their sum is determined.
-        for coordinate in primal {
+        for (column, coordinate) in primal.into_iter().enumerate() {
             assert!(
                 coordinate.abs() < TOLERANCE,
                 "slope={slope:e}, primal={primal:?}"
             );
+            let stationarity = coordinate
+                + problem.c.data[column][0]
+                + problem.a.data[0][column] * first
+                + problem.a.data[1][column] * second;
+            assert!(
+                stationarity.abs() < TOLERANCE,
+                "slope={slope:e}, column={column}, stationarity={stationarity:e}"
+            );
         }
         for (row, [multiplier]) in multipliers.data.into_iter().enumerate() {
+            let [left, right] = schur.data[row];
+            let shifted_residual = left * first + right * second + DAMPING * multiplier - 2.0;
+            assert!(
+                shifted_residual.abs() < 1e-9,
+                "slope={slope:e}, row={row}, shifted Schur residual={shifted_residual:e}"
+            );
             let [a, b] = problem.a.data[row];
             let slack = a * primal[0] + b * primal[1] - problem.b.data[row][0];
             assert!(
