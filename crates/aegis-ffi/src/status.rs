@@ -1,3 +1,5 @@
+use aegis_cbf::fallback::{FallbackReason, FilterOutcome};
+
 /// Stable signed 32-bit status codes for the C interface.
 ///
 /// Every status other than `Optimal` describes an outcome that selected braking.
@@ -31,6 +33,27 @@ impl TryFrom<i32> for ShieldStatus {
             value if value == Self::Infeasible as i32 => Ok(Self::Infeasible),
             value if value == Self::Exhausted as i32 => Ok(Self::Exhausted),
             _ => Err(UnknownStatusCode(code)),
+        }
+    }
+}
+
+impl<const N: usize> From<&FilterOutcome<N>> for ShieldStatus {
+    /// Classifies the selected outcome without copying its control vector.
+    fn from(outcome: &FilterOutcome<N>) -> Self {
+        match outcome {
+            FilterOutcome::Optimal(_) => Self::Optimal,
+            FilterOutcome::FallbackBraking { reason, .. } => match reason {
+                FallbackReason::NonFiniteInput | FallbackReason::RowCapacityExceeded => {
+                    Self::InvalidInput
+                }
+                FallbackReason::PrimalInfeasible => Self::Infeasible,
+                FallbackReason::FeasibleStartLimit | FallbackReason::IterationLimit => {
+                    Self::Exhausted
+                }
+                FallbackReason::SolveFailed(_) | FallbackReason::ControlOutOfBounds => {
+                    Self::Fallback
+                }
+            },
         }
     }
 }
