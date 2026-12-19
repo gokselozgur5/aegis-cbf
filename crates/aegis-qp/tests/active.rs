@@ -229,3 +229,48 @@ fn rounded_blocker_with_negative_non_unit_coefficient() {
     assert_eq!(x, -bound / 2.0);
     assert_eq!(solution.multipliers.data[0][0], (11.0 * scale + x) / 2.0);
 }
+
+#[test]
+fn one_row_solutions_match_analytic_projections() {
+    for [a, c] in [
+        [1.0, 1.0],
+        [1.0, 2.0],
+        [2.0, 1.0],
+        [1.0, 3.0],
+        [2.0, 3.0],
+        [3.0, 1.0],
+        [3.0, 2.0],
+    ] {
+        for b in [0.1, 1.0, 1.5, 2.0, 5.0] {
+            for m in 1..=10 {
+                for n in 1..=10 {
+                    let (m, n) = (f64::from(m), f64::from(n));
+                    let problem = QpProblem {
+                        h: Mat {
+                            data: [[1.0, 0.0], [0.0, 1.0]],
+                        },
+                        c: Mat { data: [[-m], [-n]] },
+                        a: Mat { data: [[a, c]] },
+                        b: Mat { data: [[b]] },
+                        active_rows: 1,
+                    };
+                    let case = || format!("row=[{a}, {c}], b={b}, target=[{m}, {n}]");
+                    let solution = problem
+                        .solve_active_set(0, 32)
+                        .unwrap_or_else(|error| panic!("{}: {error:?}", case()));
+                    let lambda = ((a * m + c * n - b) / (a * a + c * c)).max(0.0);
+                    let [[x], [y]] = solution.primal.data;
+                    assert!((x - (m - a * lambda)).abs() < 1e-12, "{}: x={x}", case());
+                    assert!((y - (n - c * lambda)).abs() < 1e-12, "{}: y={y}", case());
+                    assert!(a * x + c * y <= b, "{}: primal=[{x}, {y}]", case());
+                    assert!(
+                        solution.residuals.passes(),
+                        "{}: {:?}",
+                        case(),
+                        solution.residuals
+                    );
+                }
+            }
+        }
+    }
+}
