@@ -1,6 +1,7 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+mod active;
 mod blockers;
 mod direction;
 mod kkt;
@@ -10,6 +11,7 @@ mod release;
 mod unconstrained;
 mod warm;
 
+pub use active::{ActiveSetError, ActiveSetSolution, ActiveSetStep};
 pub use blockers::{BlockingStep, BlockingStepError};
 pub use direction::{DirectionError, SearchDirection};
 pub use kkt::KktResiduals;
