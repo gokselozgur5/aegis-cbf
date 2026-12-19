@@ -214,3 +214,29 @@ fn applies_strict_residual_limits_and_inclusive_dual_limit() {
     residuals.complementarity = 1e-7;
     assert!(!residuals.passes());
 }
+
+#[test]
+fn rejects_invalid_reported_residuals() {
+    for value in [-1.0, f64::NEG_INFINITY, f64::INFINITY, f64::NAN] {
+        for residuals in [
+            KktResiduals {
+                stationarity: value,
+                ..OPTIMUM
+            },
+            KktResiduals {
+                primal_violation: value,
+                ..OPTIMUM
+            },
+            KktResiduals {
+                complementarity: value,
+                ..OPTIMUM
+            },
+            KktResiduals {
+                min_multiplier: value,
+                ..OPTIMUM
+            },
+        ] {
+            assert!(!residuals.passes(), "accepted {residuals:?}");
+        }
+    }
+}
