@@ -44,3 +44,49 @@ impl<const CAPACITY: usize> ExponentialGain<CAPACITY> {
         &self.coefficients[..=self.degree]
     }
 }
+
+/// Failure to assemble an exponential barrier inequality.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExponentialRowError {
+    /// The derivative count differs from the gain degree.
+    DegreeMismatch,
+    /// A supplied derivative is nonfinite.
+    NonFiniteDerivative,
+    /// The weighted derivative sum is nonfinite.
+    NonFiniteBound,
+    /// An input derivative is nonzero before the final order.
+    EarlyControl { order: usize },
+    /// The final input derivative is identically zero.
+    NoControlAuthority,
+    /// Normalization overflowed or rounded a nonzero entry to zero.
+    UnrepresentableRow,
+}
+
+impl<const CAPACITY: usize> ExponentialGain<CAPACITY> {
+    /// Computes the control-independent term of the exponential inequality.
+    ///
+    /// The input lists (h) and its successive drift derivatives through
+    /// degree minus one. The final drift derivative is supplied separately.
+    pub fn drift_bound(
+        &self,
+        drift_chain: &[f64],
+        final_drift: f64,
+    ) -> Result<f64, ExponentialRowError> {
+        use ExponentialRowError::*;
+
+        if drift_chain.len() != self.degree {
+            return Err(DegreeMismatch);
+        }
+        if !final_drift.is_finite() || drift_chain.iter().any(|value| !value.is_finite()) {
+            return Err(NonFiniteDerivative);
+        }
+        let bound = drift_chain
+            .iter()
+            .zip(self.coefficients())
+            .fold(final_drift, |sum, (value, gain)| sum + value * gain);
+        if !bound.is_finite() {
+            return Err(NonFiniteBound);
+        }
+        Ok(bound)
+    }
+}
