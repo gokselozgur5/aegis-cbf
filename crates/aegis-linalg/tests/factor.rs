@@ -85,3 +85,18 @@ fn rejects_nonfinite_matrix_entries_and_damping() {
         );
     }
 }
+
+#[test]
+fn rejects_arithmetic_overflow() {
+    for leading in [f64::MIN_POSITIVE, 1.0] {
+        let matrix = Mat {
+            data: [[leading, f64::MAX], [f64::MAX, f64::MAX]],
+        };
+        assert_eq!(ldlt(&matrix), Err(AegisError::NonFiniteInput));
+    }
+    let large = Mat { data: [[f64::MAX]] };
+    assert_eq!(
+        ldlt_damped(&large, f64::MAX),
+        Err(AegisError::NonFiniteInput)
+    );
+}
