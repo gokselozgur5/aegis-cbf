@@ -118,3 +118,51 @@ fn rejects_invalid_dimensions_and_horizons() {
         Err(LqrError::ZeroDimension)
     );
 }
+
+#[test]
+fn rejects_nonfinite_weights_and_dynamics() {
+    let mut stage = uncontrolled_stage();
+    assert_eq!(
+        finite_horizon_lqr::<1, 1, 1>(&[stage], &scalar(f64::NAN)),
+        Err(LqrError::NonFiniteWeight)
+    );
+    stage.a = scalar(f64::INFINITY);
+    assert_eq!(
+        finite_horizon_lqr::<1, 1, 1>(&[stage], &scalar(1.0)),
+        Err(LqrError::Numerical(AegisError::NonFiniteInput))
+    );
+}
+
+#[test]
+fn rejects_asymmetric_weights() {
+    let stage = LqrStage {
+        a: Mat {
+            data: [[0.0; 2]; 2],
+        },
+        b: Mat { data: [[0.0]; 2] },
+        q: Mat {
+            data: [[1.0, 0.0], [1.0, 1.0]],
+        },
+        r: scalar(1.0),
+    };
+    assert_eq!(
+        finite_horizon_lqr::<2, 1, 1>(
+            &[stage],
+            &Mat {
+                data: [[0.0; 2]; 2]
+            }
+        ),
+        Err(LqrError::AsymmetricWeight)
+    );
+}
+
+#[test]
+fn rejects_overflow_from_finite_inputs() {
+    let mut stage = uncontrolled_stage();
+    stage.a = scalar(f64::MAX);
+    stage.r = scalar(1.0);
+    assert_eq!(
+        finite_horizon_lqr::<1, 1, 1>(&[stage], &scalar(2.0)),
+        Err(LqrError::Numerical(AegisError::NonFiniteInput))
+    );
+}
