@@ -47,3 +47,48 @@ fn solves_known_interior_edge_and_corner() {
         assert!(solution.residuals.passes());
     }
 }
+
+#[test]
+fn trace_releases_the_first_face_and_repeats() {
+    use aegis_qp::ActiveSetStep::{Advance, Release};
+
+    let problem = QpProblem {
+        h: Mat {
+            data: [[1.0, 0.0], [0.0, 1.0]],
+        },
+        c: Mat {
+            data: [[-1.0], [-2.0]],
+        },
+        a: Mat {
+            data: [[1.0, 0.0], [1.0, 1.0]],
+        },
+        b: Mat {
+            data: [[0.625], [2.0]],
+        },
+        active_rows: 2,
+    };
+    let expected = [
+        Advance {
+            fraction: 0.625,
+            blocker: Some(0),
+        },
+        Advance {
+            fraction: 1.0 / 6.0,
+            blocker: Some(1),
+        },
+        Release { row: 0 },
+        Advance {
+            fraction: 1.0,
+            blocker: None,
+        },
+    ];
+    for _ in 0..2 {
+        let mut trace = Vec::new();
+        let solution = problem
+            .solve_active_set_with_trace(0, 5, |step| trace.push(step))
+            .unwrap();
+        assert_eq!(trace, expected);
+        assert_eq!(solution.primal.data, [[0.5], [1.5]]);
+        assert_eq!(solution.multipliers.data, [[0.0], [0.5]]);
+    }
+}
