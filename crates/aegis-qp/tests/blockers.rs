@@ -46,3 +46,39 @@ fn ties_keep_the_first_approaching_row() {
         })
     );
 }
+
+#[test]
+fn distinguishes_zero_unit_and_unobstructed_steps() {
+    let mut qp = problem();
+    qp.active_rows = 1;
+    for (bound, expected) in [
+        (0.0, (0.0, Some(0))),
+        (2.0, (1.0, Some(0))),
+        (3.0, (1.0, None)),
+    ] {
+        qp.b.data[0] = [bound];
+        let step = qp.blocking_step(&ORIGIN, &DIRECTION).unwrap();
+        assert_eq!((step.fraction, step.row), expected);
+    }
+    let step = qp.blocking_step(&ORIGIN, &ORIGIN).unwrap();
+    assert_eq!((step.fraction, step.row), (1.0, None));
+}
+
+#[test]
+fn empty_problem_still_requires_finite_direction() {
+    let mut qp = problem();
+    qp.active_rows = 0;
+    let step = qp.blocking_step(&ORIGIN, &DIRECTION).unwrap();
+    assert_eq!((step.fraction, step.row), (1.0, None));
+    let invalid = Mat {
+        data: [[f64::NAN], [0.0]],
+    };
+    assert_eq!(
+        qp.blocking_step(&ORIGIN, &invalid),
+        Err(aegis_qp::BlockingStepError::NonFiniteDirection)
+    );
+    assert_eq!(
+        qp.blocking_step(&invalid, &DIRECTION),
+        Err(aegis_qp::BlockingStepError::NonFinitePrimal)
+    );
+}
