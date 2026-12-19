@@ -70,3 +70,32 @@ fn horizon_one_preserves_state_and_control_dimensions() {
         Err(PredictionError::ControlCountMismatch)
     );
 }
+
+#[test]
+fn rejects_nonfinite_operands_and_overflow() {
+    let model = LinearModel {
+        a: vector([1.0]),
+        b: vector([1.0]),
+        offset: vector([0.0]),
+    };
+    let cases = [
+        (model, f64::NAN, 0.0),
+        (model, 0.0, f64::INFINITY),
+        (
+            LinearModel {
+                offset: vector([f64::NEG_INFINITY]),
+                ..model
+            },
+            0.0,
+            0.0,
+        ),
+        (model, f64::MAX, f64::MAX),
+    ];
+
+    for (model, state, control) in cases {
+        assert_eq!(
+            predict_states::<1, 1, 1>(&vector([state]), &[model], &[vector([control])]),
+            Err(PredictionError::NonFinite)
+        );
+    }
+}
