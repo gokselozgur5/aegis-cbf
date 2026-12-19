@@ -1,5 +1,7 @@
 //! Convex keep-in half-spaces in three dimensions.
 
+use aegis_linalg::{ColVec, Mat};
+
 /// Failure to construct or evaluate a keep-in plane.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlaneError {
@@ -15,6 +17,10 @@ pub enum PlaneError {
     ZeroNormal,
     /// Normalization overflowed or rounded a nonzero coefficient to zero.
     UnrepresentablePlane,
+    /// The velocity gain is nonfinite or nonpositive.
+    InvalidGain,
+    /// The velocity bound overflowed or rounded a nonzero value to zero.
+    UnrepresentableBound,
 }
 
 /// The half-space defined by an outward normal and an upper offset.
@@ -74,5 +80,31 @@ impl KeepInPlane {
             return Err(PlaneError::NonFiniteMargin);
         }
         Ok(margin)
+    }
+
+    /// Returns the first-order inequality `a * velocity <= b`.
+    ///
+    /// For `position_dot = velocity`, enforcing `h_dot + gain * h >= 0`
+    /// gives the normalized outward row `a` and the bound `b = gain * h`,
+    /// where `h` is the signed margin. The gain must be finite and positive.
+    pub fn velocity_row(
+        &self,
+        position: [f64; 3],
+        gain: f64,
+    ) -> Result<(Mat<1, 3>, ColVec<1>), PlaneError> {
+        if !gain.is_finite() || gain <= 0.0 {
+            return Err(PlaneError::InvalidGain);
+        }
+        let margin = self.signed_margin(position)?;
+        let bound = gain * margin;
+        if !bound.is_finite() || (bound == 0.0 && margin != 0.0) {
+            return Err(PlaneError::UnrepresentableBound);
+        }
+        Ok((
+            Mat {
+                data: [self.outward],
+            },
+            Mat { data: [[bound]] },
+        ))
     }
 }
