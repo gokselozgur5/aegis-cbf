@@ -100,3 +100,17 @@ fn rejects_arithmetic_overflow() {
         Err(AegisError::NonFiniteInput)
     );
 }
+
+#[test]
+fn later_lower_entries_include_earlier_pivot_contributions() {
+    let matrix = Mat {
+        data: [[2.0, 4.0, -2.0], [4.0, 11.0, 5.0], [-2.0, 5.0, 33.0]],
+    };
+    let factors = ldlt(&matrix).unwrap();
+    assert_eq!(
+        factors.lower().data,
+        [[1.0, 0.0, 0.0], [2.0, 1.0, 0.0], [-1.0, 3.0, 1.0]]
+    );
+    assert_eq!(factors.diagonal().data, [[2.0], [3.0], [4.0]]);
+    assert_reconstructs(&matrix, &factors, 0.0);
+}
