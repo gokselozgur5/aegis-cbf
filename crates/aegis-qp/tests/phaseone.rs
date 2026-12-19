@@ -147,3 +147,19 @@ fn leaves_a_diagonal_boundary_above_one() {
     assert!(x.is_finite() && y.is_finite());
     assert!(1.0 < x && x < y);
 }
+
+#[test]
+fn leaves_a_mirrored_diagonal_boundary_below_minus_one() {
+    let qp = problem([[1.0, 0.0], [0.0, 1.0], [-1.0, 1.0]], [-1.0, -1.0, 0.0]);
+    assert_eq!(qp.feasible_start(2), Err(AegisError::IterationLimitReached));
+    let [[x], [y]] = qp.feasible_start(32).unwrap().data;
+    assert!(x.is_finite() && y.is_finite());
+    assert!(y < x && x < -1.0);
+}
+
+#[test]
+fn rechecks_strict_bounds_after_a_stalled_projection_at_the_finite_limit() {
+    let bound = -f64::MAX.next_down();
+    let qp = problem([[-1.0, 0.0], [0.0, -1.0], [1.0, -1.0]], [bound, bound, 0.0]);
+    assert_eq!(qp.feasible_start(3), Err(AegisError::IterationLimitReached));
+}
