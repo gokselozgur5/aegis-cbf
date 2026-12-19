@@ -68,3 +68,19 @@ fn applies_positive_and_negative_rank_one_updates() {
         );
     }
 }
+
+#[test]
+fn preserves_asymmetry_when_applying_the_symmetric_update() {
+    let matrix = Mat {
+        data: [[1.0, 2.0], [3.0, 4.0]],
+    };
+    let vector = Mat {
+        data: [[1.0], [1.0]],
+    };
+    assert_eq!(
+        matrix.rank_one_update(1.0, &vector),
+        Ok(Mat {
+            data: [[2.0, 3.0], [4.0, 5.0]],
+        })
+    );
+}
