@@ -80,11 +80,16 @@ fn factor<const N: usize>(matrix: &Mat<N, N>, damping: f64) -> Result<Ldlt<N>, A
         let entries = &mut remaining[0];
         fill_lower_row(entries, input, previous, &factors.diagonal)?;
         let prefix = &entries[..row];
-        let pivot = schur_entry(input[row] + damping, prefix, prefix, &factors.diagonal.data);
-        if !pivot.is_finite() {
+        let shifted_diagonal = input[row] + damping;
+        let pivot = schur_entry(shifted_diagonal, prefix, prefix, &factors.diagonal.data);
+        if !shifted_diagonal.is_finite() || !pivot.is_finite() {
             return Err(AegisError::NonFiniteInput);
         }
-        if pivot <= 0.0 {
+        // Allow for accumulated rounding in the Schur correction without imposing
+        // an absolute floor on an independently scaled diagonal entry.
+        let relative_roundoff = 4.0 * row as f64 * f64::EPSILON;
+        if shifted_diagonal <= 0.0 || pivot <= 0.0 || pivot / shifted_diagonal <= relative_roundoff
+        {
             return Err(AegisError::NotPositiveDefinite);
         }
         factors.diagonal.data[row][0] = pivot;
@@ -96,7 +101,8 @@ fn factor<const N: usize>(matrix: &Mat<N, N>, damping: f64) -> Result<Ldlt<N>, A
 /// Factors a finite symmetric positive-definite matrix without damping.
 ///
 /// Returns `NonFiniteInput` for non-finite entries or arithmetic overflow
-/// and `NotPositiveDefinite` for asymmetry or a nonpositive pivot.
+/// and `NotPositiveDefinite` for asymmetry or a nonpositive pivot, including
+/// positive residuals within the relative roundoff threshold.
 pub fn ldlt<const N: usize>(matrix: &Mat<N, N>) -> Result<Ldlt<N>, AegisError> {
     factor(matrix, 0.0)
 }
@@ -105,7 +111,7 @@ pub fn ldlt<const N: usize>(matrix: &Mat<N, N>) -> Result<Ldlt<N>, AegisError> {
 ///
 /// Returns `NonFiniteInput` for non-finite entries or damping, or arithmetic
 /// overflow. Returns `NotPositiveDefinite` for finite damping below `1e-9`,
-/// asymmetry, or a nonpositive pivot after damping.
+/// asymmetry, or a pivot after damping that is nonpositive within roundoff.
 pub fn ldlt_damped<const N: usize>(matrix: &Mat<N, N>, eps: f64) -> Result<Ldlt<N>, AegisError> {
     if !eps.is_finite() {
         return Err(AegisError::NonFiniteInput);
