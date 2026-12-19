@@ -196,6 +196,34 @@ int main(void) {
     double guarded[6] = {-91, 99, 98, 97, 96, 73};
     double *out = guarded + 1;
     EXPECT("optimal interior", 0, input.nominal, CALL(&workspace, &input, out));
+
+    ShieldWorkspace constrained = workspace;
+    constrained.active_rows = 8;
+    constrained.a[0][0] = 1;
+    constrained.b[0] = 0.25;
+    const double constrained_control[4] = {0.25, 0.5, 0, -0.5};
+    ShieldInput limits = input;
+    limits.phase_one_budget = 1024;
+    limits.iteration_budget = 1024;
+    EXPECT("optimal at row and budget limits", 0, constrained_control,
+           CALL(&constrained, &limits, out));
+
+    ShieldWorkspace singular = {0};
+    EXPECT("fallback on singular Hessian", 1, input.braking, CALL(&singular, &input, out));
+
+    ShieldWorkspace impossible = workspace;
+    impossible.active_rows = 1;
+    impossible.b[0] = -1;
+    EXPECT("infeasible zero row", 3, input.braking, CALL(&impossible, &input, out));
+
+    ShieldInput exhausted = input;
+    exhausted.iteration_budget = 0;
+    EXPECT("exhausted active-set budget", 4, input.braking, CALL(&workspace, &exhausted, out));
+    exhausted = input;
+    exhausted.phase_one_budget = 0;
+    constrained.b[0] = -0.25;
+    EXPECT("exhausted feasible-start budget", 4, input.braking,
+           CALL(&constrained, &exhausted, out));
 "#;
 
 #[test]
