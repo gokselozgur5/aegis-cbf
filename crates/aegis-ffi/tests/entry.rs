@@ -1,4 +1,7 @@
+use aegis_cbf::fallback::{BrakingFilter, FilterOutcome};
 use aegis_ffi::{aegis_shield_step, ShieldInput, ShieldStatus, ShieldWorkspace};
+use aegis_linalg::Mat;
+use aegis_qp::QpProblem;
 use std::mem::{size_of, size_of_val};
 
 fn fixture() -> (ShieldWorkspace, ShieldInput) {
@@ -47,4 +50,26 @@ fn invalid_nominal_preserves_output() {
     let mut output = [99.; 4];
     assert_eq!(invoke(&workspace, &input, &mut output), 2);
     assert_eq!(output, [99.; 4]);
+}
+
+#[test]
+fn c_step_matches_native_constrained_solution() {
+    let (workspace, input) = fixture();
+    let col = |values: [f64; 4]| Mat {
+        data: values.map(|x| [x]),
+    };
+    let mut problem = QpProblem::try_from(&workspace).unwrap();
+    problem.c = col([-1.5, -1.0, 0.0, 1.0]);
+    let filter =
+        BrakingFilter::new(col(input.lower), col(input.upper), col(input.braking)).unwrap();
+    let FilterOutcome::Optimal(native) = filter.filter(&col(input.state), problem, 32, 32) else {
+        panic!("expected a constrained optimum");
+    };
+    let mut output = [99.0; 4];
+    assert_eq!(
+        invoke(&workspace, &input, &mut output),
+        ShieldStatus::Optimal as i32
+    );
+    assert_eq!(output, native.data.map(|[value]| value));
+    assert!((output[0] - 0.25).abs() < 1e-9);
 }
