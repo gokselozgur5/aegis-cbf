@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+use std::collections::BTreeSet;
 use std::fmt;
 use std::fs;
 use std::io;
@@ -11,6 +12,8 @@ enum ProbeError {
     Io(io::Error),
     MissingNativeLibraries,
     MissingCases(Vec<&'static str>),
+    DuplicateCase(String),
+    UnexpectedCase(String),
     Command {
         stage: &'static str,
         output: Output,
@@ -29,6 +32,8 @@ impl fmt::Debug for ProbeError {
                 formatter.write_str("rustc did not report its native static link flags")
             }
             Self::MissingCases(cases) => write!(formatter, "missing C cases: {}", cases.join(", ")),
+            Self::DuplicateCase(case) => write!(formatter, "duplicate C case: {case}"),
+            Self::UnexpectedCase(case) => write!(formatter, "unexpected C case or status: {case}"),
             Self::Launch { stage, error } => write!(formatter, "{stage}: {error}"),
             Self::Command { stage, output } => write!(
                 formatter,
@@ -216,6 +221,7 @@ const CALLER: &str = r#"
         fprintf(stderr, "%s: output guard changed\n", name); \
         return 1; \
     } \
+    printf("%d %s\n", (int)status, name); \
 } while (0)
 
 int main(void) {
@@ -366,11 +372,24 @@ fn c_caller_observes_shield_contract() -> Result<(), ProbeError> {
         "execute C caller",
         &mut Command::new(scratch.0.join("caller")),
     )?;
-    let stdout = String::from_utf8_lossy(&output.stdout);
+    check_coverage(&String::from_utf8_lossy(&output.stdout))
+}
+
+fn check_coverage(stdout: &str) -> Result<(), ProbeError> {
+    let mut observed = BTreeSet::new();
+    for case in stdout.lines() {
+        if !EXPECTED_CASES.contains(&case) {
+            return Err(ProbeError::UnexpectedCase(case.into()));
+        }
+        if !observed.insert(case) {
+            return Err(ProbeError::DuplicateCase(case.into()));
+        }
+    }
+
     let missing: Vec<_> = EXPECTED_CASES
         .iter()
         .copied()
-        .filter(|expected| !stdout.lines().any(|actual| actual == *expected))
+        .filter(|case| !observed.contains(case))
         .collect();
     if !missing.is_empty() {
         return Err(ProbeError::MissingCases(missing));
