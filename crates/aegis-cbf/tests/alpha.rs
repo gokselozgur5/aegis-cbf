@@ -1,6 +1,6 @@
 use aegis_cbf::affine::{BarrierConstraint, ControlAffineSystem};
 use aegis_cbf::alpha::{BarrierGain, GainError};
-use aegis_cbf::lie::first_order_row_with_gain;
+use aegis_cbf::lie::{first_order_row_with_gain, BarrierRow, GainRowError, LieError};
 use aegis_linalg::{ColVec, Mat};
 
 struct Scalar {
@@ -63,5 +63,40 @@ fn rejects_invalid_coefficients_and_unrepresentable_evaluations() {
             gain.evaluate(-f64::from_bits(1)),
             Err(GainError::UnrepresentableResult)
         );
+    }
+}
+
+#[test]
+fn rejected_gain_or_bound_leaves_destination_unchanged() {
+    let model = Scalar { drift: f64::MAX };
+    let state = Mat { data: [[2.0]] };
+    let sentinel = Some(BarrierRow {
+        a: Mat { data: [[7.0]] },
+        b: 11.0,
+    });
+    let cases = [
+        (
+            BarrierGain::linear(-1.0),
+            GainRowError::Gain(GainError::InvalidCoefficient),
+        ),
+        (
+            BarrierGain::cubic(f64::MAX),
+            GainRowError::Gain(GainError::UnrepresentableResult),
+        ),
+        (
+            BarrierGain::linear(f64::MAX / 2.0),
+            GainRowError::Lie(LieError::NonFiniteBound),
+        ),
+    ];
+
+    for (gain, expected) in cases {
+        let mut destination = sentinel;
+        let result = (|| {
+            let gain = gain.map_err(GainRowError::Gain)?;
+            destination = first_order_row_with_gain(&model, &model, &state, gain)?;
+            Ok(())
+        })();
+        assert_eq!(result, Err(expected));
+        assert_eq!(destination, sentinel);
     }
 }
