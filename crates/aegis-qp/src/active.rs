@@ -38,6 +38,10 @@ const RANK: f64 = 1e-12;
 
 impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
     /// Solves with separate budgets for phase-one projections and search iterations.
+    ///
+    /// Each search iteration checks the current iterate and can perform one
+    /// working-set transition. A zero search budget returns exhaustion before
+    /// phase one. Phase one requires strict feasibility for nonconstant rows.
     pub fn solve_active_set(
         &self,
         phase_one_budget: usize,
@@ -47,6 +51,9 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
     }
 
     /// Solves with the same budgets and reports each accepted transition.
+    ///
+    /// Advance fractions describe the actual step after any feasibility backoff.
+    /// Blocker and release indices refer to the original inequality rows.
     pub fn solve_active_set_with_trace(
         &self,
         phase_one_budget: usize,
@@ -71,13 +78,12 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
             let residuals = self
                 .kkt_residuals(&primal, &multipliers)
                 .map_err(Certificate)?;
-            let solution = ActiveSetSolution {
-                primal,
-                multipliers,
-                residuals,
-            };
             if residuals.passes() {
-                return Ok(solution);
+                return Ok(ActiveSetSolution {
+                    primal,
+                    multipliers,
+                    residuals,
+                });
             }
             if residuals.stationarity < 1e-7 {
                 if let Some(row) = self
