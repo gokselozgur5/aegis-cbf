@@ -15,7 +15,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Install Rust toolchain
-        run: rustup toolchain install stable --profile minimal --component clippy --component rustfmt --target thumbv7em-none-eabihf
+        run: rustup toolchain install stable --profile minimal --component clippy --component rustfmt --component llvm-tools-preview --target thumbv7em-none-eabihf
       - name: Check formatting, lint and tests
         run: |
           cargo +stable fmt --all -- --check
@@ -23,3 +23,10 @@ jobs:
           cargo +stable test --workspace
           cargo +stable test --workspace --release
           cargo +stable check --target thumbv7em-none-eabihf -p aegis-linalg -p aegis-qp
+      - name: Check ARM FFI archive symbols
+        run: |
+          cargo +stable build -p aegis-ffi --release --target thumbv7em-none-eabihf --lib --target-dir target
+          host="$(rustc +stable -vV | sed -n 's/^host: //p')"
+          export LLVM_NM="$(rustc +stable --print sysroot)/lib/rustlib/$host/bin/llvm-nm"
+          export AEGIS_ARM_ARTIFACT="$PWD/target/thumbv7em-none-eabihf/release/libaegis_ffi.rlib"
+          cargo +stable test -p aegis-ffi --test symbols -- --ignored
