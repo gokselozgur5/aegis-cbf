@@ -67,3 +67,9 @@ fn normalizes_extreme_scales_and_reports_margin_overflow() {
         );
     }
 }
+
+#[test]
+fn rejects_a_projection_term_that_underflows_to_zero() {
+    let plane = KeepInPlane::new([1.0, 0.25, 0.0], 0.0).unwrap();
+    assert!(plane.signed_margin([0.0, f64::from_bits(1), 0.0]).is_err());
+}
