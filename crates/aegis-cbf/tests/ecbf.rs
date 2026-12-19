@@ -96,3 +96,40 @@ fn rejects_invalid_poles_and_exhausted_capacity() {
         );
     }
 }
+
+#[test]
+fn rejects_nonfinite_and_unrepresentable_rows() {
+    use aegis_cbf::ecbf::ExponentialRowError::*;
+
+    let gain = ExponentialGain::<3>::from_poles(&[-2.0, -3.0]).unwrap();
+    let zero = Mat { data: [[0.0]] };
+    let input = Mat { data: [[1.0]] };
+    let tiny = Mat {
+        data: [[f64::from_bits(1)]],
+    };
+    assert_eq!(
+        gain.row(&[f64::NAN, 0.0], 0.0, &[zero, input]),
+        Err(NonFiniteDerivative)
+    );
+    assert_eq!(
+        gain.row(
+            &[0.0, 0.0],
+            0.0,
+            &[
+                zero,
+                Mat {
+                    data: [[f64::INFINITY]]
+                }
+            ]
+        ),
+        Err(NonFiniteDerivative)
+    );
+    assert_eq!(
+        gain.row(&[f64::MAX, 0.0], 0.0, &[zero, input]),
+        Err(NonFiniteBound)
+    );
+    assert_eq!(
+        gain.row(&[0.0, 0.0], 1.0, &[zero, tiny]),
+        Err(UnrepresentableRow)
+    );
+}
