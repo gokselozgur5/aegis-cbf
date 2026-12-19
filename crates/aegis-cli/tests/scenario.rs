@@ -82,3 +82,41 @@ fn rejects_wrong_root_trailing_data_and_oversized_documents() {
         Err(ScenarioError::InputTooLarge)
     ));
 }
+
+#[test]
+fn rejects_invalid_actuator_and_time_settings() {
+    for (original, replacement, field, reason) in [
+        (
+            r#""actuator_upper": [0.0]"#,
+            r#""actuator_upper": [-2.0]"#,
+            "actuator_upper[0]",
+            FieldError::InvertedBounds,
+        ),
+        (
+            r#""braking": [-1.0]"#,
+            r#""braking": [-2.0]"#,
+            "braking[0]",
+            FieldError::OutsideActuatorBounds,
+        ),
+        (
+            r#""dt": 0.125"#,
+            r#""dt": 0"#,
+            "dt",
+            FieldError::InvalidTimestep,
+        ),
+        (
+            r#""steps": 8"#,
+            r#""steps": 1000001"#,
+            "steps",
+            FieldError::StepCountOutOfRange,
+        ),
+        (
+            r#""dt": 0.125"#,
+            r#""dt": 1e308"#,
+            "dt",
+            FieldError::NonFiniteHorizon,
+        ),
+    ] {
+        assert_invalid(&VALID.replace(original, replacement), field, reason);
+    }
+}
