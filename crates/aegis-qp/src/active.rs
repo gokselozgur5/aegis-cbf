@@ -33,12 +33,25 @@ pub enum ActiveSetStep {
     },
 }
 
+const TIGHTNESS: f64 = 1e-7;
+const RANK: f64 = 1e-12;
+
 impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
     /// Solves with separate budgets for phase-one projections and search iterations.
     pub fn solve_active_set(
         &self,
         phase_one_budget: usize,
         max_iter: usize,
+    ) -> Result<ActiveSetSolution<N, M>, ActiveSetError> {
+        self.solve_active_set_with_trace(phase_one_budget, max_iter, |_| {})
+    }
+
+    /// Solves with the same budgets and reports each accepted transition.
+    pub fn solve_active_set_with_trace(
+        &self,
+        phase_one_budget: usize,
+        max_iter: usize,
+        mut trace: impl FnMut(ActiveSetStep),
     ) -> Result<ActiveSetSolution<N, M>, ActiveSetError> {
         use ActiveSetError::*;
         if max_iter == 0 {
@@ -52,7 +65,7 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
         for _ in 0..max_iter {
             let active = &rows[..count];
             let direction = self
-                .search_direction(&primal, active, 1e-7, 1e-12)
+                .search_direction(&primal, active, TIGHTNESS, RANK)
                 .map_err(Direction)?;
             let multipliers = direction.multipliers;
             let residuals = self
@@ -66,6 +79,21 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
             if residuals.passes() {
                 return Ok(solution);
             }
+            if residuals.stationarity < 1e-7 {
+                if let Some(row) = self
+                    .select_release_row(&primal, active, &multipliers, TIGHTNESS, RANK, 1e-9)
+                    .map_err(Release)?
+                {
+                    let slot = active
+                        .iter()
+                        .position(|&index| index == row)
+                        .ok_or(Step(WarmStartError::RowOutOfRange { row }))?;
+                    rows.copy_within(slot + 1..count, slot);
+                    count -= 1;
+                    trace(ActiveSetStep::Release { row });
+                    continue;
+                }
+            }
             let step = self
                 .blocking_step_excluding(&primal, &direction.step, active)
                 .map_err(BlockingStep)?;
@@ -76,6 +104,10 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
                 rows[count] = row;
                 count += 1;
             }
+            trace(ActiveSetStep::Advance {
+                fraction: step.fraction,
+                blocker: step.row,
+            });
         }
         Err(IterationLimitReached)
     }
