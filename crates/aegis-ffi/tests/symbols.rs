@@ -25,6 +25,7 @@ fn uses_heap_or_std(symbol: &str) -> bool {
 fn recognizes_heap_and_standard_library_symbols() {
     for symbol in [
         "__rustc::__rust_alloc",
+        "__rustc::__rust_dealloc",
         "malloc",
         "<alloc::vec::Vec<u8> as core::ops::drop::Drop>::drop",
         "_ZN5alloc5alloc5alloc",
