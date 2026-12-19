@@ -1,5 +1,5 @@
 use aegis_cbf::affine::{BarrierConstraint, ControlAffineSystem};
-use aegis_cbf::lie::first_order_row;
+use aegis_cbf::lie::{first_order_row, LieError};
 use aegis_linalg::{ColVec, Mat};
 
 struct Scalar {
@@ -43,4 +43,24 @@ fn scalar_row_matches_analytic_lower_bound() {
     for input in [1.0, 2.0, 3.0] {
         assert_eq!(row.a.data[0][0] * input <= row.b, input >= 2.0);
     }
+}
+
+#[test]
+fn zero_authority_distinguishes_satisfied_and_impossible_drift() {
+    let state = Mat { data: [[1.0]] };
+    for drift in [-1.0, 0.0] {
+        let system = Scalar {
+            drift,
+            control: 0.0,
+        };
+        assert_eq!(first_order_row(&system, &Position, &state, |h| h), Ok(None));
+    }
+    let system = Scalar {
+        drift: -2.0,
+        control: -0.0,
+    };
+    assert_eq!(
+        first_order_row(&system, &Position, &state, |h| h),
+        Err(LieError::NoControlAuthority)
+    );
 }
