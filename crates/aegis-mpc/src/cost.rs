@@ -60,7 +60,7 @@ impl<const D: usize> TrackingTerm<D> {
             * 0.5;
         for row in 0..N {
             for col in 0..row {
-                let value = 0.5 * hessian.data[row][col] + 0.5 * hessian.data[col][row];
+                let value = hessian.data[row][col].midpoint(hessian.data[col][row]);
                 hessian.data[row][col] = value;
                 hessian.data[col][row] = value;
             }
