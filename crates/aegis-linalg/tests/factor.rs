@@ -126,3 +126,30 @@ fn strict_rejects_rank_deficiency_even_when_cancellation_leaves_a_positive_pivot
     let failures = [ldlt(&rank_one).err(), ldlt(&dependent_row).err()];
     assert_eq!(failures, [Some(AegisError::NotPositiveDefinite); 2]);
 }
+
+#[test]
+fn damped_factors_reconstruct_dependent_rows() {
+    let rank_one = Mat {
+        data: [[49.0, 119.0], [119.0, 289.0]],
+    };
+    let dependent_row = Mat {
+        data: [[3.0, 1.0, 2.0], [1.0, 1.0, 0.0], [2.0, 0.0, 2.0]],
+    };
+    let eps = 1e-6;
+    assert_reconstructs(&rank_one, &ldlt_damped(&rank_one, eps).unwrap(), eps);
+    assert_reconstructs(
+        &dependent_row,
+        &ldlt_damped(&dependent_row, eps).unwrap(),
+        eps,
+    );
+}
+
+#[test]
+fn strict_accepts_a_tiny_uncancelled_pivot() {
+    let tiny = f64::MIN_POSITIVE / 2.0;
+    let matrix = Mat {
+        data: [[1.0, 0.0], [0.0, tiny]],
+    };
+    let factors = ldlt(&matrix).unwrap();
+    assert_eq!(factors.diagonal().data, [[1.0], [tiny]]);
+}
