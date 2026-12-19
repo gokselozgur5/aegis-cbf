@@ -35,3 +35,23 @@ fn rejects_empty_intersections_and_invalid_timesteps() {
         );
     }
 }
+
+#[test]
+fn identifies_invalid_actuator_and_rate_pairs() {
+    use aegis_envelopes::boxbounds::BoxBoundsError::{InvertedLimits, NonFiniteLimit};
+
+    for (lower, upper, error) in [
+        ([f64::NAN], [1.0], NonFiniteLimit { axis: 0 }),
+        ([-1.0], [f64::INFINITY], NonFiniteLimit { axis: 0 }),
+        ([2.0], [1.0], InvertedLimits { axis: 0 }),
+    ] {
+        assert_eq!(
+            intersect::<1, 2>(lower, upper, [0.0], [-1.0], [1.0], 1.0),
+            Err(SlewError::ActuatorBounds(error))
+        );
+        assert_eq!(
+            intersect::<1, 2>([-1.0], [1.0], [0.0], lower, upper, 1.0),
+            Err(SlewError::RateBounds(error))
+        );
+    }
+}
