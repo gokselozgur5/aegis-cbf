@@ -43,3 +43,50 @@ fn evaluates_analytic_integrator_and_barrier() {
     assert_eq!(value, -3.0);
     assert_eq!(gradient.data, [[-4.0], [0.0]]);
 }
+
+struct Outputs(f64, f64, f64, f64);
+
+impl ControlAffineSystem<1, 1> for Outputs {
+    fn dynamics(&self, state: &ColVec<1>) -> (ColVec<1>, Mat<1, 1>) {
+        assert!(state.data[0][0].is_finite());
+        (Mat { data: [[self.0]] }, Mat { data: [[self.1]] })
+    }
+}
+
+impl BarrierConstraint<1> for Outputs {
+    fn value_and_gradient(&self, state: &ColVec<1>) -> (f64, ColVec<1>) {
+        assert!(state.data[0][0].is_finite());
+        (self.2, Mat { data: [[self.3]] })
+    }
+}
+
+#[test]
+fn rejects_nonfinite_state_and_outputs() {
+    use aegis_cbf::affine::EvaluationError::*;
+
+    let outputs = Outputs(f64::NAN, f64::INFINITY, f64::NAN, f64::NEG_INFINITY);
+    for nonfinite in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        let invalid = Mat {
+            data: [[nonfinite]],
+        };
+        assert_eq!(evaluate_dynamics(&outputs, &invalid), Err(NonFiniteState));
+        assert_eq!(evaluate_barrier(&outputs, &invalid), Err(NonFiniteState));
+    }
+
+    let state = Mat { data: [[0.0]] };
+    assert_eq!(evaluate_dynamics(&outputs, &state), Err(NonFiniteDrift));
+    assert_eq!(
+        evaluate_barrier(&outputs, &state),
+        Err(NonFiniteBarrierValue)
+    );
+
+    let outputs = Outputs(0.0, f64::INFINITY, 0.0, f64::NEG_INFINITY);
+    assert_eq!(
+        evaluate_dynamics(&outputs, &state),
+        Err(NonFiniteInputMatrix)
+    );
+    assert_eq!(
+        evaluate_barrier(&outputs, &state),
+        Err(NonFiniteBarrierGradient)
+    );
+}
