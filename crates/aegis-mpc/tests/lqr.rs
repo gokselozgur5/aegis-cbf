@@ -1,5 +1,5 @@
-use aegis_linalg::Mat;
-use aegis_mpc::{finite_horizon_lqr, LqrStage};
+use aegis_linalg::{AegisError, Mat};
+use aegis_mpc::{finite_horizon_lqr, LqrError, LqrStage};
 
 fn scalar(value: f64) -> Mat<1, 1> {
     Mat { data: [[value]] }
@@ -78,4 +78,43 @@ fn matches_coupled_matrix_recurrence() {
     assert_close(output.gains[0], [[-0.3, -0.15], [-0.2, -0.6]]);
     assert_close(output.values[0], [[1.8, 0.9], [0.9, 3.95]]);
     assert_eq!(output.values[0].data[0][1], output.values[0].data[1][0]);
+}
+
+fn uncontrolled_stage() -> LqrStage<1, 1> {
+    LqrStage {
+        a: scalar(1.0),
+        b: scalar(0.0),
+        q: scalar(1.0),
+        r: scalar(0.0),
+    }
+}
+
+#[test]
+fn rejects_a_singular_control_block() {
+    assert_eq!(
+        finite_horizon_lqr::<1, 1, 1>(&[uncontrolled_stage()], &scalar(1.0)),
+        Err(LqrError::Numerical(AegisError::NotPositiveDefinite))
+    );
+}
+
+#[test]
+fn rejects_invalid_dimensions_and_horizons() {
+    assert_eq!(
+        finite_horizon_lqr::<1, 1, 1>(&[], &scalar(1.0)),
+        Err(LqrError::EmptyHorizon)
+    );
+    assert_eq!(
+        finite_horizon_lqr::<1, 1, 0>(&[uncontrolled_stage()], &scalar(1.0)),
+        Err(LqrError::CapacityExceeded)
+    );
+    let no_state = LqrStage {
+        a: Mat { data: [] },
+        b: Mat { data: [] },
+        q: Mat { data: [] },
+        r: scalar(1.0),
+    };
+    assert_eq!(
+        finite_horizon_lqr::<0, 1, 1>(&[no_state], &Mat { data: [] }),
+        Err(LqrError::ZeroDimension)
+    );
 }
