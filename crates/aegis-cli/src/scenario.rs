@@ -5,6 +5,9 @@ use serde::Deserialize;
 /// Maximum size of a JSON scenario in bytes.
 pub const MAX_SCENARIO_BYTES: usize = 1024 * 1024;
 
+/// Maximum number of state or actuator components.
+pub const MAX_DIMENSION: usize = 64;
+
 /// A validated scenario for offline simulation.
 #[derive(Debug)]
 pub struct Scenario(ScenarioData);
@@ -12,10 +15,22 @@ pub struct Scenario(ScenarioData);
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ScenarioData {
+    state_dim: usize,
+    input_dim: usize,
     initial_state: Vec<f64>,
 }
 
 impl Scenario {
+    /// Returns the number of state components.
+    pub fn state_dim(&self) -> usize {
+        self.0.state_dim
+    }
+
+    /// Returns the number of actuator components.
+    pub fn input_dim(&self) -> usize {
+        self.0.input_dim
+    }
+
     /// Returns the state at the beginning of the simulation.
     pub fn initial_state(&self) -> &[f64] {
         &self.0.initial_state
@@ -29,6 +44,28 @@ pub enum ScenarioError {
     ExpectedObject,
     Json(serde_path_to_error::Error<serde_json::Error>),
     TrailingData(serde_json::Error),
+    InvalidField { field: String, reason: FieldError },
+}
+
+/// The reason a scenario field was rejected.
+#[derive(Debug, PartialEq, Eq)]
+pub enum FieldError {
+    DimensionOutOfRange,
+    Length { expected: usize, actual: usize },
+}
+
+fn invalid(field: impl Into<String>, reason: FieldError) -> ScenarioError {
+    ScenarioError::InvalidField {
+        field: field.into(),
+        reason,
+    }
+}
+
+fn check_length(field: &str, expected: usize, actual: usize) -> Result<(), ScenarioError> {
+    if expected != actual {
+        return Err(invalid(field, FieldError::Length { expected, actual }));
+    }
+    Ok(())
 }
 
 /// Loads one scenario from a UTF-8 JSON document.
@@ -47,5 +84,18 @@ pub fn load_scenario(json: &str) -> Result<Scenario, ScenarioError> {
     let scenario: ScenarioData =
         serde_path_to_error::deserialize(&mut deserializer).map_err(ScenarioError::Json)?;
     deserializer.end().map_err(ScenarioError::TrailingData)?;
+    for (field, size) in [
+        ("state_dim", scenario.state_dim),
+        ("input_dim", scenario.input_dim),
+    ] {
+        if !(1..=MAX_DIMENSION).contains(&size) {
+            return Err(invalid(field, FieldError::DimensionOutOfRange));
+        }
+    }
+    check_length(
+        "initial_state",
+        scenario.state_dim,
+        scenario.initial_state.len(),
+    )?;
     Ok(Scenario(scenario))
 }
