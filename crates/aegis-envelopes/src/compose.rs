@@ -1,5 +1,7 @@
 //! Allocation-free composition of linear envelope constraints.
 
+use aegis_linalg::{ColVec, Mat};
+
 use crate::boxbounds::BoxBounds;
 
 /// Failure to assemble a constraint set.
@@ -11,6 +13,10 @@ pub enum ComposeError {
     InvalidActiveRows { active_rows: usize, capacity: usize },
     /// The fixed value on this axis is nonfinite.
     NonFiniteFixed { axis: usize },
+    /// The combined inequalities exceed the output row budget.
+    CapacityExceeded,
+    /// Sources require different values on the same fixed axis.
+    ConflictingFixed { axis: usize },
     /// A coefficient or bound in this source row is nonfinite.
     NonFiniteRow { row: usize },
 }
@@ -55,4 +61,17 @@ impl<'a, const N: usize> EnvelopeRows<'a, N> {
         source.fixed = &bounds.fixed;
         Ok(source)
     }
+}
+
+/// Fixed-capacity inequalities and coordinate equalities in the original input space.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct EnvelopeSet<const N: usize, const M: usize> {
+    /// Coefficients of the leading `active_rows` inequalities.
+    pub a: Mat<M, N>,
+    /// Upper bounds of the leading `active_rows` inequalities.
+    pub b: ColVec<M>,
+    /// Number of inequalities occupying the row budget.
+    pub active_rows: usize,
+    /// Every populated entry requires the corresponding input to equal that value.
+    pub fixed: [Option<f64>; N],
 }
