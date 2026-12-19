@@ -11,6 +11,9 @@ pub const MAX_DIMENSION: usize = 64;
 /// Maximum number of fixed simulation steps.
 pub const MAX_STEPS: usize = 1_000_000;
 
+/// Maximum number of linear state constraints.
+pub const MAX_CONSTRAINTS: usize = 256;
+
 /// A validated scenario for offline simulation.
 #[derive(Debug)]
 pub struct Scenario(ScenarioData);
@@ -26,6 +29,9 @@ struct ScenarioData {
     braking: Vec<f64>,
     dt: f64,
     steps: usize,
+    #[serde(default)]
+    constraints: Vec<Vec<f64>>,
+    constraint_limits: Vec<f64>,
 }
 
 impl Scenario {
@@ -54,6 +60,11 @@ impl Scenario {
         (self.0.dt, self.0.steps)
     }
 
+    /// Returns the rows and upper limits of `constraints * state <= constraint_limits`.
+    pub fn constraints(&self) -> (&[Vec<f64>], &[f64]) {
+        (&self.0.constraints, &self.0.constraint_limits)
+    }
+
     /// Returns the state at the beginning of the simulation.
     pub fn initial_state(&self) -> &[f64] {
         &self.0.initial_state
@@ -79,6 +90,8 @@ pub enum FieldError {
     InvalidTimestep,
     StepCountOutOfRange,
     NonFiniteHorizon,
+    MissingConstraints,
+    TooManyConstraints,
     Length { expected: usize, actual: usize },
 }
 
@@ -92,6 +105,29 @@ fn invalid(field: impl Into<String>, reason: FieldError) -> ScenarioError {
 fn check_length(field: &str, expected: usize, actual: usize) -> Result<(), ScenarioError> {
     if expected != actual {
         return Err(invalid(field, FieldError::Length { expected, actual }));
+    }
+    Ok(())
+}
+
+fn check_constraints(scenario: &ScenarioData) -> Result<(), ScenarioError> {
+    let count = scenario.constraints.len();
+    if count == 0 {
+        return Err(invalid("constraints", FieldError::MissingConstraints));
+    }
+    if count > MAX_CONSTRAINTS {
+        return Err(invalid("constraints", FieldError::TooManyConstraints));
+    }
+    check_length("constraint_limits", count, scenario.constraint_limits.len())?;
+    for (index, row) in scenario.constraints.iter().enumerate() {
+        if row.len() != scenario.state_dim {
+            return Err(invalid(
+                format!("constraints[{index}]"),
+                FieldError::Length {
+                    expected: scenario.state_dim,
+                    actual: row.len(),
+                },
+            ));
+        }
     }
     Ok(())
 }
@@ -172,5 +208,6 @@ pub fn load_scenario(json: &str) -> Result<Scenario, ScenarioError> {
     if !(scenario.dt * scenario.steps as f64).is_finite() {
         return Err(invalid("dt", FieldError::NonFiniteHorizon));
     }
+    check_constraints(&scenario)?;
     Ok(Scenario(scenario))
 }
