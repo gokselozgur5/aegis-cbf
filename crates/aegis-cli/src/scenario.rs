@@ -20,6 +20,7 @@ struct ScenarioData {
     initial_state: Vec<f64>,
     actuator_lower: Vec<f64>,
     actuator_upper: Vec<f64>,
+    braking: Vec<f64>,
 }
 
 impl Scenario {
@@ -36,6 +37,11 @@ impl Scenario {
     /// Returns the inclusive lower and upper actuator limits.
     pub fn actuator_bounds(&self) -> (&[f64], &[f64]) {
         (&self.0.actuator_lower, &self.0.actuator_upper)
+    }
+
+    /// Returns the fallback actuator command.
+    pub fn braking(&self) -> &[f64] {
+        &self.0.braking
     }
 
     /// Returns the state at the beginning of the simulation.
@@ -59,6 +65,7 @@ pub enum ScenarioError {
 pub enum FieldError {
     DimensionOutOfRange,
     InvertedBounds,
+    OutsideActuatorBounds,
     Length { expected: usize, actual: usize },
 }
 
@@ -125,6 +132,21 @@ pub fn load_scenario(json: &str) -> Result<Scenario, ScenarioError> {
             return Err(invalid(
                 format!("actuator_upper[{axis}]"),
                 FieldError::InvertedBounds,
+            ));
+        }
+    }
+    check_length("braking", scenario.input_dim, scenario.braking.len())?;
+    for (axis, ((&lower, &upper), &braking)) in scenario
+        .actuator_lower
+        .iter()
+        .zip(&scenario.actuator_upper)
+        .zip(&scenario.braking)
+        .enumerate()
+    {
+        if !(lower..=upper).contains(&braking) {
+            return Err(invalid(
+                format!("braking[{axis}]"),
+                FieldError::OutsideActuatorBounds,
             ));
         }
     }
