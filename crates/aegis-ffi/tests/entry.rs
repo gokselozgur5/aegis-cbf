@@ -73,3 +73,43 @@ fn c_step_matches_native_constrained_solution() {
     assert_eq!(output, native.data.map(|[value]| value));
     assert!((output[0] - 0.25).abs() < 1e-9);
 }
+
+#[test]
+fn invalid_buffers_preserve_output() {
+    let (workspace, input) = fixture();
+    let w = &raw const workspace;
+    let i = &raw const input;
+    let wb = size_of_val(&workspace);
+    let ib = size_of_val(&input);
+    let ob = size_of::<[f64; 4]>();
+    let mut output = [99.; 4];
+    let o = output.as_mut_ptr();
+    let cases = [
+        (core::ptr::null(), wb, i, ib, o, ob),
+        (w, wb, core::ptr::null(), ib, o, ob),
+        (w, wb, i, ib, core::ptr::null_mut(), ob),
+        (w, wb - 1, i, ib, o, ob),
+        (w, wb, i, ib + 1, o, ob),
+        (w, wb, i, ib, o, ob - 1),
+        (w.wrapping_byte_add(1), wb, i, ib, o, ob),
+        (w, wb, i.wrapping_byte_add(1), ib, o, ob),
+        (w, wb, i, ib, o.wrapping_byte_add(1), ob),
+        (w, wb, i, ib, i.cast::<f64>().cast_mut(), ob),
+        (w, wb, w.cast(), ib, o, ob),
+        (
+            w.with_addr(usize::MAX & !(ShieldWorkspace::ALIGN - 1)),
+            wb,
+            i,
+            ib,
+            o,
+            ob,
+        ),
+    ];
+    for (w, wb, i, ib, o, ob) in cases {
+        // SAFETY: Each case fails a structural check before any access.
+        let status = unsafe { aegis_shield_step(w, wb, i, ib, o, ob) };
+        assert_eq!(status, ShieldStatus::InvalidInput as i32);
+        assert_eq!(output, [99.; 4]);
+        assert_eq!(input.state, [1., 2., 3., 4.]);
+    }
+}
