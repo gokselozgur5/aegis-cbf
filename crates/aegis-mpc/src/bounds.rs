@@ -76,3 +76,38 @@ impl<const M: usize, const N: usize> CondensedBounds<M, N> {
         Ok(())
     }
 }
+
+impl<const NX: usize, const NU: usize, const H: usize, const N: usize>
+    crate::PredictionMap<NX, NU, H, N>
+{
+    /// Builds upper and lower rows for each state axis, then each input axis,
+    /// at each step in time order. Unused rows are zero.
+    pub fn condense_bounds<const M: usize>(
+        &self,
+        states: &[BoxBounds<NX>],
+        inputs: &[BoxBounds<NU>],
+    ) -> Result<CondensedBounds<M, N>, CondenseError> {
+        if states.len() != self.horizon || inputs.len() != self.horizon {
+            return Err(CondenseError::StageCountMismatch);
+        }
+        NX.checked_add(NU)
+            .and_then(|axes| axes.checked_mul(self.horizon))
+            .and_then(|axes| axes.checked_mul(2))
+            .filter(|&rows| rows <= M)
+            .ok_or(CondenseError::CapacityExceeded)?;
+        let mut result = CondensedBounds {
+            a: Mat {
+                data: [[0.0; N]; M],
+            },
+            b: ColVec { data: [[0.0]; M] },
+            active_rows: 0,
+        };
+        for (step, ((state, bounds), input_bounds)) in
+            self.states().iter().zip(states).zip(inputs).enumerate()
+        {
+            result.append(state, bounds)?;
+            result.append(&self.input_map(step), input_bounds)?;
+        }
+        Ok(result)
+    }
+}
