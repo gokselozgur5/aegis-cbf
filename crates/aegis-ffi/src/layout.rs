@@ -25,3 +25,34 @@ impl ShieldWorkspace {
     /// Required alignment of caller-provided storage in bytes.
     pub const ALIGN: usize = core::mem::align_of::<Self>();
 }
+
+/// Failure to initialize caller-provided workspace storage.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum WorkspaceInitError {
+    InsufficientCapacity { required: usize, provided: usize },
+    Misaligned { required: usize },
+}
+
+impl ShieldWorkspace {
+    /// Zeroes exactly one workspace at the start of an initialized byte slice.
+    ///
+    /// Capacity is checked before alignment. On error, the slice is unchanged.
+    /// Any bytes following the workspace retain their original values.
+    pub fn initialize(storage: &mut [u8]) -> Result<(), WorkspaceInitError> {
+        let provided = storage.len();
+        let workspace =
+            storage
+                .get_mut(..Self::SIZE)
+                .ok_or(WorkspaceInitError::InsufficientCapacity {
+                    required: Self::SIZE,
+                    provided,
+                })?;
+        if workspace.as_ptr().align_offset(Self::ALIGN) != 0 {
+            return Err(WorkspaceInitError::Misaligned {
+                required: Self::ALIGN,
+            });
+        }
+        workspace.fill(0);
+        Ok(())
+    }
+}

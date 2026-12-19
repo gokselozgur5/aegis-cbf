@@ -4,4 +4,4 @@
 
 mod layout;
 
-pub use layout::ShieldWorkspace;
+pub use layout::{ShieldWorkspace, WorkspaceInitError};
