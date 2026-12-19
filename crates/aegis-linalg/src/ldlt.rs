@@ -24,3 +24,25 @@ impl<const N: usize> Ldlt<N> {
         self.damping
     }
 }
+
+fn check_symmetric<const N: usize>(matrix: &Mat<N, N>) -> Result<(), AegisError> {
+    if !matrix.data.iter().flatten().all(|value| value.is_finite()) {
+        return Err(AegisError::NonFiniteInput);
+    }
+
+    for (row, values) in matrix.data.iter().enumerate() {
+        for (column, &value) in values[..row].iter().enumerate() {
+            if value != matrix.data[column][row] {
+                return Err(AegisError::NotPositiveDefinite);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn schur_entry(mut value: f64, left: &[f64], right: &[f64], diagonal: &[[f64; 1]]) -> f64 {
+    for ((&left, &right), &[pivot]) in left.iter().zip(right).zip(diagonal) {
+        value -= (left * pivot) * right;
+    }
+    value
+}
