@@ -24,6 +24,11 @@ pub struct SearchDirection<const N: usize, const M: usize> {
 }
 
 impl<const N: usize, const M: usize> QpProblem<N, M> {
+    /// Solves the equality system for a validated primal point and working set.
+    ///
+    /// The step satisfies `A_active step = 0` and the multipliers use the
+    /// sign in `H step + H primal + c + A_active^T multipliers = 0`.
+    /// Equality multipliers can have either sign.
     pub fn search_direction(
         &self,
         primal: &ColVec<N>,
@@ -61,10 +66,37 @@ impl<const N: usize, const M: usize> QpProblem<N, M> {
             }
         }
         let step = hessian.solve(&rhs).map_err(Solve)?;
+        verify_direction(&self.h, &self.a, active, &rhs, &step).map_err(Solve)?;
         Ok(SearchDirection { step, multipliers })
     }
 }
 
 fn dot<const N: usize>(row: &[f64; N], column: &ColVec<N>) -> f64 {
     row.iter().zip(&column.data).map(|(&a, &[x])| a * x).sum()
+}
+
+fn verify_direction<const N: usize, const M: usize>(
+    hessian: &Mat<N, N>,
+    constraints: &Mat<M, N>,
+    active: &[usize],
+    rhs: &ColVec<N>,
+    step: &ColVec<N>,
+) -> Result<(), AegisError> {
+    let stationarity = hessian
+        .data
+        .iter()
+        .zip(&rhs.data)
+        .map(|(row, &[value])| dot(row, step) - value);
+    let tangency = active.iter().map(|&row| dot(&constraints.data[row], step));
+    let mut maximum = 0.0_f64;
+    for residual in stationarity.chain(tangency) {
+        if !residual.is_finite() {
+            return Err(AegisError::NonFiniteInput);
+        }
+        maximum = maximum.max(residual.abs());
+    }
+    if maximum >= 1e-7 {
+        return Err(AegisError::KktResidualViolation);
+    }
+    Ok(())
 }
