@@ -1,5 +1,9 @@
 #![forbid(unsafe_code)]
 
+use aegis_cbf::affine::{BarrierConstraint, ControlAffineSystem};
+use aegis_cbf::lie::first_order_row;
+use aegis_linalg::{ColVec, Mat};
+
 const DT: f64 = 1e-3;
 const STEPS: usize = 1_000;
 const MIN_H: f64 = -1e-5;
@@ -45,4 +49,35 @@ fn unfiltered_nominal_control_crosses_the_boundary() {
         minimum < MIN_H,
         "seed={SEED:#x}, initial={initial}, nominal={nominal}, minimum h={minimum}"
     );
+}
+
+struct Plant;
+
+impl ControlAffineSystem<1, 1> for Plant {
+    fn drift(&self, state: &ColVec<1>) -> ColVec<1> {
+        scalar(-state.data[0][0])
+    }
+
+    fn actuation(&self, _: &ColVec<1>) -> Mat<1, 1> {
+        scalar(1.0)
+    }
+}
+
+impl BarrierConstraint<1> for Plant {
+    fn value_and_gradient(&self, state: &ColVec<1>) -> (f64, ColVec<1>) {
+        (state.data[0][0], scalar(1.0))
+    }
+}
+
+fn scalar(value: f64) -> ColVec<1> {
+    Mat { data: [[value]] }
+}
+
+#[test]
+fn barrier_row_has_the_expected_sign_and_drift() {
+    let row = first_order_row(&Plant, &Plant, &scalar(0.25), |h| 2.0 * h)
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.a.data, [[-1.0]]);
+    assert_eq!(row.b, 0.25);
 }
