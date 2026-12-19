@@ -18,6 +18,8 @@ struct ScenarioData {
     state_dim: usize,
     input_dim: usize,
     initial_state: Vec<f64>,
+    actuator_lower: Vec<f64>,
+    actuator_upper: Vec<f64>,
 }
 
 impl Scenario {
@@ -29,6 +31,11 @@ impl Scenario {
     /// Returns the number of actuator components.
     pub fn input_dim(&self) -> usize {
         self.0.input_dim
+    }
+
+    /// Returns the inclusive lower and upper actuator limits.
+    pub fn actuator_bounds(&self) -> (&[f64], &[f64]) {
+        (&self.0.actuator_lower, &self.0.actuator_upper)
     }
 
     /// Returns the state at the beginning of the simulation.
@@ -51,6 +58,7 @@ pub enum ScenarioError {
 #[derive(Debug, PartialEq, Eq)]
 pub enum FieldError {
     DimensionOutOfRange,
+    InvertedBounds,
     Length { expected: usize, actual: usize },
 }
 
@@ -97,5 +105,28 @@ pub fn load_scenario(json: &str) -> Result<Scenario, ScenarioError> {
         scenario.state_dim,
         scenario.initial_state.len(),
     )?;
+    check_length(
+        "actuator_lower",
+        scenario.input_dim,
+        scenario.actuator_lower.len(),
+    )?;
+    check_length(
+        "actuator_upper",
+        scenario.input_dim,
+        scenario.actuator_upper.len(),
+    )?;
+    for (axis, (&lower, &upper)) in scenario
+        .actuator_lower
+        .iter()
+        .zip(&scenario.actuator_upper)
+        .enumerate()
+    {
+        if lower > upper {
+            return Err(invalid(
+                format!("actuator_upper[{axis}]"),
+                FieldError::InvertedBounds,
+            ));
+        }
+    }
     Ok(Scenario(scenario))
 }
