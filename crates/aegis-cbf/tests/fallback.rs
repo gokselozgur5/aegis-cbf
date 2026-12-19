@@ -137,3 +137,40 @@ fn rejects_invalid_configuration_before_solving() {
     }
     assert!(BrakingFilter::new(lower, upper, vector([-1.0, 0.5])).is_ok());
 }
+
+#[test]
+fn recovers_from_invalid_qp_and_preserves_solver_error() {
+    use aegis_linalg::AegisError;
+    use aegis_qp::{ActiveSetError, DirectionError};
+
+    let filter = filter();
+    let state = vector([0.0]);
+    let problem = toy_problem();
+    let mut oversized = problem;
+    oversized.active_rows = usize::MAX;
+    let mut no_room = problem;
+    no_room.active_rows = 3;
+    let mut nonfinite = problem;
+    nonfinite.c.data[1] = [f64::INFINITY];
+    let mut indefinite = problem;
+    indefinite.h.data[0][0] = -1.0;
+    let factorization_error =
+        ActiveSetError::Direction(DirectionError::Hessian(AegisError::NotPositiveDefinite));
+
+    assert_bounded_optimum(filter.filter(&state, problem, 8, 16));
+    for (qp, reason) in [
+        (oversized, FallbackReason::RowCapacityExceeded),
+        (no_room, FallbackReason::RowCapacityExceeded),
+        (nonfinite, FallbackReason::NonFiniteInput),
+        (indefinite, FallbackReason::SolveFailed(factorization_error)),
+    ] {
+        assert_eq!(
+            filter.filter(&state, qp, 8, 16),
+            FilterOutcome::FallbackBraking {
+                control: BRAKING,
+                reason,
+            }
+        );
+        assert_bounded_optimum(filter.filter(&state, problem, 8, 16));
+    }
+}
