@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 mod active;
+mod admm;
 mod blockers;
 mod direction;
 mod factor;
@@ -13,6 +14,7 @@ mod unconstrained;
 mod warm;
 
 pub use active::{ActiveSetError, ActiveSetSolution, ActiveSetStep};
+pub use admm::AdmmPrimal;
 pub use blockers::{BlockingStep, BlockingStepError};
 pub use direction::{DirectionError, SearchDirection};
 pub use factor::AdmmError;
