@@ -52,3 +52,20 @@ fn rejects_damping_below_minimum() {
         );
     }
 }
+
+#[test]
+fn rejects_indefinite_matrix_and_asymmetry() {
+    let indefinite = Mat {
+        data: [[1.0, 2.0], [2.0, 1.0]],
+    };
+    let asymmetric = Mat {
+        data: [[2.0, 0.5], [0.0, 2.0]],
+    };
+    for matrix in [indefinite, asymmetric] {
+        assert_eq!(ldlt(&matrix), Err(AegisError::NotPositiveDefinite));
+        assert_eq!(
+            ldlt_damped(&matrix, 1e-6),
+            Err(AegisError::NotPositiveDefinite)
+        );
+    }
+}
