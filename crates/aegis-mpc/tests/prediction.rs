@@ -99,3 +99,25 @@ fn rejects_nonfinite_operands_and_overflow() {
         );
     }
 }
+
+#[test]
+fn rejects_zero_state_or_control_dimension() {
+    let no_state = LinearModel {
+        a: Mat { data: [] },
+        b: Mat { data: [] },
+        offset: vector([]),
+    };
+    let no_control = LinearModel {
+        a: vector([1.0]),
+        b: Mat { data: [[]] },
+        offset: vector([0.0]),
+    };
+    assert_eq!(
+        predict_states::<0, 1, 1>(&vector([]), &[no_state], &[vector([0.0])]),
+        Err(PredictionError::ZeroDimension)
+    );
+    assert_eq!(
+        predict_states::<1, 0, 1>(&vector([0.0]), &[no_control], &[vector([])]),
+        Err(PredictionError::ZeroDimension)
+    );
+}
