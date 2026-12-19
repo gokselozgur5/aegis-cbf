@@ -208,3 +208,24 @@ fn rounded_active_faces_reach_certified_optima() {
     assert_eq!(solution.primal.data[0][0], bound);
     assert_eq!(solution.multipliers.data[0][0], 11.0 * scale - bound);
 }
+
+#[test]
+fn rounded_blocker_with_negative_non_unit_coefficient() {
+    let scale = 8_589_934_592.0;
+    let bound = 0.2 * scale;
+    let problem = QpProblem {
+        h: Mat { data: [[1.0]] },
+        c: Mat {
+            data: [[11.0 * scale]],
+        },
+        a: Mat { data: [[-2.0]] },
+        b: Mat { data: [[bound]] },
+        active_rows: 1,
+    };
+    let solution = problem.solve_active_set(0, 2).unwrap();
+    let x = solution.primal.data[0][0];
+    assert!(-2.0 * x <= bound);
+    assert!(solution.residuals.passes());
+    assert_eq!(x, -bound / 2.0);
+    assert_eq!(solution.multipliers.data[0][0], (11.0 * scale + x) / 2.0);
+}
