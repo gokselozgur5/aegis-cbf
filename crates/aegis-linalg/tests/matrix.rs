@@ -84,3 +84,26 @@ fn preserves_asymmetry_when_applying_the_symmetric_update() {
         })
     );
 }
+
+#[test]
+fn rejects_non_finite_rank_one_updates() {
+    let matrix = Mat { data: [[1.0]] };
+    let vector = Mat { data: [[2.0]] };
+    for (base, alpha, direction) in [
+        (Mat { data: [[f64::NAN]] }, 1.0, vector),
+        (matrix, f64::NAN, vector),
+        (
+            matrix,
+            0.0,
+            Mat {
+                data: [[f64::INFINITY]],
+            },
+        ),
+        (matrix, f64::MAX, vector),
+    ] {
+        assert_eq!(
+            base.rank_one_update(alpha, &direction),
+            Err(AegisError::NonFiniteInput)
+        );
+    }
+}
