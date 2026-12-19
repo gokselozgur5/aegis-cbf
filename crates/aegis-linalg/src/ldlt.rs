@@ -85,6 +85,28 @@ fn diagonal_ratio(diagonal: f64, weight: f64, pivot: f64) -> f64 {
     }
 }
 
+fn inverse_row<const N: usize>(
+    row: usize,
+    previous: &[[f64; N]],
+    entries: &[f64; N],
+) -> Result<[f64; N], AegisError> {
+    let mut weights = [0.0; N];
+    weights[row] = 1.0;
+
+    // Solve the unit triangular prefix L^T z = e_row backwards.
+    for column in (0..row).rev() {
+        let mut weight = -entries[column];
+        for (lower, &known) in previous[column + 1..].iter().zip(&weights[column + 1..]) {
+            weight -= lower[column] * known;
+        }
+        if !weight.is_finite() {
+            return Err(AegisError::NonFiniteInput);
+        }
+        weights[column] = weight;
+    }
+    Ok(weights)
+}
+
 fn factor<const N: usize>(matrix: &Mat<N, N>, damping: f64) -> Result<Ldlt<N>, AegisError> {
     check_symmetric(matrix)?;
     let mut factors = Ldlt {
