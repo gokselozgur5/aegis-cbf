@@ -92,3 +92,26 @@ fn factor<const N: usize>(matrix: &Mat<N, N>, damping: f64) -> Result<Ldlt<N>, A
     }
     Ok(factors)
 }
+
+/// Factors a finite symmetric positive-definite matrix without damping.
+///
+/// Returns `NonFiniteInput` for non-finite entries or arithmetic overflow
+/// and `NotPositiveDefinite` for asymmetry or a nonpositive pivot.
+pub fn ldlt<const N: usize>(matrix: &Mat<N, N>) -> Result<Ldlt<N>, AegisError> {
+    factor(matrix, 0.0)
+}
+
+/// Factors a finite symmetric matrix after adding `eps` to each diagonal entry.
+///
+/// Returns `NonFiniteInput` for non-finite entries or damping, or arithmetic
+/// overflow. Returns `NotPositiveDefinite` for finite damping below `1e-9`,
+/// asymmetry, or a nonpositive pivot after damping.
+pub fn ldlt_damped<const N: usize>(matrix: &Mat<N, N>, eps: f64) -> Result<Ldlt<N>, AegisError> {
+    if !eps.is_finite() {
+        return Err(AegisError::NonFiniteInput);
+    }
+    if eps < 1e-9 {
+        return Err(AegisError::NotPositiveDefinite);
+    }
+    factor(matrix, eps)
+}
