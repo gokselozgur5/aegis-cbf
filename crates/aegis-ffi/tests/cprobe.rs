@@ -1,16 +1,42 @@
 #![forbid(unsafe_code)]
-#![allow(dead_code)]
+
+use std::fmt;
 use std::fs;
 use std::io;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::PathBuf;
 use std::process::{Command, Output};
 
-#[derive(Debug)]
 enum ProbeError {
     Io(io::Error),
     MissingNativeLibraries,
-    Command { stage: &'static str, output: Output },
+    Command {
+        stage: &'static str,
+        output: Output,
+    },
+    Launch {
+        stage: &'static str,
+        error: io::Error,
+    },
+}
+
+impl fmt::Debug for ProbeError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Io(error) => write!(formatter, "probe filesystem operation failed: {error}"),
+            Self::MissingNativeLibraries => {
+                formatter.write_str("rustc did not report its native static link flags")
+            }
+            Self::Launch { stage, error } => write!(formatter, "{stage}: {error}"),
+            Self::Command { stage, output } => write!(
+                formatter,
+                "{stage} failed ({})\n{}{}",
+                output.status,
+                String::from_utf8_lossy(&output.stderr),
+                String::from_utf8_lossy(&output.stdout),
+            ),
+        }
+    }
 }
 
 impl From<io::Error> for ProbeError {
@@ -42,7 +68,9 @@ impl Drop for Scratch {
 }
 
 fn run(stage: &'static str, command: &mut Command) -> Result<Output, ProbeError> {
-    let output = command.output()?;
+    let output = command
+        .output()
+        .map_err(|error| ProbeError::Launch { stage, error })?;
     if output.status.success() {
         Ok(output)
     } else {
@@ -53,6 +81,7 @@ fn run(stage: &'static str, command: &mut Command) -> Result<Output, ProbeError>
 fn compiler(scratch: &Scratch) -> Command {
     let mut cc = Command::new(std::env::var_os("CC").unwrap_or_else(|| "cc".into()));
     cc.current_dir(&scratch.0)
+        .env("TMPDIR", &scratch.0)
         .args(["-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic"])
         .arg("-I")
         .arg(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src"));
@@ -288,7 +317,10 @@ int main(void) {
 #[test]
 fn c_caller_observes_shield_contract() -> Result<(), ProbeError> {
     let scratch = Scratch::new()?;
-    fs::write(scratch.0.join("caller.c"), [CALLER, "return 0; }"].concat())?;
+    fs::write(
+        scratch.0.join("caller.c"),
+        [CALLER, "    return 0;\n}\n"].concat(),
+    )?;
     compile_rust_libraries(&scratch)?;
     link_caller(&scratch)?;
     run(
