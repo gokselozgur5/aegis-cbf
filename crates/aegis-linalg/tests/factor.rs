@@ -170,3 +170,13 @@ fn explicit_damping_resolves_rank_deficiency_with_coupled_pivots() {
     let eps = 1e-6;
     assert_reconstructs(&matrix, &ldlt_damped(&matrix, eps).unwrap(), eps);
 }
+
+#[test]
+fn strict_rejects_rank_deficiency_at_subnormal_resolution() {
+    let step = f64::from_bits(1);
+    let matrix = Mat {
+        data: [[2.0, 0.0, -3.0], [0.0, 2.0, -3.0], [-3.0, -3.0, 9.0]]
+            .map(|row| row.map(|entry| entry * step)),
+    };
+    assert_eq!(ldlt(&matrix), Err(AegisError::NotPositiveDefinite));
+}
