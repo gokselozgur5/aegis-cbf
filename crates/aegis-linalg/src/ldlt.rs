@@ -128,12 +128,21 @@ fn factor<const N: usize>(matrix: &Mat<N, N>, damping: f64) -> Result<Ldlt<N>, A
         if !shifted_diagonal.is_finite() || !pivot.is_finite() {
             return Err(AegisError::NonFiniteInput);
         }
-        // Allow for accumulated rounding in the Schur correction without imposing
-        // an absolute floor on an independently scaled diagonal entry.
-        let relative_roundoff = 4.0 * row as f64 * f64::EPSILON;
-        if shifted_diagonal <= 0.0 || pivot <= 0.0 || pivot / shifted_diagonal <= relative_roundoff
-        {
+        if shifted_diagonal <= 0.0 || pivot <= 0.0 {
             return Err(AegisError::NotPositiveDefinite);
+        }
+        let weights = inverse_row(row, previous, entries)?;
+        // Scale accumulated roundoff by z^T diag(A + damping I) z.
+        // Accumulate ratios to the pivot so the unscaled bound cannot overflow.
+        let limit = (4.0 * row.max(1) as f64 * f64::EPSILON).recip();
+        let mut scale = 0.0;
+        for (index, &weight) in weights[..=row].iter().enumerate() {
+            let diagonal = matrix.data[index][index] + damping;
+            let ratio = diagonal_ratio(diagonal, weight.abs(), pivot);
+            if !ratio.is_finite() || ratio >= limit - scale {
+                return Err(AegisError::NotPositiveDefinite);
+            }
+            scale += ratio;
         }
         factors.diagonal.data[row][0] = pivot;
         entries[row] = 1.0;
