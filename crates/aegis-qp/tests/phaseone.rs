@@ -182,3 +182,31 @@ fn finds_strict_interior_between_oblique_opposing_rows() {
         }
     }
 }
+
+#[test]
+fn charges_the_pair_correction_and_rechecks_other_rows() {
+    let rows = [[3.0, 2.0], [-3.0, -1.0]];
+    let bounds = [-2.5, 2.0];
+    let qp = problem(rows, bounds);
+    assert_eq!(qp.feasible_start(2), Err(AegisError::IterationLimitReached));
+    assert_eq!(qp.feasible_start(3), Err(AegisError::IterationLimitReached));
+    let [[x], [y]] = qp.feasible_start(4).unwrap().data;
+    assert!(3.0 * x + 2.0 * y < bounds[0]);
+    assert!(-3.0 * x - y < bounds[1]);
+
+    let touching = problem([rows[0], rows[1], [0.0, -1.0]], [bounds[0], bounds[1], 0.5]);
+    assert_eq!(
+        touching.feasible_start(4),
+        Err(AegisError::IterationLimitReached)
+    );
+}
+
+#[test]
+fn finds_strict_interior_with_exactly_three_steps() {
+    let bounds = [-1.0, 0.75];
+    let qp = problem([[3.0, 2.0], [-3.0, -1.0]], bounds);
+    assert_eq!(qp.feasible_start(2), Err(AegisError::IterationLimitReached));
+    let [[x], [y]] = qp.feasible_start(3).unwrap().data;
+    assert!(3.0 * x + 2.0 * y < bounds[0]);
+    assert!(-3.0 * x - y < bounds[1]);
+}
