@@ -48,3 +48,26 @@ fn double_integrator_row_matches_direct_derivatives() {
         assert_eq!(row.a.data[0][0] * acceleration <= row.b, direct >= 0.0);
     }
 }
+
+#[test]
+fn rejects_relative_degree_mismatches() {
+    use aegis_cbf::ecbf::ExponentialRowError::*;
+
+    let gain = ExponentialGain::<3>::from_poles(&[-2.0, -3.0]).unwrap();
+    let zero = Mat { data: [[0.0]] };
+    let input = Mat { data: [[1.0]] };
+    let drift_chain = [2.0, -3.0];
+    assert_eq!(
+        gain.row(&drift_chain[..1], 0.0, &[zero, input]),
+        Err(DegreeMismatch)
+    );
+    assert_eq!(gain.row(&drift_chain, 0.0, &[input]), Err(DegreeMismatch));
+    assert_eq!(
+        gain.row(&drift_chain, 0.0, &[input, input]),
+        Err(EarlyControl { order: 1 })
+    );
+    assert_eq!(
+        gain.row(&[2.0, 0.0], 0.0, &[zero, zero]),
+        Err(NoControlAuthority)
+    );
+}
