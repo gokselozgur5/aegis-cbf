@@ -9,3 +9,5 @@ pub mod lie;
 pub mod poles;
 
 pub mod slack;
+
+pub mod fallback;
