@@ -71,11 +71,13 @@ pub fn evaluate(
     } else {
         (0.0, squared(position))
     };
-    let margin = distance_squared - radius * radius;
+    let radius_squared = radius * radius;
+    let margin = distance_squared - radius_squared;
     if !projection.is_finite()
         || !time.is_finite()
         || !margin.is_finite()
         || (projection < 0.0 && time == 0.0)
+        || (radius != 0.0 && radius_squared == 0.0)
     {
         return Err(ConeError::Unrepresentable);
     }
