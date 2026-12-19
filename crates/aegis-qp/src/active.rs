@@ -166,6 +166,54 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
         }
     }
 
+    fn restore_active_pair(
+        &self,
+        candidate: &mut ColVec<N>,
+        rows: [usize; 2],
+    ) -> Result<(), WarmStartError> {
+        let mut rhs = [0.0; 2];
+        let mut normals = [[0.0; N]; 2];
+        for (slot, row) in rows.into_iter().enumerate() {
+            let coefficients = self.a.data[row];
+            let scale = coefficients.iter().fold(0.0_f64, |max, a| max.max(a.abs()));
+            let products = coefficients
+                .iter()
+                .zip(&candidate.data)
+                .map(|(&a, &[x])| a * x);
+            let value: f64 = products.clone().sum();
+            // Allow for dot-product rounding.
+            let relative_margin = (N as f64 + 2.0) * f64::EPSILON;
+            let margin: f64 = products.map(|p| relative_margin * p.abs()).sum();
+            rhs[slot] = ((self.b.data[row][0] - value) - margin) / scale;
+            normals[slot] = coefficients.map(|a| a / scale);
+        }
+        let [a, b] = normals;
+        let mut determinant = 0.0_f64;
+        let mut columns = (0, 0);
+        for i in 0..N {
+            for j in i + 1..N {
+                let minor = a[i] * b[j] - a[j] * b[i];
+                if minor.abs() > determinant.abs() {
+                    determinant = minor;
+                    columns = (i, j);
+                }
+            }
+        }
+        let [row, other] = rows;
+        if determinant.abs() <= RANK {
+            return Err(WarmStartError::DependentRow { row: other });
+        }
+        let (i, j) = columns;
+        let x = candidate.data[i][0] + (rhs[0] * b[j] - a[j] * rhs[1]) / determinant;
+        let y = candidate.data[j][0] + (a[i] * rhs[1] - rhs[0] * b[i]) / determinant;
+        if !x.is_finite() || !y.is_finite() {
+            return Err(WarmStartError::NonFiniteArithmetic { row });
+        }
+        candidate.data[i] = [x];
+        candidate.data[j] = [y];
+        Ok(())
+    }
+
     fn restore_active_bound(
         &self,
         candidate: &mut ColVec<N>,
@@ -196,6 +244,8 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
                 .max_by(|(_, a), (_, b)| a.abs().total_cmp(&b.abs()))
             {
                 pivot = inward;
+            } else if let [first, second] = *active {
+                return self.restore_active_pair(candidate, [first, second]);
             } else {
                 // A blend toward the strict start moves inward on all tight
                 // faces together, including the prospective blocker.
