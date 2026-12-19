@@ -2,12 +2,12 @@ use crate::{AdmmError, QpProblem};
 use aegis_linalg::{Ldlt, Mat};
 
 /// Fixed-storage cache for the regularized ADMM primal factor.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct AdmmPrimal<const N: usize, const M: usize> {
     entry: Option<(Coefficients<N, M>, Ldlt<N>)>,
 }
 
-#[derive(PartialEq)]
+#[derive(Clone, PartialEq)]
 struct Coefficients<const N: usize, const M: usize> {
     h: Mat<N, N>,
     a: Mat<M, N>,
