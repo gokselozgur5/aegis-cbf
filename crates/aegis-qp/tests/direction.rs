@@ -80,3 +80,37 @@ fn rejects_invalid_working_sets_and_dimensions() {
         ))
     );
 }
+
+#[test]
+fn rejects_nonpositive_hessian() {
+    let mut qp = problem();
+    qp.h.data[0][0] = -1.0;
+    assert_eq!(
+        qp.search_direction(&PRIMAL, &[], 0.0, 1e-12),
+        Err(DirectionError::Hessian(AegisError::NotPositiveDefinite))
+    );
+}
+
+#[test]
+fn rejects_a_schur_pivot_lost_to_underflow() {
+    let mut qp = problem();
+    qp.a.data[2] = [1e-200, 0.0, 0.0];
+    qp.b.data[2] = [1e-200];
+    assert_eq!(
+        qp.search_direction(&PRIMAL, &[2], 0.0, 1e-12),
+        Err(DirectionError::SchurComplement(
+            AegisError::NotPositiveDefinite
+        ))
+    );
+}
+
+#[test]
+fn rejects_a_nonfinite_objective_gradient_from_finite_data() {
+    let mut qp = problem();
+    qp.h.data = [[f64::MAX, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    qp.c.data[0] = [f64::MAX];
+    assert_eq!(
+        qp.search_direction(&PRIMAL, &[], 0.0, 1e-12),
+        Err(DirectionError::Solve(AegisError::NonFiniteInput))
+    );
+}
