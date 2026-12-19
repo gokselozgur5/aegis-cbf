@@ -163,3 +163,22 @@ fn rechecks_strict_bounds_after_a_stalled_projection_at_the_finite_limit() {
     let qp = problem([[-1.0, 0.0], [0.0, -1.0], [1.0, -1.0]], [bound, bound, 0.0]);
     assert_eq!(qp.feasible_start(3), Err(AegisError::IterationLimitReached));
 }
+
+#[test]
+fn finds_strict_interior_between_oblique_opposing_rows() {
+    for sx in [-1.0, 1.0] {
+        for sy in [-1.0, 1.0] {
+            let mut rows = [[3.0 * sx, 2.0 * sy], [-3.0 * sx, -sy]];
+            let mut bounds = [-2.5, 2.0];
+            for _ in 0..2 {
+                let [[x], [y]] = problem(rows, bounds).feasible_start(1024).unwrap().data;
+                for ([a, b], bound) in rows.into_iter().zip(bounds) {
+                    let value = a * x + b * y;
+                    assert!(value < bound, "row {a}, {b}: {value} >= {bound}");
+                }
+                rows.swap(0, 1);
+                bounds.swap(0, 1);
+            }
+        }
+    }
+}
