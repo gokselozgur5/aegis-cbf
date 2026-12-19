@@ -140,11 +140,13 @@ fn solves_seeded_manufactured_problems() {
         let off_diagonal = coupling / 4.0 + 1.0;
         let h = [[d0 + 5.0, off_diagonal], [off_diagonal, d1 + 5.0]];
         let a = [[1.0, -1.0], [1.0, 0.5], [1.0, 1.5]];
-        let active_sets: [&[usize]; 7] = [&[], &[0], &[1], &[0, 1], &[2], &[0, 2], &[1, 2]];
-        let active = active_sets[case % active_sets.len()];
+        let active_sets: [&[usize]; 8] = [&[], &[0], &[1], &[0, 1], &[2], &[0, 2], &[1, 2], &[1]];
+        let pattern = case % active_sets.len();
+        let active = active_sets[pattern];
+        let weakly_active = pattern == 7;
         let lambda = [0, 1, 2].map(|i| {
             let weight = sample(&mut state) + 3.0;
-            if active.contains(&i) {
+            if active.contains(&i) && !weakly_active {
                 weight
             } else {
                 0.0
@@ -169,6 +171,40 @@ fn solves_seeded_manufactured_problems() {
         let solution = qp.solve_active_set(0, 64).unwrap_or_else(|error| {
             panic!("{}: {error:?}", context());
         });
+        let [[x], [y]] = solution.primal.data;
+        let multipliers = solution.multipliers.data;
+        for (i, ((row, [bound]), [weight])) in a.into_iter().zip(b).zip(multipliers).enumerate() {
+            let violation = row[0] * x + row[1] * y - bound;
+            let complementarity = weight * violation;
+            assert!(
+                violation.is_finite() && violation < 1e-7,
+                "{}: row {i}, primal violation {violation}",
+                context()
+            );
+            assert!(
+                weight.is_finite() && weight >= -1e-9,
+                "{}: row {i}, multiplier {weight}",
+                context()
+            );
+            assert!(
+                complementarity.abs() < 1e-7,
+                "{}: row {i}, complementarity {complementarity}",
+                context()
+            );
+        }
+        for (j, (row, [linear])) in h.into_iter().zip(c).enumerate() {
+            let dual: f64 = a
+                .iter()
+                .zip(multipliers)
+                .map(|(row, [weight])| row[j] * weight)
+                .sum();
+            let stationarity = row[0] * x + row[1] * y + linear + dual;
+            assert!(
+                stationarity.abs() < 1e-7,
+                "{}: coordinate {j}, stationarity {stationarity}",
+                context()
+            );
+        }
         for ([actual], expected) in solution.primal.data.into_iter().zip(optimum) {
             let error = (actual - expected).abs();
             assert!(error < 1e-7, "{}: primal error {error}", context());
