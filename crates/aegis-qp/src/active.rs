@@ -97,18 +97,46 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
             let step = self
                 .blocking_step_excluding(&primal, &direction.step, active)
                 .map_err(BlockingStep)?;
-            for ([value], [delta]) in primal.data.iter_mut().zip(direction.step.data) {
-                *value += step.fraction * delta;
-            }
             if let Some(row) = step.row {
                 rows[count] = row;
                 count += 1;
             }
+            let fraction =
+                self.advance_feasibly(&mut primal, &direction.step, &rows[..count], step.fraction)?;
             trace(ActiveSetStep::Advance {
-                fraction: step.fraction,
+                fraction,
                 blocker: step.row,
             });
         }
         Err(IterationLimitReached)
+    }
+
+    fn advance_feasibly(
+        &self,
+        primal: &mut ColVec<N>,
+        direction: &ColVec<N>,
+        active: &[usize],
+        mut fraction: f64,
+    ) -> Result<f64, ActiveSetError> {
+        // A blocking fraction can round onto the infeasible side of the face.
+        // Retry from the original point so tentative steps never accumulate error.
+        let mut retries = 8;
+        loop {
+            let mut candidate = *primal;
+            for ([value], &[delta]) in candidate.data.iter_mut().zip(&direction.data) {
+                *value += fraction * delta;
+            }
+            match self.validate_warm_start(&candidate, active, TIGHTNESS, RANK) {
+                Ok(()) => {
+                    *primal = candidate;
+                    return Ok(fraction);
+                }
+                Err(WarmStartError::Infeasible { .. }) if retries > 0 && fraction > 0.0 => {
+                    retries -= 1;
+                    fraction = fraction.next_down();
+                }
+                Err(error) => return Err(ActiveSetError::Step(error)),
+            }
+        }
     }
 }
