@@ -42,3 +42,30 @@ fn projected_steps_match_an_independent_scalar_recurrence() {
         previous = next;
     }
 }
+
+#[test]
+fn projects_interior_saturated_and_fixed_rows_and_preserves_unused_rows() {
+    let problem = QpProblem {
+        h: Mat { data: [[1.0]] },
+        c: column([0.0]),
+        a: Mat { data: [[0.0]; 5] },
+        b: column([0.0; 5]),
+        active_rows: 4,
+    };
+    let bounds = AdmmBounds {
+        lower: column([-1.0, f64::NEG_INFINITY, 2.0, f64::MAX, f64::NAN]),
+        upper: column([1.0, -1.0, f64::INFINITY, f64::MAX, f64::NAN]),
+    };
+    let previous = AdmmIterates {
+        x: column([0.0]),
+        z: column([9.0; 5]),
+        u: column([0.5, 1.0, 1.0, 0.0, 7.0]),
+    };
+    let next = AdmmPrimal::default()
+        .step_projected(&problem, &bounds, 1.0, 1.0, &previous)
+        .unwrap();
+    assert_eq!(next.z, column([0.5, -1.0, 2.0, f64::MAX, 9.0]));
+    assert_eq!(next.u, column([0.0, 2.0, -1.0, -f64::MAX, 7.0]));
+    assert_eq!(previous.z, column([9.0; 5]));
+    assert_eq!(previous.u, column([0.5, 1.0, 1.0, 0.0, 7.0]));
+}
