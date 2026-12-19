@@ -43,3 +43,50 @@ fn validate_primal<const N: usize, const M: usize>(
     }
     Ok(residuals)
 }
+
+fn append_independent_row<const N: usize>(
+    mut candidate: [f64; N],
+    row: usize,
+    tolerance: f64,
+    basis: &mut [([f64; N], usize)],
+    count: usize,
+) -> Result<(), WarmStartError> {
+    let scale = candidate.iter().fold(0.0_f64, |max, x| max.max(x.abs()));
+    if scale == 0.0 {
+        return Err(WarmStartError::ZeroRow { row });
+    }
+    for value in &mut candidate {
+        *value /= scale;
+    }
+
+    // Each stored row has a unit pivot and zeros at all earlier pivots.
+    for (previous, pivot) in &basis[..count] {
+        let factor = candidate[*pivot];
+        for (value, coefficient) in candidate.iter_mut().zip(previous) {
+            *value -= factor * coefficient;
+        }
+        candidate[*pivot] = 0.0;
+    }
+
+    let mut pivot = 0;
+    let mut magnitude = 0.0;
+    for (column, value) in candidate.iter().enumerate() {
+        if !value.is_finite() {
+            return Err(WarmStartError::NonFiniteArithmetic { row });
+        }
+        if value.abs() > magnitude {
+            pivot = column;
+            magnitude = value.abs();
+        }
+    }
+    if magnitude <= tolerance {
+        return Err(WarmStartError::DependentRow { row });
+    }
+
+    let divisor = candidate[pivot];
+    for value in &mut candidate {
+        *value /= divisor;
+    }
+    basis[count] = (candidate, pivot);
+    Ok(())
+}
