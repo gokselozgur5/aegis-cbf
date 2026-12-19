@@ -23,10 +23,47 @@ jobs:
           cargo +stable test --workspace
           cargo +stable test --workspace --release
           cargo +stable check --target thumbv7em-none-eabihf -p aegis-linalg -p aegis-qp
-      - name: Check ARM FFI archive symbols
+      - name: Check ARM FFI archive and linked image symbols
         run: |
           cargo +stable build -p aegis-ffi --release --target thumbv7em-none-eabihf --lib --target-dir target
           host="$(rustc +stable -vV | sed -n 's/^host: //p')"
           export LLVM_NM="$(rustc +stable --print sysroot)/lib/rustlib/$host/bin/llvm-nm"
           export AEGIS_ARM_ARTIFACT="$PWD/target/thumbv7em-none-eabihf/release/libaegis_ffi.rlib"
           cargo +stable test -p aegis-ffi --test symbols -- --ignored
+
+          arm_source="$RUNNER_TEMP/aegis_ffi_image.rs"
+          arm_image="$RUNNER_TEMP/aegis_ffi_image.elf"
+          cat > "$arm_source" <<'RUST'
+          #![no_std]
+          #![no_main]
+
+          pub use aegis_ffi::aegis_shield_step;
+
+          #[panic_handler]
+          fn panic(_: &core::panic::PanicInfo<'_>) -> ! {
+              loop {
+                  core::hint::spin_loop();
+              }
+          }
+          RUST
+
+          arm_rlibs="$(find "$PWD/target/thumbv7em-none-eabihf/release" -type f -name "libaegis_*.rlib")"
+          dependency_paths=()
+          while IFS= read -r rlib; do
+            dependency_paths+=(-L "dependency=${rlib%/*}")
+          done <<< "$arm_rlibs"
+
+          rustc +stable --edition=2021 -Cpanic=abort -Copt-level=3 \
+            -C link-arg=--entry=aegis_shield_step --target thumbv7em-none-eabihf \
+            --extern aegis_ffi="$AEGIS_ARM_ARTIFACT" "${dependency_paths[@]}" \
+            "$arm_source" -o "$arm_image"
+
+          if ! undefined_symbols="$("$LLVM_NM" --undefined-only "$arm_image")"; then
+            echo "LLVM nm failed to inspect undefined symbols in the ARM image." >&2
+            exit 1
+          fi
+          if [[ -n "$undefined_symbols" ]]; then
+            printf 'Undefined symbols in the ARM image:\n%s\n' "$undefined_symbols" >&2
+            exit 1
+          fi
+          AEGIS_ARM_ARTIFACT="$arm_image" cargo +stable test -p aegis-ffi --test symbols -- --ignored
