@@ -111,3 +111,30 @@ fn box_validation_checks_only_active_rows_and_fixed_values() {
         Err(ComposeError::NonFiniteFixed { axis: 0 })
     );
 }
+
+#[test]
+fn merges_equal_fixed_coordinates_at_zero_capacity() {
+    let bounds = BoxBounds::<1, 0>::new([2.0], [2.0]).unwrap();
+    let source = EnvelopeRows::from_box(&bounds).unwrap();
+    let set = compose::<1, 0>(&[source, source]).unwrap();
+    assert_eq!(set.fixed, [Some(2.0)]);
+    assert_eq!(set.active_rows, 0);
+
+    let empty = compose::<1, 0>(&[]).unwrap();
+    assert_eq!(empty.fixed, [None]);
+    assert_eq!(empty.active_rows, 0);
+}
+
+#[test]
+fn rejects_conflicting_fixed_coordinates() {
+    let first = BoxBounds::<1, 0>::new([2.0], [2.0]).unwrap();
+    let second = BoxBounds::<1, 0>::new([3.0], [3.0]).unwrap();
+    let sources = [
+        EnvelopeRows::from_box(&first).unwrap(),
+        EnvelopeRows::from_box(&second).unwrap(),
+    ];
+    assert_eq!(
+        compose::<1, 0>(&sources),
+        Err(ComposeError::ConflictingFixed { axis: 0 })
+    );
+}
