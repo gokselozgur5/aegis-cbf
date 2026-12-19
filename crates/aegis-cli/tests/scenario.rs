@@ -59,6 +59,20 @@ fn rejects_malformed_or_nonfinite_numbers_at_their_json_path() {
 }
 
 #[test]
+fn reports_the_nested_path_and_json_source_for_a_malformed_number() {
+    let json = VALID.replace("[[1.0, 0.0]]", "[[1.0, 1e+]]");
+    let error = load_scenario(&json).unwrap_err();
+    let source = std::error::Error::source(&error)
+        .and_then(|source| source.downcast_ref::<serde_json::Error>())
+        .expect("expected the original JSON parser error");
+    assert!(source.is_syntax());
+    assert_eq!(
+        error.to_string(),
+        format!("invalid scenario JSON: constraints[0][1]: {source}")
+    );
+}
+
+#[test]
 fn rejects_unknown_and_duplicate_fields() {
     for extra in [r#""unknown": 2,"#, r#""state_dim": 2,"#] {
         let json = VALID.replacen('{', &format!("{{{extra}"), 1);
