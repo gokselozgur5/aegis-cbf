@@ -1,0 +1,48 @@
+use aegis_linalg::{ColVec, Mat};
+use aegis_qp::{BlockingStep, QpProblem};
+
+const ORIGIN: ColVec<2> = Mat { data: [[0.0]; 2] };
+const DIRECTION: ColVec<2> = Mat { data: [[2.0]; 2] };
+
+fn problem() -> QpProblem<2, 6> {
+    QpProblem {
+        h: Mat {
+            data: [[1.0, 0.0], [0.0, 1.0]],
+        },
+        c: ORIGIN,
+        a: Mat {
+            data: [
+                [1.0, 0.0],
+                [0.0, 1.0],
+                [2.0, 0.0],
+                [-1.0, 0.0],
+                [1.0, -1.0],
+                [1.0, 1.0],
+            ],
+        },
+        b: Mat {
+            data: [[1.5], [1.0], [2.0], [0.0], [0.0], [-1.0]],
+        },
+        active_rows: 5,
+    }
+}
+
+#[test]
+fn earliest_intersecting_bound_limits_the_step() {
+    let mut qp = problem();
+    qp.b.data[2] = [1.5];
+    let step = qp.blocking_step(&ORIGIN, &DIRECTION).unwrap();
+    assert_eq!(step.fraction, 0.375);
+    assert_eq!(step.row, Some(2));
+}
+
+#[test]
+fn ties_keep_the_first_approaching_row() {
+    assert_eq!(
+        problem().blocking_step(&ORIGIN, &DIRECTION),
+        Ok(BlockingStep {
+            fraction: 0.5,
+            row: Some(1),
+        })
+    );
+}
