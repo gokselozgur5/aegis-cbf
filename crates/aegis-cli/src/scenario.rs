@@ -5,17 +5,20 @@ use serde::Deserialize;
 /// Maximum size of a JSON scenario in bytes.
 pub const MAX_SCENARIO_BYTES: usize = 1024 * 1024;
 
-/// A JSON scenario accepted by the loader.
+/// A validated scenario for offline simulation.
+#[derive(Debug)]
+pub struct Scenario(ScenarioData);
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Scenario {
+struct ScenarioData {
     initial_state: Vec<f64>,
 }
 
 impl Scenario {
     /// Returns the state at the beginning of the simulation.
     pub fn initial_state(&self) -> &[f64] {
-        &self.initial_state
+        &self.0.initial_state
     }
 }
 
@@ -41,8 +44,8 @@ pub fn load_scenario(json: &str) -> Result<Scenario, ScenarioError> {
     }
 
     let mut deserializer = serde_json::Deserializer::from_str(json);
-    let scenario =
+    let scenario: ScenarioData =
         serde_path_to_error::deserialize(&mut deserializer).map_err(ScenarioError::Json)?;
     deserializer.end().map_err(ScenarioError::TrailingData)?;
-    Ok(scenario)
+    Ok(Scenario(scenario))
 }
