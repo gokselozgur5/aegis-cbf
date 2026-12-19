@@ -46,3 +46,50 @@ impl<const N: usize> BrakingFilter<N> {
         })
     }
 }
+
+/// Why the configured braking action was selected.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FallbackReason {
+    /// A state component or a stored QP coefficient was nonfinite.
+    NonFiniteInput,
+    /// The solver detected a contradiction among the hard constraints.
+    PrimalInfeasible,
+    /// The feasible-start search exhausted its projection budget.
+    FeasibleStartLimit,
+    /// The active-set search exhausted its iteration budget.
+    IterationLimit,
+    /// The QP storage has insufficient capacity for its rows and actuator bounds.
+    RowCapacityExceeded,
+    /// The solver failed to produce a checked solution for another reason.
+    SolveFailed(aegis_qp::ActiveSetError),
+    /// The returned control failed the final actuator bounds check.
+    ControlOutOfBounds,
+}
+
+impl From<aegis_qp::ActiveSetError> for FallbackReason {
+    fn from(error: aegis_qp::ActiveSetError) -> Self {
+        use aegis_linalg::AegisError;
+        use aegis_qp::ActiveSetError;
+
+        match error {
+            ActiveSetError::FeasibleStart(AegisError::PrimalInfeasible) => Self::PrimalInfeasible,
+            ActiveSetError::FeasibleStart(AegisError::IterationLimitReached) => {
+                Self::FeasibleStartLimit
+            }
+            ActiveSetError::IterationLimitReached => Self::IterationLimit,
+            other => Self::SolveFailed(other),
+        }
+    }
+}
+
+/// Control selected for the current filter invocation.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum FilterOutcome<const N: usize> {
+    /// The checked solution with actuator bounds enforced.
+    Optimal(ColVec<N>),
+    /// The configured braking action and the reason it was selected.
+    FallbackBraking {
+        control: ColVec<N>,
+        reason: FallbackReason,
+    },
+}
