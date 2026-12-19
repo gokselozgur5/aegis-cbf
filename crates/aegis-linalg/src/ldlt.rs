@@ -23,6 +23,47 @@ impl<const N: usize> Ldlt<N> {
     pub fn damping(&self) -> f64 {
         self.damping
     }
+
+    /// Solves the factored system, including any diagonal damping.
+    ///
+    /// Returns `NonFiniteInput` for a non-finite right-hand side or intermediate result.
+    pub fn solve(&self, rhs: &ColVec<N>) -> Result<ColVec<N>, AegisError> {
+        let mut solution = *rhs;
+        let lower = &self.lower.data;
+
+        // Solve L y = b.
+        for (row, entries) in lower.iter().enumerate() {
+            let (known, remaining) = solution.data.split_at_mut(row);
+            let value = &mut remaining[0][0];
+            for (&coefficient, &[previous]) in entries.iter().zip(known.iter()) {
+                *value -= coefficient * previous;
+            }
+            if !value.is_finite() {
+                return Err(AegisError::NonFiniteInput);
+            }
+        }
+
+        // Solve D z = y.
+        for ([value], &[pivot]) in solution.data.iter_mut().zip(&self.diagonal.data) {
+            *value /= pivot;
+            if !value.is_finite() {
+                return Err(AegisError::NonFiniteInput);
+            }
+        }
+
+        // Solve L^T x = z.
+        for row in (0..N).rev() {
+            let (current, known) = solution.data.split_at_mut(row + 1);
+            let value = &mut current[row][0];
+            for (entries, &[next]) in lower[row + 1..].iter().zip(known.iter()) {
+                *value -= entries[row] * next;
+            }
+            if !value.is_finite() {
+                return Err(AegisError::NonFiniteInput);
+            }
+        }
+        Ok(solution)
+    }
 }
 
 fn check_symmetric<const N: usize>(matrix: &Mat<N, N>) -> Result<(), AegisError> {
