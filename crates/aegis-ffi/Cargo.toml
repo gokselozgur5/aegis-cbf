@@ -2,3 +2,7 @@
 name = "aegis-ffi"
 version = "0.1.0"
 edition = "2021"
+
+[dependencies]
+aegis-linalg = { path = "../aegis-linalg" }
+aegis-qp = { path = "../aegis-qp" }
