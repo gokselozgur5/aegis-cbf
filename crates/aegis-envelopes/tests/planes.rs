@@ -98,3 +98,33 @@ fn rejects_a_projection_term_that_underflows_to_zero() {
     let plane = KeepInPlane::new([1.0, 0.25, 0.0], 0.0).unwrap();
     assert!(plane.signed_margin([0.0, f64::from_bits(1), 0.0]).is_err());
 }
+
+#[test]
+fn validates_velocity_gain_and_bound() {
+    let plane = KeepInPlane::new([1.0, 0.0, 0.0], 1.0).unwrap();
+    for gain in [-1.0, -0.0, 0.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert_eq!(
+            plane.velocity_row([0.0; 3], gain),
+            Err(PlaneError::InvalidGain)
+        );
+    }
+
+    let tiny = f64::from_bits(1);
+    let (_, bound) = plane.velocity_row([0.0; 3], tiny).unwrap();
+    assert_eq!(bound.data, [[tiny]]);
+    for (position, gain) in [(-1.0, f64::MAX), (0.75, tiny), (1.25, tiny)] {
+        assert_eq!(
+            plane.velocity_row([position, 0.0, 0.0], gain),
+            Err(PlaneError::UnrepresentableBound)
+        );
+    }
+    assert_eq!(
+        plane.velocity_row([f64::NAN, 0.0, 0.0], 1.0),
+        Err(PlaneError::NonFinitePosition)
+    );
+    let oblique = KeepInPlane::new([1.0, 0.25, 0.0], 0.0).unwrap();
+    assert_eq!(
+        oblique.velocity_row([0.0, tiny, 0.0], 1.0),
+        Err(PlaneError::UnrepresentableMargin)
+    );
+}
