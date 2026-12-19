@@ -43,6 +43,8 @@ impl<const N: usize, const M: usize> QpCoefficients<N, M> {
     /// Appends a nonnegative slack to the decision vector with cost `weight * slack^2`.
     ///
     /// Row order is active hard rows, tracking row, slack lower bound, then zero padding.
+    /// The caller supplies a symmetric positive-definite control Hessian.
+    /// Only the active prefix of the input inequality storage is read.
     pub fn with_lyapunov_slack<const Z: usize, const R: usize>(
         &self,
         tracking: LyapunovRow<N>,
@@ -61,6 +63,22 @@ impl<const N: usize, const M: usize> QpCoefficients<N, M> {
         if !penalty.is_finite() {
             return Err(SlackError::PenaltyOverflow);
         }
+        let soft_row = self.active_rows;
+        if self
+            .h
+            .data
+            .iter()
+            .flatten()
+            .chain(self.c.data.iter().flatten())
+            .chain(self.a.data[..soft_row].iter().flatten())
+            .chain(self.b.data[..soft_row].iter().flatten())
+            .chain(&tracking.a.data[0])
+            .chain(core::iter::once(&tracking.b))
+            .any(|value| !value.is_finite())
+        {
+            return Err(SlackError::NonFiniteInput);
+        }
+
         let mut h = [[0.0; Z]; Z];
         let mut c = [[0.0]; Z];
         let mut a = [[0.0; Z]; R];
@@ -70,7 +88,6 @@ impl<const N: usize, const M: usize> QpCoefficients<N, M> {
         }
         h[N][N] = penalty;
         c[..N].copy_from_slice(&self.c.data);
-        let soft_row = self.active_rows;
         for (dst, src) in a[..soft_row].iter_mut().zip(&self.a.data) {
             dst[..N].copy_from_slice(src);
         }
