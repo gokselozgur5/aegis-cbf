@@ -1,4 +1,4 @@
-use aegis_linalg::{ColVec, Mat};
+use aegis_linalg::{AegisError, ColVec, Mat};
 use aegis_qp::{KktResiduals, QpProblem};
 
 fn scalar(value: f64) -> ColVec<1> {
@@ -82,4 +82,45 @@ fn detects_each_remaining_residual_independently() {
         assert_eq!(residuals, expected);
         assert!(!residuals.passes());
     }
+}
+
+#[test]
+fn unused_rows_are_validated_and_excluded_from_residuals() {
+    let mut qp = QpProblem {
+        h: scalar(2.0),
+        c: scalar(-4.0),
+        a: Mat {
+            data: [[1.0], [f64::MAX]],
+        },
+        b: Mat {
+            data: [[1.0], [-f64::MAX]],
+        },
+        active_rows: 1,
+    };
+    let z = scalar(1.0);
+    let mut dual = Mat {
+        data: [[2.0], [-f64::MAX]],
+    };
+    assert_eq!(qp.kkt_residuals(&z, &dual), Ok(OPTIMUM));
+
+    let invalid = Err(AegisError::NonFiniteInput);
+    qp.a.data[1][0] = f64::NAN;
+    assert_eq!(qp.kkt_residuals(&z, &dual), invalid);
+    qp.a.data[1][0] = 0.0;
+    qp.b.data[1][0] = f64::NAN;
+    assert_eq!(qp.kkt_residuals(&z, &dual), invalid);
+    qp.b.data[1][0] = 0.0;
+    dual.data[1][0] = f64::NAN;
+    assert_eq!(qp.kkt_residuals(&z, &dual), invalid);
+}
+
+#[test]
+fn rejects_excess_row_capacity_before_non_finite_inputs() {
+    let mut qp = problem();
+    qp.active_rows = 2;
+    qp.h = scalar(f64::NAN);
+    assert_eq!(
+        qp.kkt_residuals(&scalar(1.0), &scalar(2.0)),
+        Err(AegisError::ActiveRowCapacityExceeded)
+    );
 }
