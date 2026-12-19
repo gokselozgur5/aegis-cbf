@@ -8,7 +8,7 @@ impl<const N: usize, const M: usize> QpProblem<N, M> {
     /// constant inequalities are redundant. A zero budget checks the origin.
     ///
     /// Before projecting, the search checks for negative constant bounds and
-    /// contradictory pairs with exactly opposite coefficients. This check
+    /// contradictory pairs with exactly proportional, opposing normals. This check
     /// examines at most a quadratic number of pairs in the populated row count.
     /// A feasible problem can still exhaust the projection budget. Arithmetic
     /// that produces a nonfinite value returns `AegisError::NonFiniteInput`.
@@ -63,14 +63,56 @@ impl<const N: usize, const M: usize> QpProblem<N, M> {
             if bound < 0.0 && row.iter().all(|&a| a == 0.0) {
                 return Err(AegisError::PrimalInfeasible);
             }
-            // Adding opposite rows gives a zero left-hand side. Compare bounds
-            // without adding them, so rounding cannot erase a contradiction.
+            let Some(pivot) = row.iter().position(|&a| a != 0.0) else {
+                continue;
+            };
             for (other, &[other_bound]) in rows[..index].iter().zip(bounds) {
-                if bound < -other_bound && row.iter().zip(other).all(|(&a, &b)| a == -b) {
+                let (left, right) = (row[pivot].abs(), other[pivot].abs());
+                // Positive weights cancel the normals. Their weighted bounds
+                // must sum to a strictly negative value to prove infeasibility.
+                if right != 0.0
+                    && row[pivot].is_sign_negative() != other[pivot].is_sign_negative()
+                    && product_key(bound, right) < product_key(-other_bound, left)
+                    && row
+                        .iter()
+                        .zip(other)
+                        .all(|(&a, &b)| product_key(a, right) == product_key(-b, left))
+                {
                     return Err(AegisError::PrimalInfeasible);
                 }
             }
         }
         Ok(())
+    }
+}
+
+// Order finite binary64 products exactly, including products outside the
+// binary64 exponent range. Both signed zeros have the same key.
+fn product_key(a: f64, b: f64) -> (i8, i32, u128) {
+    fn parts(value: f64) -> (u128, i32) {
+        let bits = value.to_bits();
+        let exponent = ((bits >> 52) & 0x7ff) as i32;
+        let fraction = u128::from(bits & ((1 << 52) - 1));
+        if exponent == 0 {
+            (fraction, -1074)
+        } else {
+            (fraction | (1 << 52), exponent - 1075)
+        }
+    }
+
+    let (a_significand, a_exponent) = parts(a);
+    let (b_significand, b_exponent) = parts(b);
+    let significand = a_significand * b_significand;
+    if significand == 0 {
+        return (0, 0, 0);
+    }
+    // Align the leading bit so the exponent orders unequal magnitudes first.
+    let shift = significand.leading_zeros();
+    let exponent = a_exponent + b_exponent - shift as i32;
+    let significand = significand << shift;
+    if a.is_sign_negative() == b.is_sign_negative() {
+        (1, exponent, significand)
+    } else {
+        (-1, -exponent, !significand)
     }
 }
