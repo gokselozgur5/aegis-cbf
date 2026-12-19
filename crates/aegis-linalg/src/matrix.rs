@@ -49,3 +49,27 @@ impl<const R: usize, const C: usize> Mat<R, C> {
         Ok(product)
     }
 }
+
+impl<const N: usize> Mat<N, N> {
+    /// Returns this matrix plus `alpha * vector * vector.transpose()`.
+    ///
+    /// Updates each entry independently and rejects non-finite inputs or results.
+    pub fn rank_one_update(&self, alpha: f64, vector: &ColVec<N>) -> Result<Self, AegisError> {
+        if !alpha.is_finite() || !vector.is_finite() || !self.is_finite() {
+            return Err(AegisError::NonFiniteInput);
+        }
+        let mut updated = *self;
+        for (row, values) in updated.data.iter_mut().enumerate() {
+            for (column, cell) in values.iter_mut().enumerate() {
+                // Keep the same multiplication order for mirrored entries.
+                let left = vector.data[row.min(column)][0];
+                let right = vector.data[row.max(column)][0];
+                *cell += (alpha * left) * right;
+            }
+        }
+        if !updated.is_finite() {
+            return Err(AegisError::NonFiniteInput);
+        }
+        Ok(updated)
+    }
+}
