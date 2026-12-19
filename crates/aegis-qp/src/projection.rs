@@ -26,7 +26,12 @@ impl<const M: usize> AdmmBounds<M> {
     ) -> Result<(f64, f64), AdmmStepError> {
         let lower = self.lower.data[row][0];
         let upper = self.upper.data[row][0];
-        if !(lower <= upper) || lower == f64::INFINITY || upper == f64::NEG_INFINITY {
+        if lower.is_nan()
+            || upper.is_nan()
+            || lower > upper
+            || lower == f64::INFINITY
+            || upper == f64::NEG_INFINITY
+        {
             return Err(AdmmStepError::InvalidBounds { row });
         }
         let projected = shifted.clamp(lower, upper);
