@@ -64,6 +64,27 @@ fn fill_lower_row<const N: usize>(
     Ok(())
 }
 
+// Compute z^2 * diagonal / pivot while avoiding an intermediate z^2.
+fn diagonal_ratio(diagonal: f64, weight: f64, pivot: f64) -> f64 {
+    if weight <= 1.0 {
+        return (diagonal * weight * weight) / pivot;
+    }
+
+    let ratio = diagonal / pivot;
+    if ratio > 0.0 {
+        return (ratio * weight) * weight;
+    }
+
+    // Recover a ratio that would round to zero before amplification.
+    let weighted = diagonal * weight;
+    let ratio = weighted / pivot;
+    if ratio > 0.0 {
+        ratio * weight
+    } else {
+        (weighted * weight) / pivot
+    }
+}
+
 fn factor<const N: usize>(matrix: &Mat<N, N>, damping: f64) -> Result<Ldlt<N>, AegisError> {
     check_symmetric(matrix)?;
     let mut factors = Ldlt {
