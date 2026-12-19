@@ -396,3 +396,30 @@ fn check_coverage(stdout: &str) -> Result<(), ProbeError> {
     }
     Ok(())
 }
+
+#[test]
+fn coverage_rejects_incomplete_or_incorrect_reports() {
+    let omitted = ["4 exhausted feasible-start budget", "2 long input"];
+    let incomplete = EXPECTED_CASES
+        .iter()
+        .copied()
+        .filter(|case| !omitted.contains(case))
+        .collect::<Vec<_>>()
+        .join("\n");
+    match check_coverage(&incomplete) {
+        Err(ProbeError::MissingCases(cases)) => assert_eq!(cases, omitted),
+        other => panic!("expected missing C cases, got {other:?}"),
+    }
+
+    let complete = EXPECTED_CASES.join("\n");
+    assert!(check_coverage(&complete).is_ok());
+    assert!(matches!(
+        check_coverage(&format!("{complete}\n0 optimal interior")),
+        Err(ProbeError::DuplicateCase(case)) if case == "0 optimal interior"
+    ));
+    let incorrect = complete.replacen("0 optimal interior", "1 optimal interior", 1);
+    assert!(matches!(
+        check_coverage(&incorrect),
+        Err(ProbeError::UnexpectedCase(case)) if case == "1 optimal interior"
+    ));
+}
