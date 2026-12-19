@@ -1,6 +1,7 @@
 //! Strict JSON loading for offline analytic scenarios.
 
 use serde::Deserialize;
+use std::{error::Error, fmt};
 
 /// Maximum size of a JSON scenario in bytes.
 pub const MAX_SCENARIO_BYTES: usize = 1024 * 1024;
@@ -82,6 +83,28 @@ pub enum ScenarioError {
     InvalidField { field: String, reason: FieldError },
 }
 
+impl fmt::Display for ScenarioError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InputTooLarge => write!(f, "scenario exceeds {MAX_SCENARIO_BYTES} bytes"),
+            Self::ExpectedObject => f.write_str("expected a JSON object"),
+            Self::Json(error) => write!(f, "invalid scenario JSON: {error}"),
+            Self::TrailingData(error) => write!(f, "unexpected data after scenario: {error}"),
+            Self::InvalidField { field, reason } => write!(f, "{field}: {reason}"),
+        }
+    }
+}
+
+impl Error for ScenarioError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::Json(error) => Some(error),
+            Self::TrailingData(error) => Some(error),
+            _ => None,
+        }
+    }
+}
+
 /// The reason a scenario field was rejected.
 #[derive(Debug, PartialEq, Eq)]
 pub enum FieldError {
@@ -97,6 +120,33 @@ pub enum FieldError {
     UnrepresentableProjection,
     InitialStateOutsideConstraint,
     Length { expected: usize, actual: usize },
+}
+
+impl fmt::Display for FieldError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::DimensionOutOfRange => write!(f, "expected a dimension in 1..={MAX_DIMENSION}"),
+            Self::Length { expected, actual } => {
+                write!(f, "expected {expected} entries, found {actual}")
+            }
+            Self::InvertedBounds => f.write_str("upper bound is below lower bound"),
+            Self::OutsideActuatorBounds => {
+                f.write_str("braking command is outside actuator bounds")
+            }
+            Self::InvalidTimestep => f.write_str("expected a finite positive timestep"),
+            Self::StepCountOutOfRange => write!(f, "expected a step count in 1..={MAX_STEPS}"),
+            Self::NonFiniteHorizon => f.write_str("simulation duration exceeds finite range"),
+            Self::MissingConstraints => f.write_str("expected at least one constraint"),
+            Self::TooManyConstraints => write!(f, "expected at most {MAX_CONSTRAINTS} constraints"),
+            Self::ZeroConstraintRow => f.write_str("expected a nonzero constraint row"),
+            Self::UnrepresentableProjection => {
+                f.write_str("initial state projection overflowed or underflowed")
+            }
+            Self::InitialStateOutsideConstraint => {
+                f.write_str("initial state is outside the constraint")
+            }
+        }
+    }
 }
 
 fn invalid(field: impl Into<String>, reason: FieldError) -> ScenarioError {
