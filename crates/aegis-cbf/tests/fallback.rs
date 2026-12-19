@@ -174,3 +174,16 @@ fn recovers_from_invalid_qp_and_preserves_solver_error() {
         assert_bounded_optimum(filter.filter(&state, problem, 8, 16));
     }
 }
+
+#[test]
+fn fixed_channel_is_feasible_but_can_exhaust_strict_start_search() {
+    let filter =
+        BrakingFilter::new(vector([0.0, -3.0]), vector([0.0, 0.5]), vector([0.0, 0.25])).unwrap();
+    assert_eq!(
+        filter.filter(&vector([0.0]), toy_problem(), 2, 16),
+        FilterOutcome::FallbackBraking {
+            control: vector([0.0, 0.25]),
+            reason: FallbackReason::FeasibleStartLimit,
+        }
+    );
+}
