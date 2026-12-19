@@ -1,7 +1,7 @@
 use aegis_ffi::{ShieldWorkspace, WorkspaceInitError};
 use core::mem::{align_of, offset_of, size_of};
 
-#[repr(align(8))]
+#[repr(C, align(8))]
 struct AlignedBuffer([u8; 824]);
 
 #[test]
@@ -42,4 +42,16 @@ fn misaligned_storage_is_rejected_without_writes() {
         Err(WorkspaceInitError::Misaligned { required: 8 })
     );
     assert_eq!(buffer.0, [0xa5; 824]);
+}
+
+#[test]
+fn initialization_zeroes_only_the_workspace() {
+    for end in [816, 824] {
+        let mut buffer = AlignedBuffer([0xa5; 824]);
+
+        assert_eq!(ShieldWorkspace::initialize(&mut buffer.0[8..end]), Ok(()));
+        assert_eq!(buffer.0[..8], [0xa5; 8]);
+        assert_eq!(buffer.0[8..816], [0; 808]);
+        assert_eq!(buffer.0[816..], [0xa5; 8]);
+    }
 }
