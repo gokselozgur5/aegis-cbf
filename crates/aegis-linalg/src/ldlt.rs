@@ -46,3 +46,20 @@ fn schur_entry(mut value: f64, left: &[f64], right: &[f64], diagonal: &[[f64; 1]
     }
     value
 }
+
+fn fill_lower_row<const N: usize>(
+    entries: &mut [f64; N],
+    input: &[f64; N],
+    previous: &[[f64; N]],
+    diagonal: &ColVec<N>,
+) -> Result<(), AegisError> {
+    for (column, other) in previous.iter().enumerate() {
+        let residual = schur_entry(input[column], &entries[..column], other, &diagonal.data);
+        let value = residual / diagonal.data[column][0];
+        if !value.is_finite() {
+            return Err(AegisError::NonFiniteInput);
+        }
+        entries[column] = value;
+    }
+    Ok(())
+}
