@@ -64,3 +64,46 @@ fn zero_authority_distinguishes_satisfied_and_impossible_drift() {
         Err(LieError::NoControlAuthority)
     );
 }
+
+struct Coupled;
+
+impl ControlAffineSystem<2, 2> for Coupled {
+    fn drift(&self, _: &ColVec<2>) -> ColVec<2> {
+        Mat {
+            data: [[1.0], [3.0]],
+        }
+    }
+
+    fn actuation(&self, _: &ColVec<2>) -> Mat<2, 2> {
+        Mat {
+            data: [[2.0, 1.0], [1.0, 6.0]],
+        }
+    }
+}
+
+impl BarrierConstraint<2> for Coupled {
+    fn value_and_gradient(&self, state: &ColVec<2>) -> (f64, ColVec<2>) {
+        let [[x], [y]] = state.data;
+        (
+            2.0 * x - y,
+            Mat {
+                data: [[2.0], [-1.0]],
+            },
+        )
+    }
+}
+
+#[test]
+fn coupled_row_matches_analytic_half_space() {
+    let state = Mat {
+        data: [[2.0], [1.0]],
+    };
+    let row = first_order_row(&Coupled, &Coupled, &state, |h| h)
+        .unwrap()
+        .unwrap();
+    let [[a, b]] = row.a.data;
+    assert_eq!([a, b, row.b], [-0.75, 1.0, 0.5]);
+    for (u, v) in [(2.0, 1.0), (2.0, 2.0), (2.0, 3.0), (3.0, 2.0)] {
+        assert_eq!(a * u + b * v <= row.b, 3.0 * u - 4.0 * v >= -2.0);
+    }
+}
