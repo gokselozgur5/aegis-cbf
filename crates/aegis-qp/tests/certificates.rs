@@ -37,9 +37,34 @@ fn certificate(state: &mut u32) -> (QpProblem<2, 3>, ColVec<2>, ColVec<3>) {
     (qp, z, lambda)
 }
 
+const CASES: usize = 1_024;
+
 #[test]
-fn seeded_optimality_certificate_passes() {
+fn seeded_optimality_certificates_pass() {
     let mut state = SEED;
-    let (qp, z, lambda) = certificate(&mut state);
-    assert!(qp.kkt_residuals(&z, &lambda).unwrap().passes());
+    let mut maxima = [0.0_f64; 4];
+    for case in 0..CASES {
+        let (qp, z, lambda) = certificate(&mut state);
+        let residuals = qp.kkt_residuals(&z, &lambda).unwrap_or_else(|error| {
+            panic!(
+                "seed {SEED:#010x}, first failing case {case}: {error:?}; prior maxima {maxima:?}"
+            )
+        });
+        let magnitudes = [
+            residuals.stationarity,
+            residuals.primal_violation,
+            (-residuals.min_multiplier).max(0.0),
+            residuals.complementarity,
+        ];
+        for (maximum, magnitude) in maxima.iter_mut().zip(magnitudes) {
+            *maximum = maximum.max(magnitude);
+        }
+        assert!(
+            residuals.passes() && magnitudes == [0.0; 4],
+            "seed {SEED:#010x}, first failing case {case}: {residuals:?}; maxima {maxima:?}"
+        );
+    }
+    println!(
+        "seed {SEED:#010x}, {CASES} cases; maxima (stationarity, primal violation, dual violation, complementarity): {maxima:?}"
+    );
 }
