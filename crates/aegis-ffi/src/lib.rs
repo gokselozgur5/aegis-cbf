@@ -4,6 +4,7 @@
 
 mod input;
 mod layout;
+mod shield;
 mod status;
 
 pub use input::ShieldInput;
