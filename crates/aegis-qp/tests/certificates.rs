@@ -128,3 +128,50 @@ fn accepts_a_tight_row_with_zero_multiplier() {
         })
     );
 }
+
+#[test]
+fn solves_seeded_manufactured_problems() {
+    let mut state = SEED;
+    for case in 0..CASES {
+        let seed = state;
+        let [x, y, d0, d1, coupling] = core::array::from_fn(|_| sample(&mut state));
+        let optimum = [x + 6.0, y];
+        // Strict diagonal dominance makes the symmetric Hessian positive definite.
+        let off_diagonal = coupling / 4.0 + 1.0;
+        let h = [[d0 + 5.0, off_diagonal], [off_diagonal, d1 + 5.0]];
+        let a = [[1.0, -1.0], [1.0, 0.5], [1.0, 1.5]];
+        let active_sets: [&[usize]; 7] = [&[], &[0], &[1], &[0, 1], &[2], &[0, 2], &[1, 2]];
+        let active = active_sets[case % active_sets.len()];
+        let lambda = [0, 1, 2].map(|i| {
+            let weight = sample(&mut state) + 3.0;
+            if active.contains(&i) {
+                weight
+            } else {
+                0.0
+            }
+        });
+        let b = core::array::from_fn(|i| {
+            let slack = if active.contains(&i) { 0.0 } else { 2.0 };
+            [a[i][0] * optimum[0] + a[i][1] * optimum[1] + slack]
+        });
+        let c = core::array::from_fn(|j| {
+            let force = a[0][j] * lambda[0] + a[1][j] * lambda[1] + a[2][j] * lambda[2];
+            [-h[j][0] * optimum[0] - h[j][1] * optimum[1] - force]
+        });
+        let qp = QpProblem {
+            h: Mat { data: h },
+            c: Mat { data: c },
+            a: Mat { data: a },
+            b: Mat { data: b },
+            active_rows: 3,
+        };
+        let context = || format!("case {case}, seed {seed:#010x}, expected active set {active:?}");
+        let solution = qp.solve_active_set(0, 64).unwrap_or_else(|error| {
+            panic!("{}: {error:?}", context());
+        });
+        for ([actual], expected) in solution.primal.data.into_iter().zip(optimum) {
+            let error = (actual - expected).abs();
+            assert!(error < 1e-7, "{}: primal error {error}", context());
+        }
+    }
+}
