@@ -3,6 +3,10 @@ use crate::{shield, ShieldInput, ShieldStatus, ShieldWorkspace};
 
 /// Selects four controls. All three lengths are exact byte counts.
 ///
+/// Returns a signed 32-bit [`ShieldStatus`] code. Invalid input leaves the
+/// output untouched. A successful solve writes the selected control. Other
+/// solver outcomes write the configured braking control.
+///
 /// # Safety
 ///
 /// If the structural checks pass, both input regions must hold initialized
@@ -35,6 +39,9 @@ pub unsafe extern "C" fn aegis_shield_step(
     let Ok((status, control)) = result else {
         return ShieldStatus::InvalidInput as i32;
     };
+    if status == ShieldStatus::InvalidInput {
+        return status as i32;
+    }
     // SAFETY: The checked output is disjoint and the caller guarantees exclusive write access.
     unsafe { output.write(control) };
     status as i32

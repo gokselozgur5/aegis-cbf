@@ -2,6 +2,8 @@
 ///
 /// Coefficients in the workspace must already describe this state. The state
 /// has four components and is checked for finiteness before solving.
+/// The workspace defines the cost `0.5 (u - nominal)^T H (u - nominal) + c^T u`
+/// and up to eight constraints on the absolute control `u`.
 #[repr(C, align(8))]
 pub struct ShieldInput {
     pub state: [f64; 4],
