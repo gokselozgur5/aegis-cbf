@@ -1,4 +1,4 @@
-use aegis_cbf::fallback::{BrakingFilter, FilterOutcome};
+use aegis_cbf::fallback::{BrakingFilter, FallbackReason, FilterOutcome};
 use aegis_linalg::{ColVec, Mat};
 use aegis_qp::QpProblem;
 
@@ -9,7 +9,7 @@ fn vector<const N: usize>(values: [f64; N]) -> ColVec<N> {
 }
 
 const BRAKING: ColVec<2> = Mat {
-    data: [[-1.0], [0.5]],
+    data: [[-0.75], [0.25]],
 };
 
 fn filter() -> BrakingFilter<2> {
@@ -42,4 +42,49 @@ fn assert_bounded_optimum(outcome: FilterOutcome<2>) {
 #[test]
 fn solves_with_asymmetric_actuator_limits() {
     assert_bounded_optimum(filter().filter(&vector([0.0]), toy_problem(), 8, 16));
+}
+
+#[test]
+fn selects_exact_braking_and_recovers_after_each_failure() {
+    let filter = filter();
+    let state = vector([0.0]);
+    let problem = toy_problem();
+    let mut infeasible = problem;
+    infeasible.active_rows = 1;
+    infeasible.a.data[0] = [-1.0, 0.0];
+    infeasible.b.data[0] = [-3.0];
+
+    let mut needs_projection = problem;
+    needs_projection.active_rows = 1;
+    needs_projection.a.data[0] = [1.0, 0.0];
+    needs_projection.b.data[0] = [-0.25];
+
+    assert_bounded_optimum(filter.filter(&state, problem, 8, 16));
+    for (state, qp, phase_one, search, reason) in [
+        (state, infeasible, 8, 16, FallbackReason::PrimalInfeasible),
+        (
+            state,
+            needs_projection,
+            0,
+            16,
+            FallbackReason::FeasibleStartLimit,
+        ),
+        (state, problem, 8, 1, FallbackReason::IterationLimit),
+        (
+            vector([f64::NAN]),
+            problem,
+            8,
+            16,
+            FallbackReason::NonFiniteInput,
+        ),
+    ] {
+        assert_eq!(
+            filter.filter(&state, qp, phase_one, search),
+            FilterOutcome::FallbackBraking {
+                control: BRAKING,
+                reason,
+            }
+        );
+        assert_bounded_optimum(filter.filter(&vector([0.0]), problem, 8, 16));
+    }
 }
