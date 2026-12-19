@@ -75,3 +75,42 @@ pub struct EnvelopeSet<const N: usize, const M: usize> {
     /// Every populated entry requires the corresponding input to equal that value.
     pub fixed: [Option<f64>; N],
 }
+
+/// Combines validated blocks in source order, preserving row order within each block.
+///
+/// Equalities use no inequality capacity. General inequality feasibility is left to the solver.
+pub fn compose<const N: usize, const M: usize>(
+    sources: &[EnvelopeRows<'_, N>],
+) -> Result<EnvelopeSet<N, M>, ComposeError> {
+    let mut active_rows = 0;
+    let mut fixed = [None; N];
+    for source in sources {
+        if source.a.len() > M - active_rows {
+            return Err(ComposeError::CapacityExceeded);
+        }
+        active_rows += source.a.len();
+        for (axis, (merged, &value)) in fixed.iter_mut().zip(source.fixed).enumerate() {
+            let Some(value) = value else { continue };
+            if merged.is_some_and(|existing| existing != value) {
+                return Err(ComposeError::ConflictingFixed { axis });
+            }
+            *merged = Some(value);
+        }
+    }
+
+    let mut a = [[0.0; N]; M];
+    let mut b = [[0.0; 1]; M];
+    let mut start = 0;
+    for source in sources {
+        let end = start + source.a.len();
+        a[start..end].copy_from_slice(source.a);
+        b[start..end].copy_from_slice(source.b);
+        start = end;
+    }
+    Ok(EnvelopeSet {
+        a: Mat { data: a },
+        b: Mat { data: b },
+        active_rows,
+        fixed,
+    })
+}
