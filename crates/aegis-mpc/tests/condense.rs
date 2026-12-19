@@ -165,3 +165,40 @@ fn horizon_one_has_expected_coefficients_and_checks_capacity() {
         Err(CondenseError::CapacityExceeded)
     );
 }
+
+#[test]
+fn malformed_tracking_and_overflow_return_typed_errors() {
+    let map = PredictionMap::<1, 1, 1, 1>::new(&scalar(1.0), &models()[..1]).unwrap();
+    let zero = tracking(0.0, 0.0);
+    assert_eq!(
+        map.condense_cost(&[], &[zero], &zero),
+        Err(CondenseError::StageCountMismatch)
+    );
+    for term in [
+        tracking(f64::NAN, 0.0),
+        tracking(0.0, f64::INFINITY),
+        tracking(f64::MAX, 0.0),
+    ] {
+        assert_eq!(
+            map.condense_cost(&[zero], &[zero], &term),
+            Err(CondenseError::NonFinite)
+        );
+    }
+
+    let term = TrackingTerm {
+        weight: Mat {
+            data: [[1.0, 0.25], [0.0, 1.0]],
+        },
+        reference: Mat { data: [[0.0]; 2] },
+    };
+    let state = aegis_mpc::AffineState {
+        gain: Mat {
+            data: [[1.0], [1.0]],
+        },
+        offset: Mat { data: [[1.0]; 2] },
+    };
+    assert_eq!(
+        term.condense(&state),
+        Err(CondenseError::NonSymmetricWeight)
+    );
+}
