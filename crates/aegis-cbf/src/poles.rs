@@ -9,6 +9,8 @@ pub enum PoleError {
     UnstablePole,
     /// An intermediate product or sum is nonfinite.
     NonFiniteCoefficient,
+    /// The positive constant term underflowed to zero during expansion.
+    ConstantTermUnderflow,
 }
 
 ///
@@ -42,6 +44,9 @@ pub fn expand_poles<const N: usize>(
             previous = *entry;
             *entry = coefficient;
         }
+    }
+    if expanded[0] == 0.0 {
+        return Err(PoleError::ConstantTermUnderflow);
     }
     let written = poles.len() + 1;
     coefficients[..written].copy_from_slice(&expanded[..written]);
