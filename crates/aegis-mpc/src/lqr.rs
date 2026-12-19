@@ -17,6 +17,8 @@ pub enum LqrError {
     ZeroDimension,
     EmptyHorizon,
     CapacityExceeded,
+    NonFiniteWeight,
+    AsymmetricWeight,
     Numerical(AegisError),
 }
 
@@ -28,7 +30,11 @@ pub struct LqrSolution<const NX: usize, const NU: usize, const H: usize> {
 }
 
 /// Computes signed gains for `u = K x`. Unused output entries are zero.
-/// The terminal cost-to-go weight is supplied separately.
+///
+/// The cost is `x^T Q x + u^T R u` per stage, plus the terminal quadratic.
+/// All weights must be finite and symmetric. The caller supplies positive
+/// semidefinite state weights and positive semidefinite control weights.
+/// Each effective control block must be positive definite.
 pub fn finite_horizon_lqr<const NX: usize, const NU: usize, const H: usize>(
     stages: &[LqrStage<NX, NU>],
     terminal: &Mat<NX, NX>,
@@ -39,6 +45,12 @@ pub fn finite_horizon_lqr<const NX: usize, const NU: usize, const H: usize>(
         len if len > H => return Err(LqrError::CapacityExceeded),
         _ => {}
     }
+    validate_weight(terminal)?;
+    for stage in stages {
+        validate_weight(&stage.q)?;
+        validate_weight(&stage.r)?;
+    }
+
     let gains = [Mat {
         data: [[0.0; NX]; NU],
     }; H];
@@ -62,4 +74,12 @@ pub fn finite_horizon_lqr<const NX: usize, const NU: usize, const H: usize>(
         next = value;
     }
     Ok(result)
+}
+
+fn validate_weight<const N: usize>(weight: &Mat<N, N>) -> Result<(), LqrError> {
+    let transpose = weight.transpose().map_err(|_| LqrError::NonFiniteWeight)?;
+    if *weight != transpose {
+        return Err(LqrError::AsymmetricWeight);
+    }
+    Ok(())
 }
