@@ -53,3 +53,39 @@ fn finds_an_interior_point_with_one_representable_coordinate() {
         })
     );
 }
+
+#[test]
+fn handles_empty_and_constant_constraints() {
+    let origin = Mat { data: [[0.0]; 2] };
+    assert_eq!(problem([], []).feasible_start(0), Ok(origin));
+
+    let mut qp = problem([[0.0; 2]; 2], [0.0, -1.0]);
+    qp.active_rows = 1;
+    assert_eq!(qp.feasible_start(0), Ok(origin));
+    qp.active_rows = 2;
+    assert_eq!(qp.feasible_start(0), Err(AegisError::PrimalInfeasible));
+}
+
+#[test]
+fn reports_invalid_capacity_and_nonfinite_problem_data() {
+    let mut qp = problem([[1.0, 0.0]], [f64::NAN]);
+    qp.active_rows = 2;
+    assert_eq!(
+        qp.feasible_start(0),
+        Err(AegisError::ActiveRowCapacityExceeded)
+    );
+    qp.active_rows = 1;
+    assert_eq!(qp.feasible_start(0), Err(AegisError::NonFiniteInput));
+}
+
+#[test]
+fn reports_nonfinite_projection_arithmetic() {
+    let qp = problem([[f64::MIN_POSITIVE, 0.0]], [-f64::MAX]);
+    assert_eq!(qp.feasible_start(1), Err(AegisError::NonFiniteInput));
+}
+
+#[test]
+fn exhausts_the_budget_when_constraints_only_allow_a_boundary_point() {
+    let qp = problem([[1.0, 0.0], [-1.0, 0.0]], [0.0, 0.0]);
+    assert_eq!(qp.feasible_start(4), Err(AegisError::IterationLimitReached));
+}
