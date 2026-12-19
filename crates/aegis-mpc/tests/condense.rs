@@ -238,3 +238,29 @@ fn symmetrization_preserves_subnormal_cross_terms() {
     };
     assert_eq!(term.condense(&state).unwrap().hessian, term.weight);
 }
+
+#[test]
+fn prediction_rejects_nonfinite_models_and_gain_overflow() {
+    use aegis_mpc::PredictionError;
+
+    let first = LinearModel {
+        a: scalar(0.0),
+        b: scalar(f64::MAX),
+        offset: scalar(0.0),
+    };
+    let second = LinearModel {
+        a: scalar(2.0),
+        b: scalar(0.0),
+        offset: scalar(0.0),
+    };
+    let nonfinite = LinearModel {
+        b: scalar(f64::NAN),
+        ..second
+    };
+    for models in [&[first, second][..], &[nonfinite][..]] {
+        assert_eq!(
+            PredictionMap::<1, 1, 2, 2>::new(&scalar(0.0), models),
+            Err(CondenseError::Prediction(PredictionError::NonFinite))
+        );
+    }
+}
