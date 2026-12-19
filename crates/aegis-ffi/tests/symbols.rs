@@ -127,9 +127,11 @@ fn requires_a_nonempty_scan_and_a_defined_global_export() {
 #[ignore = "requires AEGIS_ARM_ARTIFACT and LLVM_NM"]
 fn scans_arm_archive() {
     let artifact = std::env::var_os("AEGIS_ARM_ARTIFACT").expect("set AEGIS_ARM_ARTIFACT");
+    let artifact = std::fs::canonicalize(&artifact)
+        .unwrap_or_else(|error| panic!("resolve ARM archive {artifact:?}: {error}"));
     let nm = std::env::var_os("LLVM_NM").expect("set LLVM_NM");
     let output = std::process::Command::new(nm)
-        .args(["--format=bsd", "--demangle", "--"])
+        .args(["--format=bsd", "--demangle"])
         .arg(&artifact)
         .output()
         .expect("run LLVM nm on the ARM archive");
