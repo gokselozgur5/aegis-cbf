@@ -46,3 +46,28 @@ fn rejects_nonfinite_right_hand_sides() {
         assert_eq!(factors.solve(&rhs), Err(AegisError::NonFiniteInput));
     }
 }
+
+#[test]
+fn rejects_overflow_in_each_solve_stage() {
+    let matrix = Mat {
+        data: [[4.0, 8.0], [8.0, 17.0]],
+    };
+    let factors = ldlt(&matrix).unwrap();
+    let forward = Mat {
+        data: [[f64::MAX], [0.0]],
+    };
+    let backward = Mat {
+        data: [[0.0], [f64::MAX]],
+    };
+    assert_eq!(factors.solve(&forward), Err(AegisError::NonFiniteInput));
+    assert_eq!(factors.solve(&backward), Err(AegisError::NonFiniteInput));
+
+    let small = Mat {
+        data: [[f64::MIN_POSITIVE]],
+    };
+    let rhs = Mat { data: [[f64::MAX]] };
+    assert_eq!(
+        ldlt(&small).unwrap().solve(&rhs),
+        Err(AegisError::NonFiniteInput)
+    );
+}
