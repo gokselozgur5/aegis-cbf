@@ -178,11 +178,31 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
             .filter(|&(column, _)| column != pivot)
             .map(|(_, (&a, &[x]))| a * x)
             .sum();
-        let boundary = (self.b.data[row][0] - remainder) / coefficient;
-        if !boundary.is_finite() {
-            return Err(WarmStartError::NonFiniteArithmetic { row });
+        let bound = self.b.data[row][0];
+        candidate.data[pivot][0] = (bound - remainder) / coefficient;
+
+        // Reconstruction can round outside the original inequality. Check with
+        // the same accumulation order as warm-start validation before nudging.
+        for _ in 0..8 {
+            let value: f64 = coefficients
+                .iter()
+                .zip(&candidate.data)
+                .map(|(&a, &[x])| a * x)
+                .sum();
+            if !value.is_finite() {
+                return Err(WarmStartError::NonFiniteArithmetic { row });
+            }
+            if value <= bound {
+                break;
+            }
+            let coordinate = &mut candidate.data[pivot][0];
+            *coordinate = if coefficient > 0.0 {
+                coordinate.next_down()
+            } else {
+                coordinate.next_up()
+            };
         }
-        candidate.data[pivot][0] = boundary;
+        // The caller revalidates every row, including after the last nudge.
         Ok(())
     }
 }
