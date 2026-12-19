@@ -1,0 +1,43 @@
+use crate::{AdmmError, QpProblem};
+use aegis_linalg::{Ldlt, Mat};
+
+/// Fixed-storage cache for the regularized ADMM primal factor.
+#[derive(Default)]
+pub struct AdmmPrimal<const N: usize, const M: usize> {
+    entry: Option<(Coefficients<N, M>, Ldlt<N>)>,
+}
+
+#[derive(PartialEq)]
+struct Coefficients<const N: usize, const M: usize> {
+    h: Mat<N, N>,
+    a: Mat<M, N>,
+    active_rows: usize,
+    rho: f64,
+    sigma: f64,
+}
+
+impl<const N: usize, const M: usize> AdmmPrimal<N, M> {
+    /// Returns the factor for these coefficients, preserving the cache on failure.
+    pub fn factor(
+        &mut self,
+        problem: &QpProblem<N, M>,
+        rho: f64,
+        sigma: f64,
+    ) -> Result<&Ldlt<N>, AdmmError> {
+        problem.validate()?;
+        let key = Coefficients {
+            h: problem.h,
+            a: problem.a,
+            active_rows: problem.active_rows,
+            rho,
+            sigma,
+        };
+        let cache_hit = matches!(&self.entry, Some((cached, _)) if cached == &key);
+        match (&mut self.entry, cache_hit) {
+            (Some((_, factor)), true) => Ok(factor),
+            (slot, _) => Ok(&slot
+                .insert((key, problem.factor_admm_primal(rho, sigma)?))
+                .1),
+        }
+    }
+}
