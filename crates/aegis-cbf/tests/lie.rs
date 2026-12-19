@@ -1,4 +1,4 @@
-use aegis_cbf::affine::{BarrierConstraint, ControlAffineSystem};
+use aegis_cbf::affine::{BarrierConstraint, ControlAffineSystem, EvaluationError};
 use aegis_cbf::lie::{first_order_row, LieError};
 use aegis_linalg::{ColVec, Mat};
 
@@ -135,4 +135,51 @@ fn normalization_rejects_unrepresentable_bounds() {
             Err(LieError::UnrepresentableRow)
         );
     }
+}
+
+#[test]
+fn invalid_model_and_schedule_outputs_are_rejected() {
+    let state = Mat { data: [[0.0]] };
+    let system = Scalar {
+        drift: 0.0,
+        control: f64::NAN,
+    };
+    assert_eq!(
+        first_order_row(&system, &Position, &state, |_| panic!(
+            "invalid actuation reached schedule"
+        )),
+        Err(LieError::Evaluation(EvaluationError::NonFiniteInputMatrix))
+    );
+
+    let system = Scalar {
+        drift: f64::MAX,
+        control: 1.0,
+    };
+    for alpha in [f64::NAN, f64::INFINITY, f64::MAX] {
+        assert_eq!(
+            first_order_row(&system, &Position, &state, |_| alpha),
+            Err(LieError::NonFiniteBound)
+        );
+    }
+}
+
+#[test]
+fn nonfinite_lie_derivative_is_rejected() {
+    struct ScaledPosition;
+
+    impl BarrierConstraint<1> for ScaledPosition {
+        fn value_and_gradient(&self, state: &ColVec<1>) -> (f64, ColVec<1>) {
+            (2.0 * state.data[0][0], Mat { data: [[2.0]] })
+        }
+    }
+
+    let system = Scalar {
+        drift: 0.0,
+        control: f64::MAX,
+    };
+    let state = Mat { data: [[0.0]] };
+    assert_eq!(
+        first_order_row(&system, &ScaledPosition, &state, |h| h),
+        Err(LieError::NonFiniteDerivative)
+    );
 }
