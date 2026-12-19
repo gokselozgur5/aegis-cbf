@@ -1,5 +1,5 @@
 use aegis_cbf::affine::{BarrierConstraint, ControlAffineSystem};
-use aegis_cbf::alpha::BarrierGain;
+use aegis_cbf::alpha::{BarrierGain, GainError};
 use aegis_cbf::lie::first_order_row_with_gain;
 use aegis_linalg::{ColVec, Mat};
 
@@ -45,5 +45,23 @@ fn linear_and_cubic_gains_match_analytic_rows() {
             assert_eq!(row.a.data, [[-1.0]]);
             assert_eq!(row.b, (4.0 + alpha) / 2.0);
         }
+    }
+}
+
+#[test]
+fn rejects_invalid_coefficients_and_unrepresentable_evaluations() {
+    for construct in [BarrierGain::linear, BarrierGain::cubic] {
+        for invalid in [-1.0, -0.0, 0.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            assert_eq!(construct(invalid), Err(GainError::InvalidCoefficient));
+        }
+        let gain = construct(0.5).unwrap();
+        for invalid in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            assert_eq!(gain.evaluate(invalid), Err(GainError::NonFiniteInput));
+        }
+        assert_eq!(gain.evaluate(-0.0).unwrap().to_bits(), (-0.0_f64).to_bits());
+        assert_eq!(
+            gain.evaluate(-f64::from_bits(1)),
+            Err(GainError::UnrepresentableResult)
+        );
     }
 }
