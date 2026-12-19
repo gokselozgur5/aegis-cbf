@@ -1,3 +1,5 @@
 //! Fixed-size control barrier function primitives.
 #![no_std]
 #![forbid(unsafe_code)]
+
+pub mod affine;
