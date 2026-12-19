@@ -274,3 +274,40 @@ fn one_row_solutions_match_analytic_projections() {
         }
     }
 }
+
+#[test]
+fn coupled_active_corner_is_strictly_feasible() {
+    let problem = QpProblem {
+        h: Mat {
+            data: [[6.25, 0.9375], [0.9375, 5.5]],
+        },
+        c: Mat {
+            data: [[-49.078125], [0.5625]],
+        },
+        a: Mat {
+            data: [[1.0, -1.0], [1.0, 0.5], [1.0, 1.5]],
+        },
+        b: Mat {
+            data: [[8.25], [8.375], [5.125]],
+        },
+        active_rows: 3,
+    };
+    assert_coupled_corner(&problem, [4.0, 0.0, 2.5]);
+}
+
+fn assert_coupled_corner(problem: &QpProblem<2, 3>, expected_dual: [f64; 3]) {
+    let solution = problem.solve_active_set(0, 64).unwrap();
+    let [[x], [y]] = solution.primal.data;
+    assert!((x - 7.0).abs() < 1e-12);
+    assert!((y + 1.25).abs() < 1e-12);
+    for (&[a, b], &[bound]) in problem.a.data.iter().zip(&problem.b.data) {
+        assert!(a * x + b * y <= bound);
+    }
+    for ([actual], expected) in solution.multipliers.data.into_iter().zip(expected_dual) {
+        assert!((actual - expected).abs() < 1e-12);
+    }
+    assert!(solution.residuals.stationarity < 1e-12);
+    assert_eq!(solution.residuals.primal_violation, 0.0);
+    assert!(solution.residuals.complementarity < 1e-12);
+    assert!(solution.residuals.passes());
+}
