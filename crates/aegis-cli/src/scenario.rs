@@ -31,6 +31,7 @@ struct ScenarioData {
     steps: usize,
     #[serde(default)]
     constraints: Vec<Vec<f64>>,
+    #[serde(default)]
     constraint_limits: Vec<f64>,
 }
 
@@ -92,6 +93,9 @@ pub enum FieldError {
     NonFiniteHorizon,
     MissingConstraints,
     TooManyConstraints,
+    ZeroConstraintRow,
+    UnrepresentableProjection,
+    InitialStateOutsideConstraint,
     Length { expected: usize, actual: usize },
 }
 
@@ -118,7 +122,12 @@ fn check_constraints(scenario: &ScenarioData) -> Result<(), ScenarioError> {
         return Err(invalid("constraints", FieldError::TooManyConstraints));
     }
     check_length("constraint_limits", count, scenario.constraint_limits.len())?;
-    for (index, row) in scenario.constraints.iter().enumerate() {
+    for (index, (row, &limit)) in scenario
+        .constraints
+        .iter()
+        .zip(&scenario.constraint_limits)
+        .enumerate()
+    {
         if row.len() != scenario.state_dim {
             return Err(invalid(
                 format!("constraints[{index}]"),
@@ -128,6 +137,32 @@ fn check_constraints(scenario: &ScenarioData) -> Result<(), ScenarioError> {
                 },
             ));
         }
+        check_initial_projection(scenario, index, row, limit)?;
+    }
+    Ok(())
+}
+
+fn check_initial_projection(
+    scenario: &ScenarioData,
+    index: usize,
+    row: &[f64],
+    limit: f64,
+) -> Result<(), ScenarioError> {
+    let field = || format!("constraints[{index}]");
+    if row.iter().all(|&coefficient| coefficient == 0.0) {
+        return Err(invalid(field(), FieldError::ZeroConstraintRow));
+    }
+
+    let mut projection = 0.0;
+    for (&coefficient, &state) in row.iter().zip(&scenario.initial_state) {
+        let term = coefficient * state;
+        projection += term;
+        if !projection.is_finite() || (term == 0.0 && coefficient != 0.0 && state != 0.0) {
+            return Err(invalid(field(), FieldError::UnrepresentableProjection));
+        }
+    }
+    if projection > limit {
+        return Err(invalid(field(), FieldError::InitialStateOutsideConstraint));
     }
     Ok(())
 }
