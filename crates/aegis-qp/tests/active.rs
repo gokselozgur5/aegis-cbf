@@ -373,3 +373,33 @@ fn opposing_faces_reach_a_feasible_corner_under_reflection() {
         assert!(solution.residuals.passes());
     }
 }
+
+#[test]
+fn opposing_faces_reach_a_translated_corner() {
+    let problem = QpProblem {
+        h: Mat {
+            data: [[1.0, 0.0], [0.0, 1.0]],
+        },
+        c: Mat {
+            data: [[2.0], [-2.0]],
+        },
+        a: Mat {
+            data: [[3.0, 2.0], [-3.0, -1.0]],
+        },
+        b: Mat {
+            data: [[-17.0], [16.0]],
+        },
+        active_rows: 2,
+    };
+    let solution = problem.solve_active_set(1024, 32).unwrap();
+    let [[x], [y]] = solution.primal.data;
+    assert!((x + 5.0).abs() < 1e-12);
+    assert!((y + 1.0).abs() < 1e-12);
+    for (&[a, b], &[bound]) in problem.a.data.iter().zip(&problem.b.data) {
+        assert!(a * x + b * y <= bound);
+    }
+    let [[first], [second]] = solution.multipliers.data;
+    assert!((first - 2.0).abs() < 1e-12);
+    assert!((second - 1.0).abs() < 1e-12);
+    assert!(solution.residuals.passes());
+}
