@@ -1,4 +1,4 @@
-//! Checked evaluation of control-affine dynamics.
+//! Checked evaluation of control-affine dynamics and barriers.
 
 use aegis_linalg::{ColVec, Mat};
 
@@ -11,6 +11,10 @@ pub enum EvaluationError {
     NonFiniteDrift,
     /// At least one input matrix entry is nonfinite.
     NonFiniteInputMatrix,
+    /// The barrier value is nonfinite.
+    NonFiniteBarrierValue,
+    /// At least one barrier gradient component is nonfinite.
+    NonFiniteBarrierGradient,
 }
 
 /// Dynamics of the form `dx/dt = f(x) + G(x) u`.
@@ -43,4 +47,31 @@ pub fn evaluate_dynamics<const N: usize, const M: usize>(
 
 fn is_finite<const R: usize, const C: usize>(matrix: &Mat<R, C>) -> bool {
     matrix.data.iter().flatten().all(|entry| entry.is_finite())
+}
+
+/// A differentiable scalar barrier whose safe set is defined by `h(x) >= 0`.
+pub trait BarrierConstraint<const N: usize> {
+    /// Returns `h(state)` and its gradient as a column vector at the finite
+    /// `state`. Implementations should use bounded computation and return
+    /// finite values, including when the state is outside the safe set.
+    fn value_and_gradient(&self, state: &ColVec<N>) -> (f64, ColVec<N>);
+}
+
+/// Evaluates `barrier` at `state`, rejecting nonfinite state before invoking
+/// the callback and rejecting nonfinite value or gradient afterward.
+pub fn evaluate_barrier<const N: usize>(
+    barrier: &(impl BarrierConstraint<N> + ?Sized),
+    state: &ColVec<N>,
+) -> Result<(f64, ColVec<N>), EvaluationError> {
+    if !is_finite(state) {
+        return Err(EvaluationError::NonFiniteState);
+    }
+    let (value, gradient) = barrier.value_and_gradient(state);
+    if !value.is_finite() {
+        return Err(EvaluationError::NonFiniteBarrierValue);
+    }
+    if !is_finite(&gradient) {
+        return Err(EvaluationError::NonFiniteBarrierGradient);
+    }
+    Ok((value, gradient))
 }
