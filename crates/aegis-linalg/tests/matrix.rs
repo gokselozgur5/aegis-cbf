@@ -49,3 +49,22 @@ fn rejects_non_finite_products() {
         );
     }
 }
+
+#[test]
+fn applies_positive_and_negative_rank_one_updates() {
+    let matrix = Mat {
+        data: [[1.0, 0.0], [0.0, 1.0]],
+    };
+    let vector = Mat {
+        data: [[1.0], [-2.0]],
+    };
+    for (alpha, expected) in [
+        (0.5, [[1.5, -1.0], [-1.0, 3.0]]),
+        (-0.5, [[0.5, 1.0], [1.0, -1.0]]),
+    ] {
+        assert_eq!(
+            matrix.rank_one_update(alpha, &vector),
+            Ok(Mat { data: expected })
+        );
+    }
+}
