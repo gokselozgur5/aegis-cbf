@@ -11,17 +11,32 @@ pub enum GainError {
     UnrepresentableResult,
 }
 
-/// A positive linear extended class-`K_inf` gain.
+/// A positive linear or cubic extended class-`K_inf` gain.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct BarrierGain(f64);
+pub struct BarrierGain(f64, Shape);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Shape {
+    Linear,
+    Cubic,
+}
 
 impl BarrierGain {
     /// Constructs the gain `coefficient * h`.
     pub fn linear(coefficient: f64) -> Result<Self, GainError> {
+        Self::new(coefficient, Shape::Linear)
+    }
+
+    /// Constructs the gain `coefficient * h^3`.
+    pub fn cubic(coefficient: f64) -> Result<Self, GainError> {
+        Self::new(coefficient, Shape::Cubic)
+    }
+
+    fn new(coefficient: f64, shape: Shape) -> Result<Self, GainError> {
         if !coefficient.is_finite() || coefficient <= 0.0 {
             return Err(GainError::InvalidCoefficient);
         }
-        Ok(Self(coefficient))
+        Ok(Self(coefficient, shape))
     }
 
     /// Evaluates the gain, rejecting overflow and loss of sign through underflow.
@@ -29,7 +44,11 @@ impl BarrierGain {
         if !h.is_finite() {
             return Err(GainError::NonFiniteInput);
         }
-        let value = self.0 * h;
+        let linear = self.0 * h;
+        let value = match self.1 {
+            Shape::Linear => linear,
+            Shape::Cubic => (linear * h) * h,
+        };
         if !value.is_finite() || (value == 0.0 && h != 0.0) {
             return Err(GainError::UnrepresentableResult);
         }
