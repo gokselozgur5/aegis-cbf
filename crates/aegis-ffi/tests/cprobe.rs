@@ -160,3 +160,53 @@ fn link_caller(scratch: &Scratch) -> Result<(), ProbeError> {
     )?;
     Ok(())
 }
+
+const CALLER: &str = r#"
+#include "aegis.h"
+#include <math.h>
+#include <stdio.h>
+#define CALL(w, i, o) (w), sizeof(ShieldWorkspace), (i), sizeof(ShieldInput), (o), sizeof(double[4])
+#define EXPECT(name, code, control, ...) do { \
+    AegisStatus status = aegis_shield_step(__VA_ARGS__); \
+    if (status != (code)) { \
+        fprintf(stderr, "%s: expected status %d, got %d\n", name, (int)(code), (int)status); \
+        return 1; \
+    } \
+    for (size_t channel = 0; channel < 4; ++channel) { \
+        if (!(fabs(out[channel] - (control)[channel]) <= (code == 0 ? 1e-9 : 0))) { \
+            fprintf(stderr, "%s: output[%zu] expected %.17g, got %.17g\n", \
+                    name, channel, (control)[channel], out[channel]); \
+            return 1; \
+        } \
+        out[channel] = sentinel[channel]; \
+    } \
+    if (guarded[0] != -91 || guarded[5] != 73) { \
+        fprintf(stderr, "%s: output guard changed\n", name); \
+        return 1; \
+    } \
+} while (0)
+
+int main(void) {
+    const ShieldWorkspace workspace = {.h = {{2}, {0, 2}, {0, 0, 2}, {0, 0, 0, 2}}};
+    const ShieldInput input = {
+        .nominal = {1, 0.5, 0, -0.5}, .lower = {-2, -2, -2, -2}, .upper = {2, 2, 2, 2},
+        .braking = {-0.5, 0.25, 0, 0.5}, .phase_one_budget = 32, .iteration_budget = 32
+    };
+    const double sentinel[4] = {99, 98, 97, 96};
+    double guarded[6] = {-91, 99, 98, 97, 96, 73};
+    double *out = guarded + 1;
+    EXPECT("optimal interior", 0, input.nominal, CALL(&workspace, &input, out));
+"#;
+
+#[test]
+fn c_caller_observes_shield_contract() -> Result<(), ProbeError> {
+    let scratch = Scratch::new()?;
+    fs::write(scratch.0.join("caller.c"), [CALLER, "return 0; }"].concat())?;
+    compile_rust_libraries(&scratch)?;
+    link_caller(&scratch)?;
+    run(
+        "execute C caller",
+        &mut Command::new(scratch.0.join("caller")),
+    )?;
+    Ok(())
+}
