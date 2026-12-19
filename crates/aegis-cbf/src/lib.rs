@@ -4,3 +4,4 @@
 
 pub mod affine;
 pub mod lie;
+pub mod poles;
