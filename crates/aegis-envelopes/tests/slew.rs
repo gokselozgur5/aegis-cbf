@@ -55,3 +55,45 @@ fn identifies_invalid_actuator_and_rate_pairs() {
         );
     }
 }
+
+#[test]
+fn rejects_nonfinite_commands_and_reachable_endpoints() {
+    assert_eq!(
+        intersect::<1, 2>([-1.0], [1.0], [f64::NEG_INFINITY], [-1.0], [1.0], 1.0),
+        Err(SlewError::NonFinitePrevious { axis: 0 })
+    );
+    // In the first case the product overflows; in the second only the sum does.
+    for (previous, rate, dt) in [(0.0, f64::MAX, 2.0), (f64::MAX, f64::MAX, 1.0)] {
+        assert_eq!(
+            intersect::<1, 2>([-f64::MAX], [f64::MAX], [previous], [0.0], [rate], dt),
+            Err(SlewError::Unrepresentable { axis: 0 })
+        );
+    }
+}
+
+#[test]
+fn zero_slew_fixed_limits_and_endpoint_contact_need_no_rows() {
+    let bounds = intersect::<3, 0>(
+        [-2.0, 3.0, 1.0],
+        [2.0, 3.0, 2.0],
+        [-1.0, 2.0, 0.0],
+        [0.0, -2.0, 0.0],
+        [0.0, 2.0, 1.0],
+        1.0,
+    )
+    .unwrap();
+    assert_eq!(bounds.fixed, [Some(-1.0), Some(3.0), Some(1.0)]);
+    assert_eq!(bounds.active_rows, 0);
+}
+
+#[test]
+fn reports_insufficient_capacity_for_free_axes() {
+    use aegis_envelopes::boxbounds::BoxBoundsError;
+
+    assert_eq!(
+        intersect::<1, 1>([-1.0], [1.0], [0.0], [-1.0], [1.0], 1.0),
+        Err(SlewError::ActuatorBounds(
+            BoxBoundsError::CapacityExceeded { axis: 0 }
+        ))
+    );
+}
