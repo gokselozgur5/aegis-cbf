@@ -44,3 +44,49 @@ fn records_exact_values_and_escapes_solver_failure() {
     .concat();
     assert_eq!(output, expected.as_bytes());
 }
+
+#[test]
+fn retries_short_writes_and_reports_partial_failure() {
+    use aegis_cli::record::RecordError;
+    use std::io::{self, Write};
+
+    struct ShortWriter {
+        output: Vec<u8>,
+        limit: usize,
+    }
+
+    impl Write for ShortWriter {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            let remaining = self.limit - self.output.len();
+            if remaining == 0 {
+                return Err(io::Error::new(io::ErrorKind::BrokenPipe, "writer closed"));
+            }
+            let written = bytes.len().min(remaining).min(3);
+            self.output.extend_from_slice(&bytes[..written]);
+            Ok(written)
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    let mut writer = ShortWriter {
+        output: Vec::new(),
+        limit: usize::MAX,
+    };
+    let scenario = scenario();
+    write_csv(&mut writer, &scenario, &[DECISION]).unwrap();
+    let expected = format!("{HEADER}0,0.5,\"[0.25, -0.0]\",0,\"optimal\"\r\n");
+    assert_eq!(writer.output, expected.as_bytes());
+
+    for limit in [0, HEADER.len() + 4] {
+        writer.output.clear();
+        writer.limit = limit;
+        let error = write_csv(&mut writer, &scenario, &[DECISION]).unwrap_err();
+        assert!(
+            matches!(error, RecordError::Io(source) if source.kind() == io::ErrorKind::BrokenPipe)
+        );
+        assert_eq!(writer.output, &expected.as_bytes()[..limit]);
+    }
+}
