@@ -322,3 +322,35 @@ fn assert_coupled_corner(problem: &QpProblem<2, 3>, expected_dual: [f64; 3]) {
     assert!(solution.residuals.complementarity < 1e-12);
     assert!(solution.residuals.passes());
 }
+
+#[test]
+fn opposing_faces_reach_a_feasible_corner_under_reflection() {
+    for [sx, sy] in [[1.0, 1.0], [-1.0, 1.0], [1.0, -1.0], [-1.0, -1.0]] {
+        let problem = QpProblem {
+            h: Mat {
+                data: [[1.0, 0.0], [0.0, 1.0]],
+            },
+            c: Mat {
+                data: [[-2.75 * sx], [-3.5 * sy]],
+            },
+            a: Mat {
+                data: [[3.0 * sx, 2.0 * sy], [-3.0 * sx, -sy]],
+            },
+            b: Mat { data: [[0.25]; 2] },
+            active_rows: 2,
+        };
+        let solution = problem
+            .solve_active_set(16, 32)
+            .unwrap_or_else(|error| panic!("reflection [{sx}, {sy}]: {error:?}"));
+        let [[x], [y]] = solution.primal.data;
+        assert!((x + 0.25 * sx).abs() < 1e-12);
+        assert!((y - 0.5 * sy).abs() < 1e-12);
+        for (&[a, b], &[bound]) in problem.a.data.iter().zip(&problem.b.data) {
+            assert!(a * x + b * y <= bound);
+        }
+        let [[first], [second]] = solution.multipliers.data;
+        assert!((first - 2.0).abs() < 1e-12);
+        assert!((second - 1.0).abs() < 1e-12);
+        assert!(solution.residuals.passes());
+    }
+}
