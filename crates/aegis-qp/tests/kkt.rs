@@ -124,3 +124,44 @@ fn rejects_excess_row_capacity_before_non_finite_inputs() {
         Err(AegisError::ActiveRowCapacityExceeded)
     );
 }
+
+#[test]
+fn zero_capacity_still_evaluates_stationarity() {
+    let qp = QpProblem {
+        h: scalar(2.0),
+        c: scalar(-4.0),
+        a: Mat { data: [] },
+        b: Mat { data: [] },
+        active_rows: 0,
+    };
+    let residuals = qp.kkt_residuals(&scalar(1.0), &Mat { data: [] }).unwrap();
+    assert_eq!(
+        residuals,
+        KktResiduals {
+            stationarity: 2.0,
+            min_multiplier: 0.0,
+            ..OPTIMUM
+        }
+    );
+}
+
+#[test]
+fn rejects_overflow_in_each_residual_computation() {
+    let mut gradient = problem();
+    gradient.h = scalar(f64::MAX);
+    let mut violation = problem();
+    violation.a = scalar(f64::MAX);
+    let mut product = problem();
+    product.b = scalar(f64::MAX);
+
+    for (qp, z, dual) in [
+        (gradient, 2.0, 0.0),
+        (violation, 2.0, 0.0),
+        (product, 1.0, 2.0),
+    ] {
+        assert_eq!(
+            qp.kkt_residuals(&scalar(z), &scalar(dual)),
+            Err(AegisError::NonFiniteInput)
+        );
+    }
+}
