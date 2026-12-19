@@ -6,6 +6,7 @@ mod input;
 mod layout;
 mod shield;
 mod status;
+mod validation;
 
 pub use input::ShieldInput;
 pub use layout::{ShieldWorkspace, WorkspaceInitError};
