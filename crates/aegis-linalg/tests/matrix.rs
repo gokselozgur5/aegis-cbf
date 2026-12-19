@@ -107,3 +107,14 @@ fn rejects_non_finite_rank_one_updates() {
         );
     }
 }
+
+#[test]
+fn rejects_invalid_operands_even_when_the_product_is_empty() {
+    let no_columns = Mat::<1, 0> { data: [[]] };
+    let no_rows = Mat::<0, 1> { data: [] };
+    for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        let invalid = Mat { data: [[value]] };
+        assert_eq!(invalid.matmul(&no_columns), Err(AegisError::NonFiniteInput));
+        assert_eq!(no_rows.matmul(&invalid), Err(AegisError::NonFiniteInput));
+    }
+}
