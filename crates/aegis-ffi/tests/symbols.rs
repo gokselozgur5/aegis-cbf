@@ -35,6 +35,8 @@ fn recognizes_heap_and_standard_library_symbols() {
         "malloc",
         "<alloc::vec::Vec<u8> as core::ops::drop::Drop>::drop",
         "_ZN5alloc5alloc5alloc",
+        "_ZN3std9panicking11begin_panic",
+        "std::panicking::begin_panic",
     ] {
         assert!(uses_heap_or_std(symbol), "missed forbidden symbol {symbol}");
     }
@@ -93,7 +95,11 @@ fn scan_symbols(output: &str) -> Result<(), SymbolError<'_>> {
 
 #[test]
 fn detects_forbidden_archive_symbols() {
-    let output = "00000000 T aegis_shield_step\n         U malloc\n";
+    let output = concat!(
+        "00000000 T aegis_shield_step\n",
+        "         U malloc\n",
+        "         U std::panicking::begin_panic\n",
+    );
     assert_eq!(scan_symbols(output), Err(SymbolError::Forbidden("malloc")));
 }
 
