@@ -69,3 +69,19 @@ fn rejects_indefinite_matrix_and_asymmetry() {
         );
     }
 }
+
+#[test]
+fn rejects_nonfinite_matrix_entries_and_damping() {
+    let finite = Mat { data: [[1.0]] };
+    for invalid in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        let matrix = Mat {
+            data: [[1.0, invalid], [0.0, 1.0]],
+        };
+        assert_eq!(ldlt(&matrix), Err(AegisError::NonFiniteInput));
+        assert_eq!(ldlt_damped(&matrix, 1e-6), Err(AegisError::NonFiniteInput));
+        assert_eq!(
+            ldlt_damped(&finite, invalid),
+            Err(AegisError::NonFiniteInput)
+        );
+    }
+}
