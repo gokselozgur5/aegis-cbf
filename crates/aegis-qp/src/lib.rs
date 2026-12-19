@@ -12,6 +12,7 @@ mod primal;
 mod problem;
 mod projection;
 mod release;
+mod split;
 mod unconstrained;
 mod warm;
 
@@ -24,4 +25,5 @@ pub use kkt::KktResiduals;
 pub use problem::QpProblem;
 pub use projection::{AdmmBounds, AdmmStepError};
 pub use release::ReleaseError;
+pub use split::AdmmIterates;
 pub use warm::WarmStartError;
