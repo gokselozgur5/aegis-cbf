@@ -376,6 +376,17 @@ fn opposing_faces_reach_a_feasible_corner_under_reflection() {
 
 #[test]
 fn opposing_faces_reach_a_translated_corner() {
+    assert_translated_corner([1.0, 1.0]);
+}
+
+#[test]
+fn translated_opposing_faces_are_invariant_under_row_scaling() {
+    for scales in [[2.0, 0.5], [0.5, 2.0]] {
+        assert_translated_corner(scales);
+    }
+}
+
+fn assert_translated_corner([first_scale, second_scale]: [f64; 2]) {
     let problem = QpProblem {
         h: Mat {
             data: [[1.0, 0.0], [0.0, 1.0]],
@@ -384,10 +395,13 @@ fn opposing_faces_reach_a_translated_corner() {
             data: [[2.0], [-2.0]],
         },
         a: Mat {
-            data: [[3.0, 2.0], [-3.0, -1.0]],
+            data: [
+                [3.0 * first_scale, 2.0 * first_scale],
+                [-3.0 * second_scale, -second_scale],
+            ],
         },
         b: Mat {
-            data: [[-17.0], [16.0]],
+            data: [[-17.0 * first_scale], [16.0 * second_scale]],
         },
         active_rows: 2,
     };
@@ -399,7 +413,7 @@ fn opposing_faces_reach_a_translated_corner() {
         assert!(a * x + b * y <= bound);
     }
     let [[first], [second]] = solution.multipliers.data;
-    assert!((first - 2.0).abs() < 1e-12);
-    assert!((second - 1.0).abs() < 1e-12);
+    assert!((first * first_scale - 2.0).abs() < 1e-12);
+    assert!((second * second_scale - 1.0).abs() < 1e-12);
     assert!(solution.residuals.passes());
 }
