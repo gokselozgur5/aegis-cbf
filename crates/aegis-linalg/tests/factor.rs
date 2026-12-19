@@ -161,3 +161,12 @@ fn strict_rejects_rank_deficiency_amplified_by_coupled_pivots() {
     };
     assert_eq!(ldlt(&matrix), Err(AegisError::NotPositiveDefinite));
 }
+
+#[test]
+fn explicit_damping_resolves_rank_deficiency_with_coupled_pivots() {
+    let matrix = Mat {
+        data: [[5.0, 7.0, 1.0], [7.0, 10.0, 1.0], [1.0, 1.0, 1.0]],
+    };
+    let eps = 1e-6;
+    assert_reconstructs(&matrix, &ldlt_damped(&matrix, eps).unwrap(), eps);
+}
