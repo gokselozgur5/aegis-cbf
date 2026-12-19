@@ -1,4 +1,4 @@
-use aegis_envelopes::planes::KeepInPlane;
+use aegis_envelopes::planes::{KeepInPlane, PlaneError};
 
 #[test]
 fn signed_margins_on_every_unit_box_face() {
@@ -27,5 +27,43 @@ fn scaled_faces_intersect_at_the_unit_box_corner() {
         assert_eq!(plane.signed_margin([1.0; 3]), Ok(0.0));
         assert_eq!(plane.signed_margin([0.75; 3]), Ok(0.25));
         assert_eq!(plane.signed_margin([1.25; 3]), Ok(-0.25));
+    }
+}
+
+#[test]
+fn rejects_invalid_and_unrepresentable_planes() {
+    let tiny = f64::from_bits(1);
+    assert_eq!(KeepInPlane::new([0.0; 3], 1.0), Err(PlaneError::ZeroNormal));
+    assert_eq!(
+        KeepInPlane::new([f64::NAN, 0.0, 0.0], 1.0),
+        Err(PlaneError::NonFiniteCoefficient)
+    );
+    assert_eq!(
+        KeepInPlane::new([1.0, 0.0, 0.0], f64::INFINITY),
+        Err(PlaneError::NonFiniteCoefficient)
+    );
+    assert_eq!(
+        KeepInPlane::new([tiny, 0.0, 0.0], 1.0),
+        Err(PlaneError::UnrepresentablePlane)
+    );
+    assert_eq!(
+        KeepInPlane::new([f64::MAX, tiny, 0.0], 0.0),
+        Err(PlaneError::UnrepresentablePlane)
+    );
+}
+
+#[test]
+fn normalizes_extreme_scales_and_reports_margin_overflow() {
+    for scale in [f64::from_bits(1), f64::MAX] {
+        let plane = KeepInPlane::new([scale, scale, 0.0], scale).unwrap();
+        assert_eq!(plane.signed_margin([0.5, 0.5, 0.0]), Ok(0.0));
+        assert_eq!(
+            plane.signed_margin([f64::MAX, f64::MAX, 0.0]),
+            Err(PlaneError::NonFiniteMargin)
+        );
+        assert_eq!(
+            plane.signed_margin([0.0, 0.0, f64::INFINITY]),
+            Err(PlaneError::NonFinitePosition)
+        );
     }
 }
