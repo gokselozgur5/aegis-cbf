@@ -9,6 +9,7 @@ use std::process::{Command, Output};
 #[derive(Debug)]
 enum ProbeError {
     Io(io::Error),
+    MissingNativeLibraries,
     Command { stage: &'static str, output: Output },
 }
 
@@ -128,5 +129,34 @@ fn compile_rust_libraries(scratch: &Scratch) -> Result<(), ProbeError> {
         }
         run(name, &mut rustc)?;
     }
+    Ok(())
+}
+
+fn link_caller(scratch: &Scratch) -> Result<(), ProbeError> {
+    fs::write(
+        scratch.0.join("archive.rs"),
+        "pub use aegis_ffi::aegis_shield_step;\n",
+    )?;
+    let archive = run(
+        "build Rust static archive",
+        rustc(scratch).args([
+            "--crate-type=staticlib",
+            "--extern",
+            "aegis_ffi=libaegis_ffi.rlib",
+            "--print=native-static-libs",
+            "archive.rs",
+        ]),
+    )?;
+    let diagnostics = String::from_utf8_lossy(&archive.stderr);
+    let native_libraries = diagnostics
+        .lines()
+        .find_map(|line| line.strip_prefix("note: native-static-libs:"))
+        .ok_or(ProbeError::MissingNativeLibraries)?;
+    run(
+        "link C caller",
+        compiler(scratch)
+            .args(["caller.c", "libarchive.a", "-o", "caller"])
+            .args(native_libraries.split_whitespace()),
+    )?;
     Ok(())
 }
