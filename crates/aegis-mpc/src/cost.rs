@@ -99,3 +99,44 @@ impl<const N: usize> CondensedCost<N> {
         Ok(self)
     }
 }
+
+impl<const NX: usize, const NU: usize, const H: usize, const N: usize>
+    crate::PredictionMap<NX, NU, H, N>
+{
+    /// Sums penalties on each successor state and corresponding input.
+    ///
+    /// The terminal term is added to the final successor's stage penalty.
+    pub fn condense_cost(
+        &self,
+        states: &[TrackingTerm<NX>],
+        inputs: &[TrackingTerm<NU>],
+        terminal: &TrackingTerm<NX>,
+    ) -> Result<CondensedCost<N>, crate::CondenseError> {
+        use crate::CondenseError;
+
+        if states.len() != self.horizon || inputs.len() != self.horizon {
+            return Err(CondenseError::StageCountMismatch);
+        }
+        let mut cost = CondensedCost::default();
+        for (step, ((state, state_term), input_term)) in
+            self.states().iter().zip(states).zip(inputs).enumerate()
+        {
+            cost = cost.checked_add(state_term.condense(state)?)?;
+            cost = cost.checked_add(input_term.condense(&self.input_map(step))?)?;
+        }
+        cost.checked_add(terminal.condense(&self.states[self.horizon - 1])?)
+    }
+
+    pub(crate) fn input_map(&self, step: usize) -> crate::AffineState<NU, N> {
+        let mut gain = Mat {
+            data: [[0.0; N]; NU],
+        };
+        for (axis, row) in gain.data.iter_mut().enumerate() {
+            row[step * NU + axis] = 1.0;
+        }
+        crate::AffineState {
+            gain,
+            offset: ColVec { data: [[0.0]; NU] },
+        }
+    }
+}
