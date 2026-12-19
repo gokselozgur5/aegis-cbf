@@ -114,3 +114,15 @@ fn later_lower_entries_include_earlier_pivot_contributions() {
     assert_eq!(factors.diagonal().data, [[2.0], [3.0], [4.0]]);
     assert_reconstructs(&matrix, &factors, 0.0);
 }
+
+#[test]
+fn strict_rejects_rank_deficiency_even_when_cancellation_leaves_a_positive_pivot() {
+    let rank_one = Mat {
+        data: [[49.0, 119.0], [119.0, 289.0]],
+    };
+    let dependent_row = Mat {
+        data: [[3.0, 1.0, 2.0], [1.0, 1.0, 0.0], [2.0, 0.0, 2.0]],
+    };
+    let failures = [ldlt(&rank_one).err(), ldlt(&dependent_row).err()];
+    assert_eq!(failures, [Some(AegisError::NotPositiveDefinite); 2]);
+}
