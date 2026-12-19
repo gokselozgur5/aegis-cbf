@@ -8,6 +8,7 @@ mod direction;
 mod factor;
 mod kkt;
 mod phaseone;
+mod primal;
 mod problem;
 mod release;
 mod unconstrained;
