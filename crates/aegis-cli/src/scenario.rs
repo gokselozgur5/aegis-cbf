@@ -73,12 +73,41 @@ impl Scenario {
     }
 }
 
+/// A JSON deserialization failure with its location in the scenario.
+#[derive(Debug)]
+pub struct ScenarioJsonError {
+    path: String,
+    source: serde_json::Error,
+}
+
+impl ScenarioJsonError {
+    /// Returns the JSON path reported during deserialization.
+    pub fn path(&self) -> &str {
+        &self.path
+    }
+}
+
+impl fmt::Display for ScenarioJsonError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.path == "." {
+            return fmt::Display::fmt(&self.source, f);
+        }
+        write!(f, "{}: {}", self.path, self.source)
+    }
+}
+
+impl Error for ScenarioJsonError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        Some(&self.source)
+    }
+}
+
 /// Failure to load a scenario.
 #[derive(Debug)]
 pub enum ScenarioError {
     InputTooLarge,
     ExpectedObject,
-    Json(serde_path_to_error::Error<serde_json::Error>),
+    Json(ScenarioJsonError),
     TrailingData(serde_json::Error),
     InvalidField { field: String, reason: FieldError },
 }
@@ -98,7 +127,7 @@ impl fmt::Display for ScenarioError {
 impl Error for ScenarioError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
-            Self::Json(error) => Some(error),
+            Self::Json(error) => error.source(),
             Self::TrailingData(error) => Some(error),
             _ => None,
         }
@@ -231,7 +260,12 @@ pub fn load_scenario(json: &str) -> Result<Scenario, ScenarioError> {
 
     let mut deserializer = serde_json::Deserializer::from_str(json);
     let scenario: ScenarioData =
-        serde_path_to_error::deserialize(&mut deserializer).map_err(ScenarioError::Json)?;
+        serde_path_to_error::deserialize(&mut deserializer).map_err(|error| {
+            ScenarioError::Json(ScenarioJsonError {
+                path: error.path().to_string(),
+                source: error.into_inner(),
+            })
+        })?;
     deserializer.end().map_err(ScenarioError::TrailingData)?;
     for (field, size) in [
         ("state_dim", scenario.state_dim),
