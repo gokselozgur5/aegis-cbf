@@ -173,13 +173,13 @@ fn record_filtered(initial: f64, nominal: f64) -> [f64; STEPS] {
     let filter = braking_filter();
     let mut history = [0.0; STEPS];
     let mut state = initial;
-    for step in 0..STEPS {
+    for (step, slot) in history.iter_mut().enumerate() {
         let outcome = filter_step(&filter, state, nominal);
         let Ok(Some(FilterOutcome::Optimal(control))) = outcome else {
             panic!("seed={SEED:#x}, step={step}, state={state}, outcome={outcome:?}");
         };
-        history[step] = control.data[0][0];
-        state = rk4_endpoint(state, history[step], DT);
+        *slot = control.data[0][0];
+        state = rk4_endpoint(state, *slot, DT);
     }
     history
 }
