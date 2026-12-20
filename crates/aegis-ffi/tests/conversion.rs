@@ -51,8 +51,10 @@ fn maximum_width_lengths_and_near_limit_products_are_input_errors() {
 
 #[test]
 fn overflow_or_capacity_returns_before_pointer_conversion() {
-    let mut workspace = ShieldWorkspace::default();
-    workspace.active_rows = u64::MAX;
+    let workspace = ShieldWorkspace {
+        active_rows: u64::MAX,
+        ..ShieldWorkspace::default()
+    };
     let input = blank_input();
     let mut output = UNCHANGED;
     let wild = usize::MAX & !(ShieldWorkspace::ALIGN - 1);
