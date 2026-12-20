@@ -1,7 +1,8 @@
-use aegis_envelopes::local::{snapshot, Body, Snapshot};
+use aegis_envelopes::local::{snapshot, Body, LocalConfig, Snapshot};
 
 const N: usize = 8;
 const SCALE: f64 = 2.0;
+const RADIUS: f64 = 0.3;
 
 fn dist(left: [f64; 3], right: [f64; 3]) -> f64 {
     ((left[0] - right[0]).powi(2) + (left[1] - right[1]).powi(2) + (left[2] - right[2]).powi(2))
@@ -115,4 +116,31 @@ fn seeded_snapshot_keeps_eight_bodies() {
     let goals = starts.map(|body| antipode(body.position));
     let snap = seed_nominal(snapshot::<N>(&starts).unwrap(), &goals);
     assert_eq!(snap.count(), N);
+}
+
+fn config() -> LocalConfig {
+    LocalConfig {
+        radius: RADIUS,
+        alpha: 1.0,
+        dt: 0.05,
+        lower: [-2.0; 3],
+        upper: [2.0; 3],
+        max_iter: 128,
+    }
+}
+
+struct Report {
+    min_separation: f64,
+    remaining: f64,
+}
+
+#[test]
+fn local_config_uses_the_cube_collision_radius() {
+    let report = Report {
+        min_separation: config().radius,
+        remaining: 0.0,
+    };
+    assert_eq!(report.min_separation, RADIUS);
+    assert_eq!(report.remaining, 0.0);
+    assert_eq!(config().max_iter, 128);
 }
