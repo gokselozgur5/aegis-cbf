@@ -1,4 +1,4 @@
-use aegis_envelopes::neighbors::{assemble, NeighborSample};
+use aegis_envelopes::neighbors::{assemble, NeighborError, NeighborSample};
 
 fn sample(id: u32, x: f64) -> NeighborSample {
     NeighborSample {
@@ -28,4 +28,29 @@ fn row_order_is_stable_under_input_permutations() {
         );
         assert_eq!(set.row(3), None);
     }
+}
+
+#[test]
+fn rejects_duplicate_identities_and_a_full_neighbor_buffer() {
+    let unique = [sample(2, 2.0), sample(5, 5.0)];
+    assert_eq!(assemble::<2>(&unique).unwrap().count(), 2);
+
+    let duplicate = [sample(2, 2.0), sample(5, 5.0), sample(2, 9.0)];
+    assert_eq!(
+        assemble::<4>(&duplicate),
+        Err(NeighborError::DuplicateIdentity { id: 2 })
+    );
+
+    let overflow = [sample(2, 2.0), sample(5, 5.0), sample(7, 7.0)];
+    assert_eq!(assemble::<2>(&overflow), Err(NeighborError::CapacityExceeded));
+
+    let nonfinite = [NeighborSample {
+        id: 3,
+        position: [f64::NAN, 0.0, 0.0],
+        velocity: [0.0, 0.0, 0.0],
+    }];
+    assert_eq!(
+        assemble::<2>(&nonfinite),
+        Err(NeighborError::NonFiniteInput { id: 3 })
+    );
 }
