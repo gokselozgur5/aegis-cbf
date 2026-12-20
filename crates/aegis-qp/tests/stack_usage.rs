@@ -324,3 +324,23 @@ fn links_an_embedded_probe_that_calls_the_active_set_solver() {
         .iter()
         .any(|(name, size)| name == "probe_solve" && *size > 0));
 }
+
+#[test]
+fn collects_reported_frame_sizes_and_bounds_each_call_path() {
+    let elf = arm_image();
+    let frames = named_frames(&elf);
+    let calls = direct_calls(&objdump(&["-d", "--demangle", "--no-show-raw-insn"], &elf));
+    eprintln!("target={TARGET} flags={FLAGS}");
+    for root in [
+        "probe_solve",
+        "<aegis_qp::problem::QpProblem<2, 3>>::search_direction",
+        "<aegis_qp::problem::QpProblem<2, 3>>::kkt_residuals",
+    ] {
+        if frames.iter().any(|(name, _)| name == root) {
+            let bound = path_bound(root, &frames, &calls).expect(root);
+            eprintln!("path {root} bound={bound}");
+            assert!(bound > 0);
+        }
+    }
+    assert!(path_bound("probe_solve", &frames, &calls).unwrap() > 0);
+}
