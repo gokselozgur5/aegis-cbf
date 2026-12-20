@@ -103,8 +103,13 @@ fn replay_corpus(cases: &[(&str, Category)], replay: fn(&str) -> Category) {
         values
     };
     if let Some(index) = first_divergence(&observed[..cases.len()], &expected[..cases.len()]) {
+        let profile = if cfg!(debug_assertions) {
+            "debug"
+        } else {
+            "optimized"
+        };
         panic!(
-            "corpus v{CORPUS_VERSION} first divergent input: {}",
+            "corpus v{CORPUS_VERSION} {profile} first divergent input: {}",
             cases[index].0
         );
     }
