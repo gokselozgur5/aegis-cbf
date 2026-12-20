@@ -48,3 +48,28 @@ fn independent_rollout(initial: f64, controls: [f64; 2]) -> [f64; 3] {
     states[2] = independent_step(states[1], controls[1]);
     states
 }
+
+fn central_state(state: f64, control: f64) -> f64 {
+    let h = 1e-6;
+    (independent_step(state + h, control) - independent_step(state - h, control)) / (2.0 * h)
+}
+
+fn central_input(state: f64, control: f64) -> f64 {
+    let h = 1e-6;
+    (independent_step(state, control + h) - independent_step(state, control - h)) / (2.0 * h)
+}
+
+#[test]
+fn rollout_jacobians_match_differences_at_early_and_late_stages() {
+    let controls = [0.4, -0.3];
+    let states = independent_rollout(1.0, controls);
+    for stage in [0, 1] {
+        let (a, b) = Cubic
+            .jacobian(&scalar(states[stage]), &scalar(controls[stage]))
+            .unwrap();
+        let dx = central_state(states[stage], controls[stage]);
+        let du = central_input(states[stage], controls[stage]);
+        assert!((a.data[0][0] - dx).abs() < 1e-8, "{} != {dx}", a.data[0][0]);
+        assert!((b.data[0][0] - du).abs() < 1e-8, "{} != {du}", b.data[0][0]);
+    }
+}
