@@ -296,4 +296,41 @@ impl<const NX: usize, const NU: usize, const H: usize, const N: usize, const M: 
         }
         Ok(())
     }
+
+    fn solve_from(
+        &mut self,
+        state: &ColVec<NX>,
+        initial: AdmmIterates<N, M>,
+    ) -> Result<RecedingPlan<NU, H>, RecedingError> {
+        let problem = self.condense(state)?;
+        let bounds = Self::inequality_bounds(&problem);
+        let solution = self.primal.solve(
+            &problem,
+            &bounds,
+            (self.settings.rho, self.settings.sigma),
+            self.settings.tolerance,
+            self.settings.max_iter,
+            initial,
+        )?;
+        Self::feasible(&problem, &solution.iterates.x, self.settings.tolerance)?;
+        let controls = unpack_controls::<NU, H, N>(&solution.iterates.x, self.horizon);
+        let plan = RecedingPlan {
+            first: controls[0],
+            controls,
+            iterations: solution.iterations,
+        };
+        self.plan = Some(plan);
+        self.status = RecedingStatus::Solved {
+            iterations: solution.iterations,
+        };
+        Ok(plan)
+    }
+
+    /// Solves from a zero ADMM start and stores the resulting plan.
+    pub fn solve_cold(
+        &mut self,
+        state: &ColVec<NX>,
+    ) -> Result<RecedingPlan<NU, H>, RecedingError> {
+        self.solve_from(state, Self::zero_start())
+    }
 }
