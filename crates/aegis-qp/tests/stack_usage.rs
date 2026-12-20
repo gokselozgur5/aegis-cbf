@@ -59,6 +59,31 @@ fn symbol_name(text: &str) -> Option<String> {
     Some(text[start + 1..end].to_string())
 }
 
+fn path_bound(root: &str, frames: &[(String, usize)], calls: &[(String, String)]) -> Option<usize> {
+    fn walk(
+        name: &str,
+        frames: &[(String, usize)],
+        calls: &[(String, String)],
+        stack: &mut Vec<String>,
+    ) -> Option<usize> {
+        if stack.iter().any(|seen| seen == name) {
+            return None;
+        }
+        let own = frames
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, size)| *size)?;
+        stack.push(name.to_string());
+        let mut nested = 0usize;
+        for (_, callee) in calls.iter().filter(|(caller, _)| caller == name) {
+            nested = nested.max(walk(callee, frames, calls, stack)?);
+        }
+        stack.pop();
+        Some(own + nested)
+    }
+    walk(root, frames, calls, &mut Vec::new())
+}
+
 fn cfa_extent(line: &str) -> usize {
     line.split(|c: char| !(c.is_ascii_digit() || c == '+' || c == '-'))
         .filter_map(|token| token.strip_prefix(['+', '-'])?.parse().ok())
@@ -85,4 +110,18 @@ fn reads_direct_calls_from_disassembly() {
             "<aegis_qp::problem::QpProblem<2, 3>>::search_direction".into()
         )]
     );
+}
+
+#[test]
+fn sums_reported_frames_along_a_nested_call_path() {
+    let frames = vec![
+        ("probe_solve".into(), 104),
+        ("search_direction".into(), 104),
+        ("ldlt_solve".into(), 48),
+    ];
+    let calls = vec![
+        ("probe_solve".into(), "search_direction".into()),
+        ("search_direction".into(), "ldlt_solve".into()),
+    ];
+    assert_eq!(path_bound("probe_solve", &frames, &calls), Some(256));
 }
