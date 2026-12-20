@@ -21,9 +21,9 @@ fn enumerates_admissible_controls_inside_the_actuator_box() {
     let upper = [1.0, 0.5];
     let grid = Grid::new(&lower, &upper, &[0.5, 0.5]).unwrap();
     let samples = grid.samples().unwrap();
-    assert_eq!(samples.len(), 15);
+    assert_eq!(samples.len(), 10);
     assert_eq!(samples[0], vec![-1.0, 0.0]);
-    assert_eq!(samples[14], vec![1.0, 0.5]);
+    assert_eq!(samples[9], vec![1.0, 0.5]);
     for sample in samples {
         assert_eq!(sample.len(), 2);
         for (axis, value) in sample.iter().enumerate() {
