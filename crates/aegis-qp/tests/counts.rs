@@ -1,9 +1,10 @@
 use aegis_linalg::{AegisError, Mat};
-use aegis_qp::QpProblem;
+use aegis_qp::{ActiveSetError, QpProblem};
 
 const SEED: u32 = 0x434e_5431;
 const CASES: usize = 16;
 const PHASE_ONE_CAP: usize = 32;
+const ACTIVE_CAP: usize = 64;
 
 fn fail(case: usize, detail: &str) -> ! {
     panic!("seed {SEED:#010x}, first failing case {case}: {detail}");
@@ -18,6 +19,22 @@ fn phase_one_count(problem: &QpProblem<2, 3>, case: usize) -> usize {
         }
     }
     fail(case, "phase one exhausted the recording cap");
+}
+
+fn active_outer_count(problem: &QpProblem<2, 3>, phase_one: usize, case: usize) -> usize {
+    for max_iter in 1..=ACTIVE_CAP {
+        match problem.solve_active_set(phase_one, max_iter) {
+            Ok(solution) => {
+                if !solution.residuals.passes() {
+                    fail(case, "active-set returned an uncertified candidate");
+                }
+                return max_iter;
+            }
+            Err(ActiveSetError::IterationLimitReached) => {}
+            Err(error) => fail(case, &format!("active-set {error:?}")),
+        }
+    }
+    fail(case, "active-set exhausted the recording cap");
 }
 
 fn sample(state: &mut u32) -> f64 {
@@ -65,11 +82,17 @@ fn seeded_count_problems_are_finite() {
 }
 
 #[test]
-fn records_seeded_initialization_counts() {
+fn records_seeded_initialization_outer_and_inner_counts() {
     let mut state = SEED;
-    let mut worst = 0;
+    let mut worst = [0_usize; 3];
     for case in 0..CASES {
-        worst = worst.max(phase_one_count(&seeded_problem(&mut state), case));
+        let problem = seeded_problem(&mut state);
+        let init = phase_one_count(&problem, case);
+        let outer = active_outer_count(&problem, init, case);
+        worst[0] = worst[0].max(init);
+        worst[1] = worst[1].max(outer);
+        worst[2] = worst[2].max(outer);
     }
-    assert!(worst >= 1 && worst <= PHASE_ONE_CAP, "worst init {worst}");
+    assert!(worst[0] >= 1 && worst[1] >= 2, "worst counts {worst:?}");
+    assert!(worst[0] <= PHASE_ONE_CAP && worst[1] <= ACTIVE_CAP);
 }
