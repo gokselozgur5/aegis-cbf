@@ -1,6 +1,6 @@
 //! Maps actuator box rows back to the original axis and bound side.
 
-use crate::boxbounds::BoxBoundsError;
+use crate::boxbounds::{BoxBounds, BoxBoundsError};
 
 /// Inclusive actuator bound selected by a row or an active component.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -79,4 +79,24 @@ fn map_coefficients<const K: usize>(
         });
     }
     found.ok_or(BoxMapError::UnmappedRow { row })
+}
+
+/// Maps a leading box row in the original actuator coordinates.
+pub fn map_row<const N: usize, const M: usize>(
+    bounds: &BoxBounds<N, M>,
+    row: usize,
+) -> Result<RowBound, BoxMapError> {
+    if bounds.active_rows > M {
+        return Err(BoxMapError::InvalidActiveRows {
+            active_rows: bounds.active_rows,
+            capacity: M,
+        });
+    }
+    if row >= bounds.active_rows {
+        return Err(BoxMapError::RowOutOfRange {
+            row,
+            active_rows: bounds.active_rows,
+        });
+    }
+    map_coefficients(&bounds.a.data[row], &core::array::from_fn(|axis| axis), row)
 }
