@@ -95,7 +95,10 @@ fn resolves_tied_vertices_after_permuting_input_order() {
     let recovered = recover(&hull, first.index);
     assert_eq!(recovered, first.point);
     assert_eq!(recovered, vec3(2.0, 0.0, 0.0));
-    assert_eq!(hull.support(&direction).expect("first support"), first.point);
+    assert_eq!(
+        hull.support(&direction).expect("first support"),
+        first.point
+    );
 
     let permuted = permute_hull(&hull, [2, 0, 1]);
     let second = permuted
