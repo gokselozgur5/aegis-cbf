@@ -515,3 +515,30 @@ fn validate_inputs<const NX: usize, const NU: usize, const H: usize>(
     validate_weight(&cost.r)?;
     validate_weight(&cost.terminal)
 }
+
+fn improve_once<M, const NX: usize, const NU: usize, const H: usize>(
+    model: &M,
+    initial: &ColVec<NX>,
+    states: &[ColVec<NX>; H],
+    controls: &[ColVec<NU>; H],
+    horizon: usize,
+    cost: &QuadraticCost<NX, NU>,
+    current: f64,
+    trials: usize,
+) -> Result<Option<([ColVec<NU>; H], [ColVec<NX>; H], f64)>, IlqrError>
+where
+    M: DiscreteDynamics<NX, NU>,
+{
+    let (feedforward, gains) = backward_pass(model, initial, states, &controls[..horizon], cost)?;
+    line_search(
+        model,
+        initial,
+        states,
+        &controls[..horizon],
+        &feedforward,
+        &gains,
+        cost,
+        current,
+        trials,
+    )
+}
