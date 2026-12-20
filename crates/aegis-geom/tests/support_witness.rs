@@ -50,6 +50,21 @@ fn recovers_both_source_vertices_from_duplicated_extrema() {
     assert_eq!(pair.difference, subtract(left_vertex, right_vertex));
     assert_eq!(left_vertex, vec3(1.0, 0.0, 0.0));
     assert_eq!(right_vertex, vec3(-1.0, 0.0, 0.0));
+
+    let permuted_left = permute_hull(&left, [2, 0, 1]);
+    let permuted_right = permute_hull(&right, [2, 0, 1]);
+    let permuted_pair = minkowski_support(&permuted_left, &permuted_right, &direction)
+        .expect("permuted minkowski support");
+    let permuted_left_vertex = recover(&permuted_left, permuted_pair.left.index);
+    let permuted_right_vertex = recover(&permuted_right, permuted_pair.right.index);
+    assert_eq!(permuted_left_vertex, permuted_pair.left.point);
+    assert_eq!(permuted_right_vertex, permuted_pair.right.point);
+    assert_eq!(
+        permuted_pair.difference,
+        subtract(permuted_left_vertex, permuted_right_vertex)
+    );
+    assert_eq!(permuted_left_vertex, left_vertex);
+    assert_eq!(permuted_right_vertex, right_vertex);
 }
 
 fn permute_hull(hull: &Hull<4>, order: [usize; 3]) -> Hull<4> {
