@@ -268,6 +268,30 @@ fn compile_frozen_object(scratch: &Scratch, frozen: &PathBuf) -> Result<(), Cons
     Ok(())
 }
 
+const EXPECTED_REPORT: &str = "\
+size workspace 808
+size input 168
+size output 32
+0 optimal
+1 fallback
+2 invalid
+3 infeasible
+4 exhausted
+";
+
+fn run_frozen_consumer() -> Result<String, ConsumerError> {
+    let scratch = Scratch::new()?;
+    let frozen = write_frozen_header(&scratch)?;
+    compile_frozen_object(&scratch, &frozen)?;
+    compile_candidate_libraries(&scratch)?;
+    link_frozen_consumer(&scratch, &frozen)?;
+    let output = run(
+        "execute previously compiled consumer",
+        &mut Command::new(scratch.0.join("consumer")),
+    )?;
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
 #[test]
 fn consumer_errors_preserve_the_failing_stage() {
     let error = ConsumerError::Launch {
@@ -312,6 +336,19 @@ fn frozen_header_compiles_an_independent_consumer_object() -> Result<(), Consume
         "execute previously compiled consumer",
         &mut Command::new(scratch.0.join("consumer")),
     )?;
+    Ok(())
+}
+
+#[test]
+fn previously_compiled_consumer_runs_against_candidate_library() -> Result<(), ConsumerError> {
+    run_frozen_consumer()?;
+    Ok(())
+}
+
+#[test]
+fn frozen_consumer_checks_status_and_workspace_sizes() -> Result<(), ConsumerError> {
+    let report = run_frozen_consumer()?;
+    assert_eq!(report, EXPECTED_REPORT);
     Ok(())
 }
 
