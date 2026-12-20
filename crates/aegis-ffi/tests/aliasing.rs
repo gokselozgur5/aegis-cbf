@@ -118,3 +118,38 @@ fn overlapping_workspace_and_output_are_rejected() {
         .position(|(left, right)| *left != right);
     assert_eq!(arena.0, before, "overlap 8 mutated byte {mutated:?}");
 }
+
+#[test]
+fn adjacent_disjoint_slices_are_allowed() {
+    #[repr(C, align(8))]
+    struct Arena([u8; 1008]);
+    let (workspace, input) = fixture();
+    let mut arena = Arena([0xa5; 1008]);
+    let input_at = size_of::<ShieldWorkspace>();
+    let output_at = input_at + size_of::<ShieldInput>();
+    unsafe {
+        core::ptr::write(arena.0.as_mut_ptr().cast(), workspace);
+        core::ptr::write(arena.0.as_mut_ptr().add(input_at).cast(), input);
+        core::ptr::write(arena.0.as_mut_ptr().add(output_at).cast(), [99.; 4]);
+    }
+    let status = unsafe {
+        aegis_shield_step(
+            arena.0.as_ptr().cast(),
+            size_of::<ShieldWorkspace>(),
+            arena.0.as_ptr().add(input_at).cast(),
+            size_of::<ShieldInput>(),
+            arena.0.as_mut_ptr().add(output_at).cast(),
+            32,
+        )
+    };
+    let mut output = [0.; 4];
+    unsafe {
+        core::ptr::copy_nonoverlapping(
+            arena.0.as_ptr().add(output_at),
+            output.as_mut_ptr().cast(),
+            32,
+        );
+    }
+    assert_eq!(status, 0, "adjacent input@{input_at} output@{output_at}");
+    assert_eq!(output, [0.25, 0.5, 0.0, -0.5]);
+}
