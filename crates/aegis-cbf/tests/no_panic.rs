@@ -1,8 +1,8 @@
 //! Replay a versioned numerical corpus and compare typed outcome categories.
 
-use aegis_cbf::affine::{BarrierConstraint, ControlAffineSystem};
+use aegis_cbf::affine::{BarrierConstraint, ControlAffineSystem, EvaluationError};
 use aegis_cbf::alpha::{BarrierGain, GainError};
-use aegis_cbf::lie::first_order_row;
+use aegis_cbf::lie::{first_order_row, LieError};
 use aegis_linalg::{ColVec, Mat};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
@@ -14,6 +14,8 @@ enum Category {
     NonFiniteInput,
     InvalidCoefficient,
     UnrepresentableResult,
+    NonFiniteState,
+    NoControlAuthority,
 }
 
 fn gain_category(result: Result<f64, GainError>) -> Category {
@@ -125,20 +127,51 @@ impl BarrierConstraint<1> for Scalar {
     }
 }
 
-const LIE_CASES: [(&str, Category); 1] = [("lie-finite-row", Category::Ok)];
+const LIE_CASES: [(&str, Category); 3] = [
+    ("lie-finite-row", Category::Ok),
+    ("lie-zero-authority", Category::NoControlAuthority),
+    ("lie-nan-state", Category::NonFiniteState),
+];
+
+fn lie_category(result: Result<Option<aegis_cbf::lie::BarrierRow<1>>, LieError>) -> Category {
+    match result {
+        Ok(_) => Category::Ok,
+        Err(LieError::Evaluation(EvaluationError::NonFiniteState)) => Category::NonFiniteState,
+        Err(LieError::NoControlAuthority) => Category::NoControlAuthority,
+        Err(_) => Category::NonFiniteInput,
+    }
+}
 
 fn replay_lie(id: &str) -> Category {
-    let model = Scalar {
+    let finite = Scalar {
         drift: -7.0,
         control: 2.0,
     };
     match id {
         "lie-finite-row" => {
-            match first_order_row(&model, &model, &Mat { data: [[1.0]] }, |h| 3.0 * h) {
+            match first_order_row(&finite, &finite, &Mat { data: [[1.0]] }, |h| 3.0 * h) {
                 Ok(_) => Category::Ok,
                 Err(_) => Category::NonFiniteInput,
             }
         }
+        "lie-zero-authority" => {
+            let model = Scalar {
+                drift: -2.0,
+                control: 0.0,
+            };
+            lie_category(first_order_row(
+                &model,
+                &model,
+                &Mat { data: [[1.0]] },
+                |h| h,
+            ))
+        }
+        "lie-nan-state" => lie_category(first_order_row(
+            &finite,
+            &finite,
+            &Mat { data: [[f64::NAN]] },
+            |h| h,
+        )),
         other => panic!("unknown corpus id {other}"),
     }
 }
