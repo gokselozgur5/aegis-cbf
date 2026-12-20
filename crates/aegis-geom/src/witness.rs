@@ -1,4 +1,4 @@
-use crate::support::{OrientedBox, Sphere, SupportError};
+use crate::support::{Hull, OrientedBox, Sphere, SupportError};
 use aegis_linalg::ColVec;
 
 fn vertex_precedes(left: &ColVec<3>, right: &ColVec<3>) -> bool {
@@ -68,6 +68,13 @@ impl SupportWitnessMap for Sphere {
 }
 
 impl SupportWitnessMap for OrientedBox {
+    fn support_witness(&self, direction: &ColVec<3>) -> Result<SupportWitness, SupportError> {
+        let (point, index) = self.support_vertex(direction)?;
+        Ok(SupportWitness { point, index })
+    }
+}
+
+impl<const N: usize> SupportWitnessMap for Hull<N> {
     fn support_witness(&self, direction: &ColVec<3>) -> Result<SupportWitness, SupportError> {
         let (point, index) = self.support_vertex(direction)?;
         Ok(SupportWitness { point, index })
