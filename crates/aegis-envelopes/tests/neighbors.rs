@@ -42,7 +42,10 @@ fn rejects_duplicate_identities_and_a_full_neighbor_buffer() {
     );
 
     let overflow = [sample(2, 2.0), sample(5, 5.0), sample(7, 7.0)];
-    assert_eq!(assemble::<2>(&overflow), Err(NeighborError::CapacityExceeded));
+    assert_eq!(
+        assemble::<2>(&overflow),
+        Err(NeighborError::CapacityExceeded)
+    );
 
     let nonfinite = [NeighborSample {
         id: 3,
