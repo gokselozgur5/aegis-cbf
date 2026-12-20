@@ -23,7 +23,9 @@ fn stops_only_when_both_residuals_meet_tolerance() {
         z: col(0.0),
         u: col(0.0),
     };
-    let (mut x, mut z, mut u, mut saw_one, mut expected) = (0.0, 0.0, 0.0, false, None);
+    let (mut x, mut z, mut u) = (0.0_f64, 0.0_f64, 0.0_f64);
+    let mut saw_one = false;
+    let mut expected = None;
     for iterations in 1..=32 {
         let z_prev = z;
         x = (0.5 * x + 3.0 + 6.0 * z - 6.0 * u) / 14.5;
@@ -67,7 +69,7 @@ fn reports_iteration_limit_when_one_residual_remains_large() {
         z: col(0.0),
         u: col(0.0),
     };
-    let x = (0.5 * 0.0 + 3.0 + 6.0 * 0.0 - 6.0 * 0.0) / 14.5;
+    let x: f64 = (0.5 * 0.0 + 3.0 + 6.0 * 0.0 - 6.0 * 0.0) / 14.5;
     let z = (2.0 * x + 0.0).min(1.0);
     let primal = (2.0 * x - z).abs();
     let dual = (6.0 * (z - 0.0)).abs();
