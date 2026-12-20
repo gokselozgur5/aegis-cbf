@@ -166,3 +166,22 @@ fn host_compiler_builds_a_c11_translation_unit() -> Result<(), ConsumerError> {
     )?;
     Ok(())
 }
+
+#[test]
+fn frozen_header_compiles_an_independent_consumer_object() -> Result<(), ConsumerError> {
+    let scratch = Scratch::new()?;
+    let frozen = write_frozen_header(&scratch)?;
+    fs::write(
+        scratch.0.join("consumer.c"),
+        "#include \"aegis.h\"\nint main(void) { return (int)sizeof(ShieldWorkspace); }\n",
+    )?;
+    run(
+        "compile frozen consumer object",
+        compiler(&scratch)
+            .arg("-I")
+            .arg(&frozen)
+            .args(["-c", "consumer.c", "-o", "consumer.o"]),
+    )?;
+    assert!(scratch.0.join("consumer.o").is_file());
+    Ok(())
+}
