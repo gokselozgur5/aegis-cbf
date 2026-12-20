@@ -1,6 +1,7 @@
 use aegis_envelopes::neighbor_age::{
     track, AgedNeighbor, NeighborAgeError, Proximity, SampleAge, TimedSample,
 };
+use aegis_envelopes::neighbor_delta::seed;
 use aegis_envelopes::neighbors::{NeighborError, NeighborSample};
 
 fn sample(id: u32, x: f64) -> NeighborSample {
@@ -221,4 +222,21 @@ fn stale_neighborhood_keeps_unknown_proximity_and_is_not_clear() {
         neighborhood.row(0).unwrap().sample.position,
         [2.0, 0.0, 0.0]
     );
+}
+
+#[test]
+fn classification_does_not_vacate_neighbor_table_slots() {
+    let mut table = seed::<4>(&[sample(2, 2.0), sample(5, 5.0)]).unwrap();
+    table.set_multiplier(1, 1.5).unwrap();
+    let timed_rows = [timed(2, 2.0, 7.0), timed(5, 5.0, 10.0)];
+    let neighborhood = track::<4>(&timed_rows, 10.0, 2.0).unwrap();
+    assert_eq!(table.slot_of(2), Some(0));
+    assert_eq!(table.slot_of(5), Some(1));
+    assert_eq!(table.slot(1).unwrap().multiplier, 1.5);
+    assert_eq!(
+        neighborhood.row(0),
+        Some(aged(2, 2.0, 7.0, SampleAge::Expired))
+    );
+    assert_eq!(neighborhood.proximity(), Proximity::Unknown);
+    assert!(!neighborhood.clear_space());
 }
