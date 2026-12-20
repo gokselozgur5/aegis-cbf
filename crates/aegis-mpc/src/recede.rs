@@ -1,5 +1,5 @@
 use aegis_linalg::ColVec;
-use aegis_qp::{AdmmPrimal, AdmmSolveError, QpProblem};
+use aegis_qp::{AdmmBounds, AdmmIterates, AdmmPrimal, AdmmSolveError, QpProblem};
 
 use crate::{
     BoxBounds, CondenseError, LinearModel, PredictionError, PredictionMap, TrackingTerm,
@@ -261,5 +261,22 @@ impl<const NX: usize, const NU: usize, const H: usize, const N: usize, const M: 
             b: bounds.b,
             active_rows: bounds.active_rows,
         })
+    }
+
+    fn inequality_bounds(problem: &QpProblem<N, M>) -> AdmmBounds<M> {
+        AdmmBounds {
+            lower: ColVec {
+                data: [[f64::NEG_INFINITY]; M],
+            },
+            upper: problem.b,
+        }
+    }
+
+    fn zero_start() -> AdmmIterates<N, M> {
+        AdmmIterates {
+            x: ColVec { data: [[0.0]; N] },
+            z: ColVec { data: [[0.0]; M] },
+            u: ColVec { data: [[0.0]; M] },
+        }
     }
 }
