@@ -220,6 +220,38 @@ int main(void) {
         return 1;
     }
     printf("%d optimal\n", (int)status);
+    const ShieldWorkspace singular = {0};
+    status = aegis_shield_step(&singular, sizeof singular, &input, sizeof input, out, sizeof out);
+    if (status != AEGIS_STATUS_FALLBACK) {
+        fprintf(stderr, "fallback: first mismatch status %d\n", (int)status);
+        return 1;
+    }
+    printf("%d fallback\n", (int)status);
+    double saved[4] = {out[0], out[1], out[2], out[3]};
+    status = aegis_shield_step(&workspace, sizeof workspace - 1, &input, sizeof input, out, sizeof out);
+    if (status != AEGIS_STATUS_INVALID_INPUT || out[0] != saved[0] || out[1] != saved[1] ||
+        out[2] != saved[2] || out[3] != saved[3]) {
+        fprintf(stderr, "short workspace: first mismatch status %d\n", (int)status);
+        return 1;
+    }
+    printf("%d invalid\n", (int)status);
+    ShieldWorkspace impossible = workspace;
+    impossible.active_rows = 1;
+    impossible.b[0] = -1;
+    status = aegis_shield_step(&impossible, sizeof impossible, &input, sizeof input, out, sizeof out);
+    if (status != AEGIS_STATUS_INFEASIBLE) {
+        fprintf(stderr, "infeasible: first mismatch status %d\n", (int)status);
+        return 1;
+    }
+    printf("%d infeasible\n", (int)status);
+    ShieldInput exhausted = input;
+    exhausted.iteration_budget = 0;
+    status = aegis_shield_step(&workspace, sizeof workspace, &exhausted, sizeof exhausted, out, sizeof out);
+    if (status != AEGIS_STATUS_EXHAUSTED) {
+        fprintf(stderr, "exhausted: first mismatch status %d\n", (int)status);
+        return 1;
+    }
+    printf("%d exhausted\n", (int)status);
     return 0;
 }
 "#;
@@ -276,6 +308,10 @@ fn frozen_header_compiles_an_independent_consumer_object() -> Result<(), Consume
     assert!(scratch.0.join("consumer.o").is_file());
     compile_candidate_libraries(&scratch)?;
     link_frozen_consumer(&scratch, &frozen)?;
+    run(
+        "execute previously compiled consumer",
+        &mut Command::new(scratch.0.join("consumer")),
+    )?;
     Ok(())
 }
 
