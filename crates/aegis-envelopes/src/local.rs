@@ -311,7 +311,14 @@ fn project_command<const M: usize>(
             return (command, DecisionStatus::Feasible);
         }
     }
-    (command, DecisionStatus::Infeasible)
+    for row in 0..set.active_rows {
+        let coefficients = set.a.data[row];
+        let bound = set.b.data[row][0];
+        if row_violation(coefficients, bound, command) > 1e-12 {
+            return (command, DecisionStatus::Infeasible);
+        }
+    }
+    (command, DecisionStatus::Feasible)
 }
 
 fn validate_order(count: usize, order: &[usize]) -> Result<(), LocalError> {
