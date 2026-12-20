@@ -69,7 +69,13 @@ pub fn finite_horizon_lqr<const NX: usize, const NU: usize, const H: usize>(
     terminal: &Mat<NX, NX>,
 ) -> Result<LqrSolution<NX, NU, H>, LqrError> {
     validate_problem::<NX, NU, H>(stages, terminal)?;
+    fill_solution(stages, terminal)
+}
 
+fn fill_solution<const NX: usize, const NU: usize, const H: usize>(
+    stages: &[LqrStage<NX, NU>],
+    terminal: &Mat<NX, NX>,
+) -> Result<LqrSolution<NX, NU, H>, LqrError> {
     let mut result = empty_solution();
     let mut next = *terminal;
     for (index, stage) in stages.iter().enumerate().rev() {
