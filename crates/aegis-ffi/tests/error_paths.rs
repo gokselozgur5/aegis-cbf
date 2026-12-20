@@ -26,18 +26,36 @@ fn host_fixture() -> (ShieldWorkspace, ShieldInput) {
     )
 }
 
+fn rejected(
+    workspace: *const ShieldWorkspace,
+    workspace_bytes: usize,
+    input: *const ShieldInput,
+    input_bytes: usize,
+    output_bytes: usize,
+) {
+    let mut output = UNCHANGED;
+    // SAFETY: Combined faults must fail before dereference or output writes.
+    let status = unsafe {
+        aegis_shield_step(
+            workspace,
+            workspace_bytes,
+            input,
+            input_bytes,
+            output.as_mut_ptr(),
+            output_bytes,
+        )
+    };
+    assert_eq!(status, FIRST_ERROR);
+    assert_eq!(output, UNCHANGED);
+}
+
 #[test]
 fn combined_faults_use_isolated_host_fixtures() {
     assert!(include_str!("../src/aegis.h").contains("AEGIS_STATUS_INVALID_INPUT INT32_C(2)"));
     let (workspace, mut input) = host_fixture();
     input.state[0] = f64::NAN;
-    let mut output = UNCHANGED;
     let wb = size_of_val(&workspace);
     let ib = size_of_val(&input);
-    let ob = size_of_val(&output);
-    // SAFETY: Short workspace length is rejected before any buffer access.
-    let status =
-        unsafe { aegis_shield_step(&workspace, wb - 1, &input, ib, output.as_mut_ptr(), ob) };
-    assert_eq!(status, FIRST_ERROR);
-    assert_eq!(output, UNCHANGED);
+    let ob = size_of_val(&UNCHANGED);
+    rejected(&workspace, wb - 1, &input, ib, ob);
 }
