@@ -1,5 +1,7 @@
 use aegis_linalg::{ColVec, Mat};
-use aegis_mpc::{iterative_lqr, DiscreteDynamics, IlqrError, IlqrLimits, QuadraticCost};
+use aegis_mpc::{
+    iterative_lqr, DiscreteDynamics, IlqrError, IlqrLimits, IlqrStatus, QuadraticCost,
+};
 
 struct Cubic;
 
@@ -93,5 +95,31 @@ fn iterative_lqr_decreases_cubic_rollout_cost() {
         solution.controls[2].data[0][0],
     ];
     assert!(solution.cost < initial_cost);
+    assert!((solution.cost - rollout_cost(1.0, &improved)).abs() < 1e-12);
+}
+
+#[test]
+fn stops_at_the_backward_pass_limit_with_a_valid_trajectory() {
+    let controls = [scalar(0.0), scalar(0.0), scalar(0.0)];
+    let initial_cost = rollout_cost(1.0, &[0.0, 0.0, 0.0]);
+    let solution = iterative_lqr::<_, 1, 1, 3>(
+        &Cubic,
+        &scalar(1.0),
+        &controls,
+        &tracking(),
+        IlqrLimits {
+            max_backward: 1,
+            max_line_search: 8,
+        },
+    )
+    .unwrap();
+    assert_eq!(solution.iterations, 1);
+    assert_eq!(solution.status, IlqrStatus::BackwardLimit);
+    assert!(solution.cost <= initial_cost);
+    let improved = [
+        solution.controls[0].data[0][0],
+        solution.controls[1].data[0][0],
+        solution.controls[2].data[0][0],
+    ];
     assert!((solution.cost - rollout_cost(1.0, &improved)).abs() < 1e-12);
 }
