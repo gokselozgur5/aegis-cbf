@@ -42,3 +42,47 @@ fn split_budget_matches_one_uninterrupted_trajectory() {
     };
     assert_eq!(continued, full);
 }
+
+#[test]
+fn rejects_stale_state_without_mutating_the_new_problem() {
+    let problem = QpProblem {
+        h: col(2.0),
+        c: col(-3.0),
+        a: col(2.0),
+        b: col(1.0),
+        active_rows: 1,
+    };
+    let bounds = AdmmBounds {
+        lower: col(f64::NEG_INFINITY),
+        upper: problem.b,
+    };
+    let cold = AdmmState::cold(
+        AdmmIterates { x: col(0.0), z: col(0.0), u: col(0.0) },
+        1,
+        3.0,
+        0.5,
+    );
+    let mut resized = problem;
+    resized.active_rows = 0;
+    let before_resize = resized;
+    let mut solver = AdmmPrimal::default();
+    assert_eq!(
+        solver.resume(&resized, &bounds, (3.0, 0.5), 1e-6, 2, cold),
+        Err(AdmmResumeError::StaleState)
+    );
+    assert_eq!(resized, before_resize);
+
+    let mut scaled = problem;
+    let before_scale = scaled;
+    assert_eq!(
+        solver.resume(&scaled, &bounds, (4.0, 0.5), 1e-6, 2, cold),
+        Err(AdmmResumeError::StaleState)
+    );
+    assert_eq!(scaled, before_scale);
+
+    assert_eq!(
+        solver.resume(&problem, &bounds, (3.0, 1.5), 1e-6, 2, cold),
+        Err(AdmmResumeError::StaleState)
+    );
+    assert_eq!(problem.active_rows, 1);
+}
