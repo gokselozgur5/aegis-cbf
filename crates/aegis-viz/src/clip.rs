@@ -34,3 +34,30 @@ pub enum ClipError {
     ZeroNormal,
     CapacityExceeded,
 }
+
+fn row_is_nonfinite(row: &HalfSpace) -> bool {
+    !row.offset.is_finite() || row.normal.iter().any(|value| !value.is_finite())
+}
+
+fn row_is_zero_normal(row: &HalfSpace) -> bool {
+    row.normal[0] == 0.0 && row.normal[1] == 0.0 && row.normal[2] == 0.0
+}
+
+pub fn clip_halfspaces(halfspaces: &[HalfSpace]) -> Result<ClippedVolume, ClipError> {
+    if halfspaces.len() > MAX_HALFSPACES {
+        return Err(ClipError::CapacityExceeded);
+    }
+    if halfspaces.iter().any(row_is_nonfinite) {
+        return Err(ClipError::NonFiniteInput);
+    }
+    if halfspaces.iter().any(row_is_zero_normal) {
+        return Err(ClipError::ZeroNormal);
+    }
+
+    Ok(ClippedVolume {
+        kind: VolumeKind::Unbounded,
+        vertices: Vec::new(),
+        faces: Vec::new(),
+        halfspaces: halfspaces.to_vec(),
+    })
+}
