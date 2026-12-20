@@ -66,7 +66,7 @@ impl TryFrom<&ShieldWorkspace> for QpProblem<4, 16> {
     /// Copies the coefficients and checks row capacity and coefficient finiteness.
     /// Positive definiteness and feasibility are checked by the solver.
     fn try_from(workspace: &ShieldWorkspace) -> Result<Self, Self::Error> {
-        let active_rows = usize::try_from(workspace.active_rows)
+        let active_rows = crate::conversion::foreign_slice_extent(workspace.active_rows, 1, 16)
             .map_err(|_| AegisError::ActiveRowCapacityExceeded)?;
         let problem = Self {
             h: Mat { data: workspace.h },
