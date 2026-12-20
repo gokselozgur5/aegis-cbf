@@ -1,4 +1,4 @@
-use aegis_geom::{ConvexShape, Hull, OrientedBox, Sphere};
+use aegis_geom::{ConvexShape, Hull, OrientedBox, Sphere, SupportError};
 use aegis_linalg::{ColVec, Mat};
 
 fn vec3(x: f64, y: f64, z: f64) -> ColVec<3> {
@@ -96,5 +96,43 @@ fn compares_sphere_tilted_box_and_finite_hull_to_extreme_points() {
     assert_eq!(
         hull.support(&direction),
         Ok(hull_extreme(&vertices[..4], direction))
+    );
+}
+
+#[test]
+fn resolves_tied_vertices_and_rejects_empty_shapes_and_nonfinite_directions() {
+    let direction = vec3(1.0, 0.0, 0.0);
+    let vertices = [
+        vec3(2.0, 0.0, 0.0),
+        vec3(2.0, 1.0, 0.0),
+        vec3(0.0, 0.0, 0.0),
+        vec3(0.0, 0.0, 0.0),
+    ];
+    let hull = Hull {
+        vertices,
+        count: 3,
+    };
+    let first = hull.support(&direction);
+    assert_eq!(first, Ok(vertices[0]));
+    assert_eq!(hull.support(&direction), first);
+    assert_eq!(first, Ok(hull_extreme(&vertices[..3], direction)));
+
+    let empty = Hull::<4> {
+        vertices,
+        count: 0,
+    };
+    assert_eq!(empty.support(&direction), Err(SupportError::EmptyShape));
+    let sphere = Sphere {
+        center: vec3(0.0, 0.0, 0.0),
+        radius: -1.0,
+    };
+    assert_eq!(sphere.support(&direction), Err(SupportError::EmptyShape));
+    assert_eq!(
+        hull.support(&vec3(f64::NAN, 0.0, 0.0)),
+        Err(SupportError::NonFiniteInput)
+    );
+    assert_eq!(
+        hull.support(&vec3(f64::INFINITY, 0.0, 0.0)),
+        Err(SupportError::NonFiniteInput)
     );
 }
