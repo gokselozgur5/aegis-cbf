@@ -542,3 +542,53 @@ where
         trials,
     )
 }
+
+pub fn iterative_lqr<M, const NX: usize, const NU: usize, const H: usize>(
+    model: &M,
+    initial: &ColVec<NX>,
+    controls: &[ColVec<NU>],
+    cost: &QuadraticCost<NX, NU>,
+    limits: IlqrLimits,
+) -> Result<IlqrSolution<NX, NU, H>, IlqrError>
+where
+    M: DiscreteDynamics<NX, NU>,
+{
+    validate_inputs::<NX, NU, H>(initial, controls, cost, limits)?;
+    let mut packed = pack_controls(controls);
+    let horizon = controls.len();
+    let (mut states, mut current) = rollout(model, initial, &packed[..horizon], cost)?;
+    let mut best = (packed, states, current);
+    let mut status = IlqrStatus::BackwardLimit;
+    let mut iterations = 0;
+    while iterations < limits.max_backward {
+        iterations += 1;
+        match improve_once(
+            model,
+            initial,
+            &states,
+            &packed,
+            horizon,
+            cost,
+            current,
+            limits.max_line_search,
+        )? {
+            Some((next_u, next_x, next_cost)) => {
+                packed = next_u;
+                states = next_x;
+                current = next_cost;
+                best = (packed, states, current);
+            }
+            None => {
+                status = IlqrStatus::LineSearchLimit;
+                break;
+            }
+        }
+    }
+    Ok(IlqrSolution {
+        states: best.1,
+        controls: best.0,
+        cost: best.2,
+        iterations,
+        status,
+    })
+}
