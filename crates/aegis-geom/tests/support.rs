@@ -95,10 +95,7 @@ fn compares_sphere_tilted_box_and_finite_hull_to_extreme_points() {
         vec3(0.0, 0.0, 0.0),
         vec3(0.0, 0.0, 0.0),
     ];
-    let hull = Hull {
-        vertices,
-        count: 4,
-    };
+    let hull = Hull { vertices, count: 4 };
     assert_eq!(
         hull.support(&direction),
         Ok(hull_extreme(&vertices[..4], direction))
@@ -114,19 +111,13 @@ fn resolves_tied_vertices_and_rejects_empty_shapes_and_nonfinite_directions() {
         vec3(0.0, 0.0, 0.0),
         vec3(0.0, 0.0, 0.0),
     ];
-    let hull = Hull {
-        vertices,
-        count: 3,
-    };
+    let hull = Hull { vertices, count: 3 };
     let first = hull.support(&direction);
     assert_eq!(first, Ok(vertices[0]));
     assert_eq!(hull.support(&direction), first);
     assert_eq!(first, Ok(hull_extreme(&vertices[..3], direction)));
 
-    let empty = Hull::<4> {
-        vertices,
-        count: 0,
-    };
+    let empty = Hull::<4> { vertices, count: 0 };
     assert_eq!(empty.support(&direction), Err(SupportError::EmptyShape));
     let sphere = Sphere {
         center: vec3(0.0, 0.0, 0.0),

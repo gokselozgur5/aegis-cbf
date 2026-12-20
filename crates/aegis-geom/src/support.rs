@@ -133,7 +133,12 @@ impl ConvexShape for OrientedBox {
     fn support(&self, direction: &ColVec<3>) -> Result<ColVec<3>, SupportError> {
         require_direction(direction)?;
         if !finite_vec(&self.center)
-            || self.axes.data.iter().flatten().any(|value| !value.is_finite())
+            || self
+                .axes
+                .data
+                .iter()
+                .flatten()
+                .any(|value| !value.is_finite())
             || self.half_extents.iter().any(|value| !value.is_finite())
         {
             return Err(SupportError::NonFiniteInput);
