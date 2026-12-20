@@ -11,6 +11,7 @@ use std::process::{Command, Output};
 
 enum ConsumerError {
     Io(io::Error),
+    MissingNativeLibraries,
     Launch {
         stage: &'static str,
         error: io::Error,
@@ -25,6 +26,9 @@ impl fmt::Debug for ConsumerError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Io(error) => write!(formatter, "consumer filesystem operation failed: {error}"),
+            Self::MissingNativeLibraries => {
+                formatter.write_str("rustc did not report its native static link flags")
+            }
             Self::Launch { stage, error } => write!(formatter, "{stage}: {error}"),
             Self::Command { stage, output } => write!(
                 formatter,
@@ -165,6 +169,37 @@ fn compile_candidate_libraries(scratch: &Scratch) -> Result<(), ConsumerError> {
     Ok(())
 }
 
+fn link_frozen_consumer(scratch: &Scratch, frozen: &PathBuf) -> Result<(), ConsumerError> {
+    fs::write(
+        scratch.0.join("archive.rs"),
+        "pub use aegis_ffi::aegis_shield_step;\n",
+    )?;
+    let archive = run(
+        "build candidate static archive",
+        rustc(scratch).args([
+            "--crate-type=staticlib",
+            "--extern",
+            "aegis_ffi=libaegis_ffi.rlib",
+            "--print=native-static-libs",
+            "archive.rs",
+        ]),
+    )?;
+    let diagnostics = String::from_utf8_lossy(&archive.stderr);
+    let native_libraries = diagnostics
+        .lines()
+        .find_map(|line| line.strip_prefix("note: native-static-libs:"))
+        .ok_or(ConsumerError::MissingNativeLibraries)?;
+    run(
+        "link frozen consumer object",
+        compiler(scratch)
+            .arg("-I")
+            .arg(frozen)
+            .args(["consumer.o", "libarchive.a", "-o", "consumer"])
+            .args(native_libraries.split_whitespace()),
+    )?;
+    Ok(())
+}
+
 #[test]
 fn consumer_errors_preserve_the_failing_stage() {
     let error = ConsumerError::Launch {
@@ -213,6 +248,8 @@ fn frozen_header_compiles_an_independent_consumer_object() -> Result<(), Consume
             .args(["-c", "consumer.c", "-o", "consumer.o"]),
     )?;
     assert!(scratch.0.join("consumer.o").is_file());
+    compile_candidate_libraries(&scratch)?;
+    link_frozen_consumer(&scratch, &frozen)?;
     Ok(())
 }
 
