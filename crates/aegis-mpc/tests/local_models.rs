@@ -73,3 +73,24 @@ fn rollout_jacobians_match_differences_at_early_and_late_stages() {
         assert!((b.data[0][0] - du).abs() < 1e-8, "{} != {du}", b.data[0][0]);
     }
 }
+
+#[test]
+fn initial_linearization_misses_late_stage_differences() {
+    let controls = [0.4, -0.3];
+    let states = independent_rollout(1.0, controls);
+    let (a0, b0) = Cubic
+        .jacobian(&scalar(states[0]), &scalar(controls[0]))
+        .unwrap();
+    let dx = central_state(states[1], controls[1]);
+    let du = central_input(states[1], controls[1]);
+    assert!(
+        (a0.data[0][0] - dx).abs() > 1e-3,
+        "{} ~= {dx}",
+        a0.data[0][0]
+    );
+    assert!(
+        (b0.data[0][0] - du).abs() > 1e-3,
+        "{} ~= {du}",
+        b0.data[0][0]
+    );
+}
