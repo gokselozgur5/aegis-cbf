@@ -1,4 +1,4 @@
-use aegis_envelopes::local::Body;
+use aegis_envelopes::local::{snapshot, Body, Snapshot};
 
 const N: usize = 8;
 const SCALE: f64 = 2.0;
@@ -75,4 +75,44 @@ fn independent_metrics_match_the_cube_geometry() {
     }
     assert_eq!(min_separation(&starts), 4.0);
     assert_eq!(remaining(&starts, &goals), 4.0 * 3.0_f64.sqrt());
+}
+
+fn bodies_of(snap: &Snapshot<N>) -> [Body; N] {
+    let mut bodies = cube_starts();
+    for (index, slot) in bodies.iter_mut().enumerate() {
+        *slot = snap.body(index).expect("snapshot holds eight bodies");
+    }
+    bodies
+}
+
+fn seed_nominal(snap: Snapshot<N>, goals: &[[f64; 3]; N]) -> Snapshot<N> {
+    let mut bodies = bodies_of(&snap);
+    for body in &mut bodies {
+        let goal = antipode_goal(goals, body.id);
+        let delta = [
+            goal[0] - body.position[0],
+            goal[1] - body.position[1],
+            goal[2] - body.position[2],
+        ];
+        let norm = dist(goal, body.position);
+        body.velocity = if norm > 1e-12 {
+            let scale = 1.0_f64.min(norm) / norm;
+            [delta[0] * scale, delta[1] * scale, delta[2] * scale]
+        } else {
+            [0.0; 3]
+        };
+    }
+    snapshot::<N>(&bodies).expect("seeded cube stays finite")
+}
+
+fn antipode_goal(goals: &[[f64; 3]; N], id: u32) -> [f64; 3] {
+    goals[(id as usize) - 1]
+}
+
+#[test]
+fn seeded_snapshot_keeps_eight_bodies() {
+    let starts = cube_starts();
+    let goals = starts.map(|body| antipode(body.position));
+    let snap = seed_nominal(snapshot::<N>(&starts).unwrap(), &goals);
+    assert_eq!(snap.count(), N);
 }
