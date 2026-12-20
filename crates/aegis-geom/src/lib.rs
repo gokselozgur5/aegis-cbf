@@ -4,5 +4,7 @@
 #![forbid(unsafe_code)]
 
 mod support;
+mod witness;
 
 pub use support::{ConvexShape, Hull, OrientedBox, Sphere, SupportError};
+pub use witness::{MinkowskiSupport, SupportWitness, SupportWitnessMap};
