@@ -41,7 +41,7 @@ fn stops_only_when_both_residuals_meet_tolerance() {
     let (iterations, primal, dual, x, _, _) = expected.expect("converges");
     assert!(saw_one);
     let solution = AdmmPrimal::default()
-        .solve(&problem, &bounds, 3.0, 0.5, 1e-6, 32, initial)
+        .solve(&problem, &bounds, (3.0, 0.5), 1e-6, 32, initial)
         .unwrap();
     assert_eq!(solution.iterations, iterations);
     assert!((solution.iterates.x.data[0][0] - x).abs() < 1e-12);
@@ -75,7 +75,7 @@ fn reports_iteration_limit_when_one_residual_remains_large() {
     let dual = (6.0 * (z - 0.0)).abs();
     assert!(primal <= 1e-6);
     assert!(dual > 1e-6);
-    match AdmmPrimal::default().solve(&problem, &bounds, 3.0, 0.5, 1e-6, 1, initial) {
+    match AdmmPrimal::default().solve(&problem, &bounds, (3.0, 0.5), 1e-6, 1, initial) {
         Err(AdmmSolveError::IterationLimitReached { residuals }) => {
             assert!((residuals.primal - primal).abs() < 1e-12);
             assert!((residuals.dual - dual).abs() < 1e-12);
