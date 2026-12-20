@@ -1,4 +1,4 @@
-use crate::support::SupportError;
+use crate::support::{Sphere, SupportError};
 use aegis_linalg::ColVec;
 
 /// Support point together with the source index that produced it.
@@ -25,4 +25,13 @@ pub struct MinkowskiSupport {
 pub trait SupportWitnessMap {
     /// Returns the support witness maximizing the inner product with `direction`.
     fn support_witness(&self, direction: &ColVec<3>) -> Result<SupportWitness, SupportError>;
+}
+
+impl SupportWitnessMap for Sphere {
+    fn support_witness(&self, direction: &ColVec<3>) -> Result<SupportWitness, SupportError> {
+        Ok(SupportWitness {
+            point: self.support_point(direction)?,
+            index: 0,
+        })
+    }
 }

@@ -78,8 +78,8 @@ pub struct Sphere {
     pub radius: f64,
 }
 
-impl ConvexShape for Sphere {
-    fn support(&self, direction: &ColVec<3>) -> Result<ColVec<3>, SupportError> {
+impl Sphere {
+    pub(crate) fn support_point(&self, direction: &ColVec<3>) -> Result<ColVec<3>, SupportError> {
         require_direction(direction)?;
         if !finite_vec(&self.center) || !self.radius.is_finite() {
             return Err(SupportError::NonFiniteInput);
@@ -100,6 +100,12 @@ impl ConvexShape for Sphere {
             }
         }
         Ok(point)
+    }
+}
+
+impl ConvexShape for Sphere {
+    fn support(&self, direction: &ColVec<3>) -> Result<ColVec<3>, SupportError> {
+        self.support_point(direction)
     }
 }
 
