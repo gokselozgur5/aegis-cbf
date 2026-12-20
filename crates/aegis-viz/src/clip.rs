@@ -120,6 +120,51 @@ fn solve3(rows: [HalfSpace; 3]) -> Option<[f64; 3]> {
     Some(canon_point([matrix[0][3], matrix[1][3], matrix[2][3]]))
 }
 
+fn point_is_feasible(point: [f64; 3], halfspaces: &[HalfSpace]) -> bool {
+    halfspaces
+        .iter()
+        .all(|row| dot(row.normal, point) - row.offset <= FEAS_TOL)
+}
+
+fn same_vertex(left: [f64; 3], right: [f64; 3]) -> bool {
+    (0..3).all(|axis| (left[axis] - right[axis]).abs() <= MERGE_TOL)
+}
+
+fn push_unique(vertices: &mut Vec<[f64; 3]>, point: [f64; 3]) -> Result<(), ClipError> {
+    if vertices.iter().any(|stored| same_vertex(*stored, point)) {
+        return Ok(());
+    }
+    if vertices.len() == MAX_VERTICES {
+        return Err(ClipError::CapacityExceeded);
+    }
+    vertices.push(point);
+    Ok(())
+}
+
+fn enumerate_vertices(halfspaces: &[HalfSpace]) -> Result<Vec<[f64; 3]>, ClipError> {
+    let mut vertices = Vec::new();
+    let count = halfspaces.len();
+    for i in 0..count {
+        for j in (i + 1)..count {
+            for k in (j + 1)..count {
+                let Some(point) = solve3([halfspaces[i], halfspaces[j], halfspaces[k]]) else {
+                    continue;
+                };
+                if point_is_feasible(point, halfspaces) {
+                    push_unique(&mut vertices, point)?;
+                }
+            }
+        }
+    }
+    vertices.sort_by(|left, right| {
+        left[0]
+            .total_cmp(&right[0])
+            .then(left[1].total_cmp(&right[1]))
+            .then(left[2].total_cmp(&right[2]))
+    });
+    Ok(vertices)
+}
+
 pub fn clip_halfspaces(halfspaces: &[HalfSpace]) -> Result<ClippedVolume, ClipError> {
     if halfspaces.len() > MAX_HALFSPACES {
         return Err(ClipError::CapacityExceeded);
