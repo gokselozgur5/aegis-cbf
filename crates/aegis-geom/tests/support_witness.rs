@@ -1,4 +1,4 @@
-use aegis_geom::{minkowski_support, Hull, SupportWitnessMap};
+use aegis_geom::{minkowski_support, ConvexShape, Hull, SupportWitnessMap};
 use aegis_linalg::{ColVec, Mat};
 
 fn vec3(x: f64, y: f64, z: f64) -> ColVec<3> {
@@ -95,6 +95,7 @@ fn resolves_tied_vertices_after_permuting_input_order() {
     let recovered = recover(&hull, first.index);
     assert_eq!(recovered, first.point);
     assert_eq!(recovered, vec3(2.0, 0.0, 0.0));
+    assert_eq!(hull.support(&direction).expect("first support"), first.point);
 
     let permuted = permute_hull(&hull, [2, 0, 1]);
     let second = permuted
@@ -103,4 +104,8 @@ fn resolves_tied_vertices_after_permuting_input_order() {
     let permuted_vertex = recover(&permuted, second.index);
     assert_eq!(permuted_vertex, second.point);
     assert_eq!(permuted_vertex, recovered);
+    assert_eq!(
+        permuted.support(&direction).expect("permuted support"),
+        second.point
+    );
 }
