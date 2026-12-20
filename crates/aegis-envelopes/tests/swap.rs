@@ -205,3 +205,30 @@ fn records_minimum_separation_and_completion_for_the_cube_exchange() {
         report.remaining
     );
 }
+
+#[test]
+fn varied_orders_keep_zero_collisions_without_a_central_qp() {
+    let manifest = include_str!("../Cargo.toml");
+    assert!(
+        !manifest.contains("aegis-qp"),
+        "first failing input: crate manifest lists aegis-qp"
+    );
+    let orders: [&[usize]; 3] = [
+        &[0, 1, 2, 3, 4, 5, 6, 7],
+        &[7, 6, 5, 4, 3, 2, 1, 0],
+        &[0, 2, 4, 6, 1, 3, 5, 7],
+    ];
+    for order in orders {
+        let report = simulate(order);
+        assert!(
+            report.min_separation >= RADIUS,
+            "first failing input: order={order:?} min_separation={}",
+            report.min_separation
+        );
+        assert!(
+            report.remaining <= 1e-6,
+            "first failing input: order={order:?} remaining={}",
+            report.remaining
+        );
+    }
+}
