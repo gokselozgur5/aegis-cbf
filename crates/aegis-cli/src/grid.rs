@@ -135,4 +135,30 @@ impl Grid {
             .map(|(axis, &coord)| self.lower[axis] + coord as f64 * self.spacing[axis])
             .collect())
     }
+
+    /// Recovers the linear index of a node that lies on this grid.
+    pub fn index_of(&self, point: &[f64]) -> Result<usize, GridError> {
+        if point.len() != self.counts.len() {
+            return Err(GridError::Length {
+                expected: self.counts.len(),
+                actual: point.len(),
+            });
+        }
+        let mut index = 0usize;
+        for (axis, &value) in point.iter().enumerate() {
+            if !value.is_finite() {
+                return Err(GridError::NonFinite);
+            }
+            let coord = ((value - self.lower[axis]) / self.spacing[axis]).round();
+            if !coord.is_finite() || coord < 0.0 || coord >= self.counts[axis] as f64 {
+                return Err(GridError::OffGrid);
+            }
+            let node = coord as usize;
+            if self.lower[axis] + node as f64 * self.spacing[axis] != value {
+                return Err(GridError::OffGrid);
+            }
+            index = index * self.counts[axis] + node;
+        }
+        Ok(index)
+    }
 }
