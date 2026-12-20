@@ -35,3 +35,40 @@ pub struct Body {
     /// Nonnegative responsibility weight.
     pub weight: f64,
 }
+
+/// Shared limits for one independent local decision step.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LocalConfig {
+    /// Combined collision radius.
+    pub radius: f64,
+    /// Positive class-K gain on the pairwise barrier.
+    pub alpha: f64,
+    /// Positive integration step used after every decision.
+    pub dt: f64,
+    /// Inclusive lower command limits.
+    pub lower: [f64; 3],
+    /// Inclusive upper command limits.
+    pub upper: [f64; 3],
+    /// Bound on local projection iterations.
+    pub max_iter: usize,
+}
+
+/// Outcome of one body's independent local decision.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DecisionStatus {
+    /// The projected command satisfies every local row.
+    Feasible,
+    /// No command in the iteration budget satisfied the local rows.
+    Infeasible,
+}
+
+/// One body's command after a local decision on the shared snapshot.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LocalDecision {
+    /// Stable simulated identity.
+    pub id: u32,
+    /// Last projected command, even when the decision is infeasible.
+    pub command: [f64; 3],
+    /// Whether the command satisfied the local rows.
+    pub status: DecisionStatus,
+}
