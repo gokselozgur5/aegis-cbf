@@ -8,6 +8,7 @@ pub mod boxbounds;
 pub mod compose;
 pub mod cones;
 pub mod local;
+pub mod neighbor_delta;
 pub mod neighbors;
 pub mod pair_report;
 pub mod planes;
