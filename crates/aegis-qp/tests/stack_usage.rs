@@ -63,6 +63,16 @@ fn compile_arm_lib(name: &str, src: &Path, extras: &[&Path], out: &Path) {
 
 const PROBE: &str = "#![no_std]\n#![no_main]\nuse aegis_linalg::Mat;\nuse aegis_qp::QpProblem;\n#[panic_handler]\nfn panic(_: &core::panic::PanicInfo<'_>) -> ! { loop {} }\n#[no_mangle]\npub extern \"C\" fn probe_solve() -> f64 {\n    let qp = QpProblem::<2, 3> { h: Mat { data: [[1.0, 0.0], [0.0, 1.0]] }, c: Mat { data: [[-0.25], [-0.5]] }, a: Mat { data: [[1.0, 0.0], [2.0, 0.0], [0.0, 1.0]] }, b: Mat { data: [[1.0], [2.0], [1.0]] }, active_rows: 3 };\n    match qp.solve_active_set(16, 16) { Ok(sol) => sol.primal.data[0][0], Err(_) => -1.0 }\n}\n";
 
+fn objdump(args: &[&str], image: &Path) -> String {
+    let output = Command::new(llvm_bin("llvm-objdump"))
+        .args(args)
+        .arg(image)
+        .output()
+        .expect("run llvm-objdump");
+    assert!(output.status.success());
+    String::from_utf8(output.stdout).unwrap()
+}
+
 fn link_arm_probe(dir: &Path) -> PathBuf {
     let src = dir.join("probe.rs");
     std::fs::write(&src, PROBE).unwrap();
@@ -260,5 +270,8 @@ fn links_an_embedded_probe_that_calls_the_active_set_solver() {
         &[&linalg],
         &dir.join("libaegis_qp.rlib"),
     );
-    assert!(link_arm_probe(&dir).is_file());
+    let elf = link_arm_probe(&dir);
+    assert!(elf.is_file());
+    let frames = frame_sizes(&objdump(&["--dwarf=frames"], &elf));
+    assert!(frames.iter().any(|(_, _, size)| *size > 0));
 }
