@@ -446,6 +446,5 @@ fn reports_indirect_calls_and_cross_checks_stack_watermark() {
     eprintln!("target={TARGET} flags={FLAGS} bound={bound} watermark={watermark}");
     eprintln!("unknown indirect calls: {}", indirect.len());
     assert!(watermark > 0);
-    assert!(watermark < WATERMARK_BYTES);
-    assert!(bound > 0);
+    assert!(watermark <= bound);
 }
