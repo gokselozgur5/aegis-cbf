@@ -27,3 +27,43 @@ pub enum PairFlag {
     /// The contributions are present but do not reconstruct the pair inequality.
     Inconsistent,
 }
+
+/// Complementary margins for one unordered pair on a shared snapshot.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PairMargin {
+    /// Lower simulated identity in the pair.
+    pub i: u32,
+    /// Higher simulated identity in the pair.
+    pub j: u32,
+    /// Body `i` contribution, absent when that input is missing.
+    pub contribution_i: Option<f64>,
+    /// Body `j` contribution, absent when that input is missing.
+    pub contribution_j: Option<f64>,
+    /// Direct pair inequality evaluated from both accepted commands.
+    pub direct: f64,
+    /// Missing, inconsistent, or consistent reconstruction.
+    pub flag: PairFlag,
+}
+
+/// Fixed-capacity pair margins ordered by identity.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PairReport<const P: usize> {
+    pairs: [Option<PairMargin>; P],
+    count: usize,
+}
+
+impl<const P: usize> PairReport<P> {
+    /// Returns the number of stored pair margins.
+    pub fn count(&self) -> usize {
+        self.count
+    }
+
+    /// Returns the pair stored at `index`, if that slot is occupied.
+    pub fn pair(&self, index: usize) -> Option<PairMargin> {
+        if index < self.count {
+            self.pairs[index]
+        } else {
+            None
+        }
+    }
+}
