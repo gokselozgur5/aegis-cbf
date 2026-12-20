@@ -91,6 +91,50 @@ fn compiler(scratch: &Scratch) -> Command {
     cc
 }
 
+const FROZEN_HEADER: &str = r#"#ifndef AEGIS_H
+#define AEGIS_H
+#include <stddef.h>
+#include <stdint.h>
+typedef int32_t AegisStatus;
+#define AEGIS_STATUS_OPTIMAL INT32_C(0)
+#define AEGIS_STATUS_FALLBACK INT32_C(1)
+#define AEGIS_STATUS_INVALID_INPUT INT32_C(2)
+#define AEGIS_STATUS_INFEASIBLE INT32_C(3)
+#define AEGIS_STATUS_EXHAUSTED INT32_C(4)
+typedef struct ShieldWorkspace {
+    _Alignas(8) double h[4][4];
+    double c[4];
+    double a[16][4];
+    double b[16];
+    uint64_t active_rows;
+} ShieldWorkspace;
+_Static_assert(sizeof(ShieldWorkspace) == 808, "ShieldWorkspace size");
+_Static_assert(_Alignof(ShieldWorkspace) == 8, "ShieldWorkspace alignment");
+typedef struct ShieldInput {
+    _Alignas(8) double state[4];
+    double nominal[4];
+    double lower[4];
+    double upper[4];
+    double braking[4];
+    uint32_t phase_one_budget;
+    uint32_t iteration_budget;
+} ShieldInput;
+_Static_assert(sizeof(ShieldInput) == 168, "ShieldInput size");
+_Static_assert(_Alignof(ShieldInput) == 8, "ShieldInput alignment");
+#define AEGIS_SHIELD_MAX_BUDGET UINT32_C(1024)
+AegisStatus aegis_shield_step(const ShieldWorkspace *workspace, size_t workspace_bytes,
+                             const ShieldInput *input, size_t input_bytes,
+                             double *output, size_t output_bytes);
+#endif /* AEGIS_H */
+"#;
+
+fn write_frozen_header(scratch: &Scratch) -> io::Result<PathBuf> {
+    let frozen = scratch.0.join("frozen");
+    fs::DirBuilder::new().mode(0o700).create(&frozen)?;
+    fs::write(frozen.join("aegis.h"), FROZEN_HEADER)?;
+    Ok(frozen)
+}
+
 #[test]
 fn consumer_errors_preserve_the_failing_stage() {
     let error = ConsumerError::Launch {
@@ -110,6 +154,7 @@ fn private_scratch_directory_is_created() {
 #[test]
 fn host_compiler_builds_a_c11_translation_unit() -> Result<(), ConsumerError> {
     let scratch = Scratch::new()?;
+    write_frozen_header(&scratch)?;
     fs::write(scratch.0.join("empty.c"), "int main(void) { return 0; }\n")?;
     run(
         "compile empty C unit",
