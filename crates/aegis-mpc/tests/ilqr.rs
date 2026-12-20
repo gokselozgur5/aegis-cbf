@@ -32,3 +32,20 @@ impl DiscreteDynamics<1, 1> for Cubic {
 fn scalar(value: f64) -> ColVec<1> {
     ColVec { data: [[value]] }
 }
+
+#[test]
+fn cubic_jacobians_match_central_differences() {
+    let model = Cubic;
+    let state = scalar(0.7);
+    let control = scalar(-0.2);
+    let (a, b) = model.jacobian(&state, &control).unwrap();
+    let h = 1e-6;
+    let dx = (model.step(&scalar(0.7 + h), &control).unwrap().data[0][0]
+        - model.step(&scalar(0.7 - h), &control).unwrap().data[0][0])
+        / (2.0 * h);
+    let du = (model.step(&state, &scalar(-0.2 + h)).unwrap().data[0][0]
+        - model.step(&state, &scalar(-0.2 - h)).unwrap().data[0][0])
+        / (2.0 * h);
+    assert!((a.data[0][0] - dx).abs() < 1e-8, "{} != {dx}", a.data[0][0]);
+    assert!((b.data[0][0] - du).abs() < 1e-8, "{} != {du}", b.data[0][0]);
+}
