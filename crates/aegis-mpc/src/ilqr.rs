@@ -1,4 +1,4 @@
-use aegis_linalg::{AegisError, ColVec, Mat};
+use aegis_linalg::{ldlt, AegisError, ColVec, Mat};
 
 /// Discrete nonlinear dynamics with analytic Jacobians.
 pub trait DiscreteDynamics<const NX: usize, const NU: usize> {
@@ -231,4 +231,47 @@ fn terminal_derivatives<const NX: usize, const NU: usize>(
         .matmul(&residual(state, &cost.state_ref)?)
         .map_err(|_| IlqrError::NonFinite)?;
     Ok((scale_vec(&vx, 2.0)?, twice(&cost.terminal)?))
+}
+
+struct ActionValue<const NX: usize, const NU: usize> {
+    qx: ColVec<NX>,
+    qu: ColVec<NU>,
+    qxx: Mat<NX, NX>,
+    quu: Mat<NU, NU>,
+    qux: Mat<NU, NX>,
+}
+
+fn map_num(error: AegisError) -> IlqrError {
+    match error {
+        AegisError::NonFiniteInput => IlqrError::NonFinite,
+        other => IlqrError::Numerical(other),
+    }
+}
+
+fn expand_action<const NX: usize, const NU: usize>(
+    derivatives: (ColVec<NX>, ColVec<NU>, Mat<NX, NX>, Mat<NU, NU>),
+    jacobian: (Mat<NX, NX>, Mat<NX, NU>),
+    vx: &ColVec<NX>,
+    vxx: &Mat<NX, NX>,
+) -> Result<ActionValue<NX, NU>, IlqrError> {
+    let (lx, lu, lxx, luu) = derivatives;
+    let (a, b) = jacobian;
+    let at = a.transpose().map_err(map_num)?;
+    let bt = b.transpose().map_err(map_num)?;
+    let qx = add_vec(lx, &at.matmul(vx).map_err(map_num)?)?;
+    let qu = add_vec(lu, &bt.matmul(vx).map_err(map_num)?)?;
+    let vxx_a = vxx.matmul(&a).map_err(map_num)?;
+    let vxx_b = vxx.matmul(&b).map_err(map_num)?;
+    let mut qxx = add_mat(&lxx, &at.matmul(&vxx_a).map_err(map_num)?)?;
+    let mut quu = add_mat(&luu, &bt.matmul(&vxx_b).map_err(map_num)?)?;
+    let qux = bt.matmul(&vxx_a).map_err(map_num)?;
+    symmetrize(&mut qxx);
+    symmetrize(&mut quu);
+    Ok(ActionValue {
+        qx,
+        qu,
+        qxx,
+        quu,
+        qux,
+    })
 }
