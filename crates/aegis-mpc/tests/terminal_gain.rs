@@ -1,5 +1,5 @@
 use aegis_linalg::Mat;
-use aegis_mpc::LqrStage;
+use aegis_mpc::{finite_horizon_lqr, LqrStage};
 
 fn scalar(value: f64) -> Mat<1, 1> {
     Mat { data: [[value]] }
@@ -34,4 +34,19 @@ fn recurrence(terminal: f64) -> ([f64; 2], [f64; 2]) {
         values[index] = next;
     }
     (gains, values)
+}
+
+fn assert_match(terminal: f64) {
+    let output = finite_horizon_lqr::<1, 1, 2>(&stages(), &scalar(terminal)).unwrap();
+    let (gains, values) = recurrence(terminal);
+    for index in 0..2 {
+        assert!((output.gains[index].data[0][0] - gains[index]).abs() < 1e-12);
+        assert!((output.values[index].data[0][0] - values[index]).abs() < 1e-12);
+    }
+}
+
+#[test]
+fn matches_zero_and_nonzero_terminal_weights() {
+    assert_match(0.0);
+    assert_match(2.0);
 }
