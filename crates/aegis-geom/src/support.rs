@@ -118,7 +118,7 @@ pub struct OrientedBox {
 }
 
 impl OrientedBox {
-    fn vertex(&self, mask: usize) -> Result<ColVec<3>, SupportError> {
+    pub(crate) fn vertex(&self, mask: usize) -> Result<ColVec<3>, SupportError> {
         let mut point = self.center;
         for axis in 0..3 {
             let sign = if mask & (1 << axis) == 0 { -1.0 } else { 1.0 };
@@ -135,8 +135,11 @@ impl OrientedBox {
     }
 }
 
-impl ConvexShape for OrientedBox {
-    fn support(&self, direction: &ColVec<3>) -> Result<ColVec<3>, SupportError> {
+impl OrientedBox {
+    pub(crate) fn support_vertex(
+        &self,
+        direction: &ColVec<3>,
+    ) -> Result<(ColVec<3>, usize), SupportError> {
         require_direction(direction)?;
         if !finite_vec(&self.center)
             || self
@@ -154,15 +157,23 @@ impl ConvexShape for OrientedBox {
         }
         let mut best = self.vertex(0)?;
         let mut best_dot = dot(&best, direction)?;
+        let mut best_mask = 0;
         for mask in 1..8 {
             let candidate = self.vertex(mask)?;
             let candidate_dot = dot(&candidate, direction)?;
             if candidate_dot > best_dot {
                 best = candidate;
                 best_dot = candidate_dot;
+                best_mask = mask;
             }
         }
-        Ok(best)
+        Ok((best, best_mask))
+    }
+}
+
+impl ConvexShape for OrientedBox {
+    fn support(&self, direction: &ColVec<3>) -> Result<ColVec<3>, SupportError> {
+        Ok(self.support_vertex(direction)?.0)
     }
 }
 
