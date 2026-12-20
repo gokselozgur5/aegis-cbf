@@ -54,6 +54,19 @@ pub fn assemble<const N: usize>(
     if samples.len() > N {
         return Err(NeighborError::CapacityExceeded);
     }
+    for (index, sample) in samples.iter().enumerate() {
+        if sample
+            .position
+            .iter()
+            .chain(sample.velocity.iter())
+            .any(|value| !value.is_finite())
+        {
+            return Err(NeighborError::NonFiniteInput { id: sample.id });
+        }
+        if samples[..index].iter().any(|other| other.id == sample.id) {
+            return Err(NeighborError::DuplicateIdentity { id: sample.id });
+        }
+    }
     let mut set = NeighborSet {
         rows: [None; N],
         count: 0,
