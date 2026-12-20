@@ -353,6 +353,45 @@ fn frozen_consumer_checks_status_and_workspace_sizes() -> Result<(), ConsumerErr
 }
 
 #[test]
+fn recompiling_against_a_changed_header_reports_a_different_workspace_size(
+) -> Result<(), ConsumerError> {
+    let scratch = Scratch::new()?;
+    let frozen = write_frozen_header(&scratch)?;
+    let mutated = FROZEN_HEADER
+        .replace(
+            "_Static_assert(sizeof(ShieldWorkspace) == 808, \"ShieldWorkspace size\");",
+            "",
+        )
+        .replace(
+            "    uint64_t active_rows;\n} ShieldWorkspace;",
+            "    uint64_t active_rows;\n    uint64_t pad;\n} ShieldWorkspace;",
+        );
+    fs::write(scratch.0.join("changed.h"), mutated)?;
+    fs::write(
+        scratch.0.join("probe.c"),
+        "#include \"changed.h\"\n#include <stdio.h>\nint main(void) { printf(\"%zu\\n\", sizeof(ShieldWorkspace)); return 0; }\n",
+    )?;
+    run(
+        "compile recompiled size probe",
+        compiler(&scratch).args(["probe.c", "-o", "probe"]),
+    )?;
+    let probe = run(
+        "execute recompiled size probe",
+        &mut Command::new(scratch.0.join("probe")),
+    )?;
+    assert_ne!(String::from_utf8_lossy(&probe.stdout).trim(), "808");
+    compile_frozen_object(&scratch, &frozen)?;
+    compile_candidate_libraries(&scratch)?;
+    link_frozen_consumer(&scratch, &frozen)?;
+    let output = run(
+        "execute previously compiled consumer",
+        &mut Command::new(scratch.0.join("consumer")),
+    )?;
+    assert_eq!(String::from_utf8_lossy(&output.stdout), EXPECTED_REPORT);
+    Ok(())
+}
+
+#[test]
 fn candidate_libraries_compile_from_current_sources() -> Result<(), ConsumerError> {
     let scratch = Scratch::new()?;
     compile_candidate_libraries(&scratch)?;
