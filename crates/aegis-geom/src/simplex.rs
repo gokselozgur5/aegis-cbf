@@ -165,3 +165,27 @@ fn pack_feature(simplex: &Simplex, weights: [f64; 4]) -> Result<ClosestFeature, 
 fn closest_vertex(simplex: &Simplex) -> Result<ClosestFeature, SimplexError> {
     pack_feature(simplex, [1.0, 0.0, 0.0, 0.0])
 }
+
+fn closest_edge(simplex: &Simplex) -> Result<ClosestFeature, SimplexError> {
+    let a = &simplex.points[0];
+    let b = &simplex.points[1];
+    if same_point(a, b) {
+        return closest_vertex(simplex);
+    }
+    let ab = sub(b, a)?;
+    let denom = dot(&ab, &ab)?;
+    if !(denom > 0.0) {
+        return closest_vertex(simplex);
+    }
+    let t = -dot(a, &ab)? / denom;
+    if !t.is_finite() {
+        return Err(SimplexError::NonFiniteResult);
+    }
+    if t <= 0.0 {
+        pack_feature(simplex, [1.0, 0.0, 0.0, 0.0])
+    } else if t >= 1.0 {
+        pack_feature(simplex, [0.0, 1.0, 0.0, 0.0])
+    } else {
+        pack_feature(simplex, [1.0 - t, t, 0.0, 0.0])
+    }
+}
