@@ -48,3 +48,46 @@ fn membership_updates_keep_remaining_row_identities() {
     assert_eq!(table.slot(2).unwrap().multiplier, 0.0);
     assert_eq!(table.count(), 3);
 }
+
+#[test]
+fn removal_and_capacity_keep_remaining_neighbor_slots() {
+    let mut table = seed::<4>(&[sample(2, 2.0), sample(5, 5.0)]).unwrap();
+    table.set_multiplier(1, 1.5).unwrap();
+    apply(
+        &mut table,
+        &[sample(1, 1.0), sample(2, 2.0), sample(5, 5.0)],
+    )
+    .unwrap();
+    let moved = NeighborSample {
+        id: 5,
+        position: [9.0, 8.0, 7.0],
+        velocity: [1.0, 2.0, 3.0],
+    };
+    apply(&mut table, &[sample(1, 1.0), sample(2, 2.0), moved]).unwrap();
+    assert_eq!(table.slot_of(5), Some(1));
+    assert_eq!(table.slot(1).unwrap().sample, moved);
+    assert_eq!(table.slot(1).unwrap().multiplier, 1.5);
+    assert_eq!(table.slot_of(2), Some(0));
+    assert_eq!(table.slot_of(1), Some(2));
+
+    let mut pair = seed::<2>(&[sample(2, 2.0), sample(5, 5.0)]).unwrap();
+    apply(&mut pair, &[sample(5, 5.0)]).unwrap();
+    assert_eq!(pair.slot(0), None);
+    assert_eq!(pair.slot_of(5), Some(1));
+    assert_eq!(pair.count(), 1);
+
+    let mut full = seed::<2>(&[sample(2, 2.0), sample(5, 5.0)]).unwrap();
+    let before = full;
+    assert_eq!(
+        apply(&mut full, &[sample(2, 2.0), sample(5, 5.0), sample(7, 7.0)]),
+        Err(NeighborDeltaError::Neighbor(
+            NeighborError::CapacityExceeded
+        ))
+    );
+    assert_eq!(full, before);
+    apply(&mut full, &[sample(5, 5.0)]).unwrap();
+    apply(&mut full, &[sample(5, 5.0), sample(7, 7.0)]).unwrap();
+    assert_eq!(full.slot_of(5), Some(1));
+    assert_eq!(full.slot_of(7), Some(0));
+    assert_eq!(full.count(), 2);
+}
