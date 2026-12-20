@@ -135,6 +135,23 @@ fn records_each_bounded_iteration_trace() {
 }
 
 #[test]
+fn repeated_runs_on_the_same_target_match() {
+    let meta = host_metadata();
+    assert!(metadata_ready(&meta), "missing build metadata: {meta:?}");
+    let first = capture_trace(&fixture());
+    let second = capture_trace(&fixture());
+    assert_eq!(first, second);
+}
+
+#[test]
+fn mutated_trace_is_the_failing_control() {
+    let (mut steps, bits) = capture_trace(&fixture());
+    let original = (steps.clone(), bits);
+    steps[0] = ActiveSetStep::Release { row: 0 };
+    assert_ne!((steps, bits), original);
+}
+
+#[test]
 fn missing_build_metadata_blocks_a_reproducibility_claim() {
     let complete = BuildMetadata {
         target: "host".into(),
