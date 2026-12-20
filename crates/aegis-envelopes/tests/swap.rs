@@ -1,7 +1,11 @@
-use aegis_envelopes::local::{snapshot, Body, LocalConfig, Snapshot};
+use aegis_envelopes::local::{
+    advance, decide, snapshot, Body, DecisionStatus, LocalConfig, Snapshot,
+};
 
 const N: usize = 8;
+const M: usize = 16;
 const SCALE: f64 = 2.0;
+const STEPS: usize = 600;
 const RADIUS: f64 = 0.3;
 
 fn dist(left: [f64; 3], right: [f64; 3]) -> f64 {
@@ -143,4 +147,41 @@ fn local_config_uses_the_cube_collision_radius() {
     assert_eq!(report.min_separation, RADIUS);
     assert_eq!(report.remaining, 0.0);
     assert_eq!(config().max_iter, 128);
+}
+
+fn fail(step: usize, order: &[usize], detail: &str) -> ! {
+    panic!("first failing input: step={step} order={order:?} {detail}");
+}
+
+fn simulate(order: &[usize]) -> Report {
+    let starts = cube_starts();
+    let goals = starts.map(|body| antipode(body.position));
+    let mut snap = snapshot::<N>(&starts).expect("cube snapshot");
+    let mut min_sep = f64::INFINITY;
+    for step in 0..STEPS {
+        snap = seed_nominal(snap, &goals);
+        min_sep = min_sep.min(min_separation(&bodies_of(&snap)));
+        let decisions = decide::<N, M>(&snap, order, config())
+            .unwrap_or_else(|error| fail(step, order, &format!("decide {error:?}")));
+        for index in 0..N {
+            let decision = decisions.decision(index).expect("decision");
+            if decision.status != DecisionStatus::Feasible {
+                fail(step, order, &format!("infeasible id={}", decision.id));
+            }
+        }
+        snap = advance(&snap, &decisions, config().dt)
+            .unwrap_or_else(|error| fail(step, order, &format!("advance {error:?}")));
+        min_sep = min_sep.min(min_separation(&bodies_of(&snap)));
+    }
+    Report {
+        min_separation: min_sep,
+        remaining: remaining(&bodies_of(&snap), &goals),
+    }
+}
+
+#[test]
+fn local_solve_rollout_returns_finite_metrics() {
+    let report = simulate(&[0, 1, 2, 3, 4, 5, 6, 7]);
+    assert!(report.min_separation.is_finite());
+    assert!(report.remaining.is_finite());
 }
