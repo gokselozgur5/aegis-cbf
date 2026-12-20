@@ -115,6 +115,30 @@ fn optional_contribution(
         .transpose()
 }
 
+fn pair_direct(
+    delta: [f64; 3],
+    ui: Option<[f64; 3]>,
+    uj: Option<[f64; 3]>,
+    alpha: f64,
+    barrier: f64,
+    i: u32,
+    j: u32,
+) -> Result<f64, PairReportError> {
+    match (ui, uj) {
+        (Some(left), Some(right)) => {
+            let left = checked_command(left, i)?;
+            let right = checked_command(right, j)?;
+            let value = lie_pair(delta, left, 1.0) + lie_pair(delta, right, -1.0) + alpha * barrier;
+            if value.is_finite() {
+                Ok(value)
+            } else {
+                Err(PairReportError::NonFiniteInput { id: i })
+            }
+        }
+        _ => Ok(0.0),
+    }
+}
+
 /// Failure to report complementary pair margins.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PairReportError {
