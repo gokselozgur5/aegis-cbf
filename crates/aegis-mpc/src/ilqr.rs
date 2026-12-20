@@ -37,6 +37,16 @@ pub enum IlqrStatus {
     LineSearchLimit,
 }
 
+/// Best valid trajectory retained by a bounded solve.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct IlqrSolution<const NX: usize, const NU: usize, const H: usize> {
+    pub states: [ColVec<NX>; H],
+    pub controls: [ColVec<NU>; H],
+    pub cost: f64,
+    pub iterations: usize,
+    pub status: IlqrStatus,
+}
+
 /// Failure before a valid trajectory can be retained.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IlqrError {
