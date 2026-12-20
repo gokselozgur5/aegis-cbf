@@ -5,6 +5,7 @@ use aegis_cbf::alpha::{BarrierGain, GainError};
 use aegis_cbf::fallback::{BrakingFilter, FallbackReason, FilterOutcome};
 use aegis_cbf::lie::{first_order_row, LieError};
 use aegis_cbf::poles::{expand_poles, PoleError};
+use aegis_cbf::slack::{LyapunovRow, QpCoefficients, SlackError};
 use aegis_linalg::{ColVec, Mat};
 use aegis_qp::QpProblem;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -312,4 +313,37 @@ fn replay_poles(id: &str) -> Category {
 #[test]
 fn replays_pole_corpus_without_unwind() {
     replay_corpus(&POLE_CASES, replay_poles);
+}
+
+const HARD: QpCoefficients<1, 3> = QpCoefficients {
+    h: Mat { data: [[2.0]] },
+    c: Mat { data: [[0.0]] },
+    a: Mat { data: [[1.0], [-1.0], [9.0]] },
+    b: Mat { data: [[0.0], [2.0], [-9.0]] },
+    active_rows: 2,
+};
+
+const TRACKING: LyapunovRow<1> = LyapunovRow {
+    a: Mat { data: [[-1.0]] },
+    b: -1.0,
+};
+
+fn slack_category(result: Result<QpCoefficients<2, 5>, SlackError>) -> Category {
+    match result {
+        Ok(_) => Category::Ok,
+        Err(SlackError::NonFiniteInput) => Category::NonFiniteInput,
+        Err(_) => Category::UnrepresentableResult,
+    }
+}
+
+fn replay_slack(id: &str) -> Category {
+    match id {
+        "slack-finite" => slack_category(HARD.with_lyapunov_slack::<2, 5>(TRACKING, 3.0)),
+        other => panic!("unknown corpus id {other}"),
+    }
+}
+
+#[test]
+fn replays_slack_corpus_without_unwind() {
+    replay_corpus(&[("slack-finite", Category::Ok)], replay_slack);
 }
