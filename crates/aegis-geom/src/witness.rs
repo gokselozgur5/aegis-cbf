@@ -1,12 +1,43 @@
 use crate::support::{OrientedBox, Sphere, SupportError};
 use aegis_linalg::ColVec;
 
+fn vertex_precedes(left: &ColVec<3>, right: &ColVec<3>) -> bool {
+    for ([left_value], [right_value]) in left.data.iter().zip(right.data.iter()) {
+        if left_value < right_value {
+            return true;
+        }
+        if left_value > right_value {
+            return false;
+        }
+    }
+    false
+}
+
+fn same_vertex(left: &ColVec<3>, right: &ColVec<3>) -> bool {
+    left.data
+        .iter()
+        .zip(right.data.iter())
+        .all(|([left_value], [right_value])| left_value == right_value)
+}
+
+pub(crate) fn prefer_tied_vertex(
+    candidate: &ColVec<3>,
+    candidate_index: usize,
+    best: &ColVec<3>,
+    best_index: usize,
+) -> bool {
+    if vertex_precedes(candidate, best) {
+        return true;
+    }
+    same_vertex(candidate, best) && candidate_index < best_index
+}
+
 /// Support point together with the source index that produced it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SupportWitness {
     /// Extreme point in the search direction.
     pub point: ColVec<3>,
-    /// Stable source index of the selected vertex or feature.
+    /// Source index of the selected vertex or feature.
     pub index: usize,
 }
 
