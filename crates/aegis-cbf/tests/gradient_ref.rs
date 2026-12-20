@@ -53,6 +53,36 @@ fn directional(gradient: &ColVec<2>, direction: [f64; 2]) -> f64 {
     gradient.data[0][0] * direction[0] + gradient.data[1][0] * direction[1]
 }
 
+fn matches_probes(origin: &ColVec<2>, gradient: &ColVec<2>) -> bool {
+    for direction in [AXES[0], AXES[1], MIXED] {
+        let expected = probe(origin, direction);
+        let actual = directional(gradient, direction);
+        if (actual - expected).abs() > MATCH_TOL {
+            return false;
+        }
+    }
+    true
+}
+
+struct WrongDisk {
+    transpose: bool,
+}
+
+impl BarrierConstraint<2> for WrongDisk {
+    fn value_and_gradient(&self, state: &ColVec<2>) -> (f64, ColVec<2>) {
+        let (value, gradient) = Disk.value_and_gradient(state);
+        let [[gx], [gy]] = gradient.data;
+        let gradient = if self.transpose {
+            Mat { data: [[gy], [gx]] }
+        } else {
+            Mat {
+                data: [[-gx], [-gy]],
+            }
+        };
+        (value, gradient)
+    }
+}
+
 #[test]
 fn curved_disk_matches_the_independent_value() {
     let origin = sample();
@@ -85,4 +115,17 @@ fn mixed_derivative_matches_independent_probe() {
         (actual - expected).abs() <= MATCH_TOL,
         "state=({SAMPLE_X}, {SAMPLE_Y}), direction={MIXED:?}, analytic={actual}, probe={expected}"
     );
+}
+
+#[test]
+fn transposed_or_sign_reversed_gradient_fails_the_probe_check() {
+    let origin = sample();
+    for transpose in [true, false] {
+        let barrier = WrongDisk { transpose };
+        let (_, gradient) = evaluate_barrier(&barrier, &origin).unwrap();
+        assert!(
+            !matches_probes(&origin, &gradient),
+            "state=({SAMPLE_X}, {SAMPLE_Y}), transpose={transpose}, gradient={gradient:?}"
+        );
+    }
 }
