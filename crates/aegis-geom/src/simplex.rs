@@ -189,3 +189,27 @@ fn closest_edge(simplex: &Simplex) -> Result<ClosestFeature, SimplexError> {
         pack_feature(simplex, [1.0 - t, t, 0.0, 0.0])
     }
 }
+
+fn two_point(a: ColVec<3>, b: ColVec<3>) -> Simplex {
+    Simplex {
+        points: [a, b, zero_vec(), zero_vec()],
+        count: 2,
+    }
+}
+
+fn lift_edge(feature: ClosestFeature, first: usize, second: usize) -> [f64; 4] {
+    let mut weights = [0.0; 4];
+    weights[first] = feature.weights[0];
+    weights[second] = feature.weights[1];
+    weights
+}
+
+fn closest_pair(
+    simplex: &Simplex,
+    first: usize,
+    second: usize,
+) -> Result<ClosestFeature, SimplexError> {
+    let edge = two_point(simplex.points[first], simplex.points[second]);
+    let feature = closest_edge(&edge)?;
+    pack_feature(simplex, lift_edge(feature, first, second))
+}
