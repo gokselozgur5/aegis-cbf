@@ -1,4 +1,4 @@
-use crate::{AdmmError, AdmmIterates, AdmmResiduals, AdmmStepError};
+use crate::{AdmmError, AdmmIterates, AdmmResiduals, AdmmStepError, QpProblem};
 
 /// Explicit ADMM continuation state for a bounded solve.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -30,6 +30,11 @@ impl<const N: usize, const M: usize> AdmmState<N, M> {
             rho,
             sigma,
         }
+    }
+
+    /// True when the stored row count or penalties no longer match.
+    pub fn is_stale(&self, problem: &QpProblem<N, M>, rho: f64, sigma: f64) -> bool {
+        self.active_rows != problem.active_rows || self.rho != rho || self.sigma != sigma
     }
 }
 
