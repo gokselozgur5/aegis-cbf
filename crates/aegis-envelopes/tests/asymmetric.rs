@@ -63,4 +63,46 @@ fn zero_total_fallback_and_extreme_ratios_keep_the_sum_invariant() {
     assert!((share.gamma_ij + share.gamma_ji - 1.0).abs() <= f64::EPSILON);
     assert_bit_exact_swap(1.0, 1e-20);
     assert_eq!(allocate(1.0, 5e-324).unwrap().gamma_ji, 5e-324);
+
+    let share = allocate(1e308, 1e-308).unwrap();
+    assert_eq!(
+        share,
+        PairShare {
+            gamma_ij: 1.0,
+            gamma_ji: 0.0,
+        }
+    );
+    assert_eq!(share.gamma_ij + share.gamma_ji, 1.0);
+    assert_eq!(
+        allocate(1e-308, 1e308).unwrap(),
+        PairShare {
+            gamma_ij: 0.0,
+            gamma_ji: 1.0,
+        }
+    );
+    assert_bit_exact_swap(1e308, 1e-308);
+    assert_eq!(
+        allocate(f64::MAX, f64::MIN_POSITIVE).unwrap(),
+        PairShare {
+            gamma_ij: 1.0,
+            gamma_ji: 0.0,
+        }
+    );
+
+    let share = allocate(f64::MAX, 1.0).unwrap();
+    assert!(share.gamma_ij.is_finite() && share.gamma_ji.is_finite());
+    assert!((share.gamma_ij + share.gamma_ji - 1.0).abs() <= f64::EPSILON);
+    assert_eq!(
+        allocate(f64::INFINITY, 1.0),
+        Err(ShareError::NonFiniteWeight)
+    );
+    assert_eq!(allocate(1.0, f64::NAN), Err(ShareError::NonFiniteWeight));
+    assert_eq!(allocate(-1.0, 1.0), Err(ShareError::NegativeWeight));
+    assert_eq!(
+        allocate(2.0, 2.0),
+        Ok(PairShare {
+            gamma_ij: 0.5,
+            gamma_ji: 0.5,
+        })
+    );
 }
