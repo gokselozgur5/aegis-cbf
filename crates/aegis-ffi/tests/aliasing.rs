@@ -145,11 +145,7 @@ fn adjacent_disjoint_slices_are_allowed() {
     };
     let mut output = [0.; 4];
     unsafe {
-        core::ptr::copy_nonoverlapping(
-            base.add(output_at),
-            output.as_mut_ptr().cast(),
-            32,
-        );
+        core::ptr::copy_nonoverlapping(base.add(output_at), output.as_mut_ptr().cast(), 32);
     }
     assert_eq!(status, 0, "adjacent input@{input_at} output@{output_at}");
     assert_eq!(output, [0.25, 0.5, 0.0, -0.5]);
