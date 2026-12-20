@@ -422,3 +422,20 @@ fn measures_a_representative_stack_watermark() {
     black_box(representative_solve());
     assert!(stack_watermark(ptr) > 0);
 }
+
+#[test]
+fn reports_indirect_calls_and_cross_checks_stack_watermark() {
+    let elf = arm_image();
+    let frames = named_frames(&elf);
+    let calls = direct_calls(&objdump(&["-d", "--demangle", "--no-show-raw-insn"], &elf));
+    let indirect = indirect_calls(&objdump(&["-d", "--demangle", "--no-show-raw-insn"], &elf));
+    let bound = path_bound("probe_solve", &frames, &calls).unwrap();
+    let ptr = paint_stack();
+    black_box(representative_solve());
+    let watermark = stack_watermark(ptr);
+    eprintln!("target={TARGET} flags={FLAGS} bound={bound} watermark={watermark}");
+    eprintln!("unknown indirect calls: {}", indirect.len());
+    assert!(watermark > 0);
+    assert!(watermark < WATERMARK_BYTES);
+    assert!(bound > 0);
+}
