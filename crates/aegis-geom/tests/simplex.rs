@@ -42,7 +42,7 @@ fn assert_feature(body: &Simplex, feature: &ClosestFeature, weights: [f64; 4], p
 }
 
 #[test]
-fn reduces_vertex_and_edge_regions_to_known_weights() {
+fn reduces_vertex_edge_face_and_tetra_regions_to_known_weights() {
     let vertex = simplex(
         [
             vec3(2.0, 0.0, 0.0),
@@ -75,5 +75,39 @@ fn reduces_vertex_and_edge_regions_to_known_weights() {
         &edge_feature,
         [0.5, 0.5, 0.0, 0.0],
         vec3(0.0, 2.0, 0.0),
+    );
+
+    let face = simplex(
+        [
+            vec3(1.0, 0.0, 1.0),
+            vec3(-1.0, 1.0, 1.0),
+            vec3(-1.0, -1.0, 1.0),
+            vec3(0.0, 0.0, 0.0),
+        ],
+        3,
+    );
+    let face_feature = reduce_simplex(&face).expect("face");
+    assert_feature(
+        &face,
+        &face_feature,
+        [0.5, 0.25, 0.25, 0.0],
+        vec3(0.0, 0.0, 1.0),
+    );
+
+    let tetra = simplex(
+        [
+            vec3(1.0, 1.0, 1.0),
+            vec3(1.0, -1.0, -1.0),
+            vec3(-1.0, 1.0, -1.0),
+            vec3(-1.0, -1.0, 1.0),
+        ],
+        4,
+    );
+    let tetra_feature = reduce_simplex(&tetra).expect("tetra");
+    assert_feature(
+        &tetra,
+        &tetra_feature,
+        [0.25, 0.25, 0.25, 0.25],
+        vec3(0.0, 0.0, 0.0),
     );
 }
