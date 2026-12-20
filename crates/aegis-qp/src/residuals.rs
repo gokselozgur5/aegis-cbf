@@ -57,6 +57,18 @@ impl<const N: usize, const M: usize> QpProblem<N, M> {
             }
             residuals.primal = residuals.primal.max(primal.abs());
         }
+        for column in 0..N {
+            let mut dual = 0.0;
+            for row in 0..self.active_rows {
+                dual += self.a.data[row][column]
+                    * (current.z.data[row][0] - previous.z.data[row][0]);
+            }
+            dual *= rho;
+            if !dual.is_finite() {
+                return Err(AegisError::NonFiniteInput.into());
+            }
+            residuals.dual = residuals.dual.max(dual.abs());
+        }
         Ok(residuals)
     }
 }
