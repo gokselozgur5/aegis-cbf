@@ -205,6 +205,55 @@ fn reduced_feasible_1d(rows: &[([f64; 2], f64)]) -> bool {
     lower <= upper + FEAS_TOL
 }
 
+fn reduced_feasible_2d(rows: &[([f64; 2], f64)]) -> bool {
+    let count = rows.len();
+    for i in 0..count {
+        for j in (i + 1)..count {
+            let (a1, b1) = rows[i];
+            let (a2, b2) = rows[j];
+            let det = a1[0] * a2[1] - a1[1] * a2[0];
+            if det.abs() < PIVOT_TOL {
+                continue;
+            }
+            let t0 = (b1 * a2[1] - a1[1] * b2) / det;
+            let t1 = (a1[0] * b2 - b1 * a2[0]) / det;
+            if rows
+                .iter()
+                .all(|(alpha, offset)| alpha[0] * t0 + alpha[1] * t1 - offset <= FEAS_TOL)
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn is_feasible(halfspaces: &[HalfSpace]) -> Result<bool, ClipError> {
+    if halfspaces.is_empty() {
+        return Ok(true);
+    }
+    let basis = gram_schmidt(halfspaces);
+    if basis.len() == 3 {
+        return Ok(!enumerate_vertices(halfspaces)?.is_empty());
+    }
+    if basis.is_empty() {
+        return Ok(true);
+    }
+    let mut reduced = Vec::with_capacity(halfspaces.len());
+    for row in halfspaces {
+        let mut alpha = [0.0; 2];
+        for (index, axis) in basis.iter().enumerate() {
+            alpha[index] = dot(row.normal, *axis);
+        }
+        reduced.push((alpha, row.offset));
+    }
+    if basis.len() == 1 {
+        Ok(reduced_feasible_1d(&reduced))
+    } else {
+        Ok(reduced_feasible_2d(&reduced))
+    }
+}
+
 pub fn clip_halfspaces(halfspaces: &[HalfSpace]) -> Result<ClippedVolume, ClipError> {
     if halfspaces.len() > MAX_HALFSPACES {
         return Err(ClipError::CapacityExceeded);
