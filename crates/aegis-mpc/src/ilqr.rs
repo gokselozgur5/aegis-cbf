@@ -1,5 +1,18 @@
 use aegis_linalg::{AegisError, ColVec, Mat};
 
+/// Discrete nonlinear dynamics with analytic Jacobians.
+pub trait DiscreteDynamics<const NX: usize, const NU: usize> {
+    /// Evaluates `x_next = f(x, u)`.
+    fn step(&self, state: &ColVec<NX>, control: &ColVec<NU>) -> Result<ColVec<NX>, IlqrError>;
+
+    /// Returns `(df/dx, df/du)` at the given state and control.
+    fn jacobian(
+        &self,
+        state: &ColVec<NX>,
+        control: &ColVec<NU>,
+    ) -> Result<(Mat<NX, NX>, Mat<NX, NU>), IlqrError>;
+}
+
 /// Quadratic tracking weights for iterative LQR.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct QuadraticCost<const NX: usize, const NU: usize> {
