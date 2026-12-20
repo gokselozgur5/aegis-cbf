@@ -34,10 +34,10 @@ fn prepare(
     if input.phase_one_budget.max(input.iteration_budget) > ShieldInput::MAX_BUDGET {
         return Err(InputError::Budget);
     }
-    if workspace.active_rows > 8 {
+    let mut problem = QpProblem::try_from(workspace).map_err(|_| InputError::Coefficient)?;
+    if problem.active_rows > 8 {
         return Err(InputError::RowCapacity);
     }
-    let mut problem = QpProblem::try_from(workspace).map_err(|_| InputError::Coefficient)?;
     // Expand the centered cost into the native objective in absolute controls.
     for (linear, row) in problem.c.data.iter_mut().zip(workspace.h) {
         for (coefficient, nominal) in row.into_iter().zip(input.nominal) {
