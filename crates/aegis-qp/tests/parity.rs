@@ -79,9 +79,13 @@ fn seeded_problems_agree_with_active_set() {
             2_000,
             zero_start(),
         );
-        let solution = solved.unwrap_or_else(|error| {
-            panic!("seed {SEED:#010x}, first failing case {case}: {error:?}")
-        });
+        let solution = match solved {
+            Ok(solution) => solution,
+            Err(AdmmSolveError::IterationLimitReached { residuals }) => panic!(
+                "seed {SEED:#010x}, first failing case {case}: exhausted {residuals:?}"
+            ),
+            Err(error) => panic!("seed {SEED:#010x}, first failing case {case}: {error:?}"),
+        };
         let dx = solution.iterates.x.data[0][0] - reference.primal.data[0][0];
         let dy = solution.iterates.x.data[1][0] - reference.primal.data[1][0];
         let cost = (objective(&problem, &solution.iterates.x)
@@ -89,7 +93,8 @@ fn seeded_problems_agree_with_active_set() {
             .abs();
         assert!(
             dx.abs().max(dy.abs()) <= 1e-5 && cost <= 1e-5,
-            "seed {SEED:#010x}, first failing case {case}: {problem:?}"
+            "seed {SEED:#010x}, first failing case {case}: {problem:?} residuals {:?}",
+            solution.residuals
         );
     }
 }
