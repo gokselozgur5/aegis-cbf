@@ -184,6 +184,40 @@ pub struct Hull<const N: usize> {
     pub count: usize,
 }
 
+impl<const N: usize> Hull<N> {
+    pub(crate) fn support_vertex(
+        &self,
+        direction: &ColVec<3>,
+    ) -> Result<(ColVec<3>, usize), SupportError> {
+        require_direction(direction)?;
+        if self.count == 0 {
+            return Err(SupportError::EmptyShape);
+        }
+        if self.count > N {
+            return Err(SupportError::CapacityExceeded);
+        }
+        let live = &self.vertices[..self.count];
+        if live.iter().any(|vertex| !finite_vec(vertex)) {
+            return Err(SupportError::NonFiniteInput);
+        }
+        let mut best = live[0];
+        let mut best_dot = dot(&best, direction)?;
+        let mut best_index = 0;
+        for (index, vertex) in live.iter().enumerate().skip(1) {
+            let candidate_dot = dot(vertex, direction)?;
+            if candidate_dot > best_dot
+                || (candidate_dot == best_dot
+                    && crate::witness::prefer_tied_vertex(vertex, index, &best, best_index))
+            {
+                best = *vertex;
+                best_dot = candidate_dot;
+                best_index = index;
+            }
+        }
+        Ok((best, best_index))
+    }
+}
+
 impl<const N: usize> ConvexShape for Hull<N> {
     fn support(&self, direction: &ColVec<3>) -> Result<ColVec<3>, SupportError> {
         require_direction(direction)?;
