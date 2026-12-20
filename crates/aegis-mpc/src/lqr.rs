@@ -40,16 +40,10 @@ fn empty_solution<const NX: usize, const NU: usize, const H: usize>() -> LqrSolu
     }
 }
 
-/// Computes signed gains for `u = K x`. Unused output entries are zero.
-///
-/// The cost is `x^T Q x + u^T R u` per stage, plus the terminal quadratic.
-/// All weights must be finite and symmetric. The caller supplies positive
-/// semidefinite state weights and positive semidefinite control weights.
-/// Each effective control block must be positive definite.
-pub fn finite_horizon_lqr<const NX: usize, const NU: usize, const H: usize>(
+fn validate_problem<const NX: usize, const NU: usize, const H: usize>(
     stages: &[LqrStage<NX, NU>],
     terminal: &Mat<NX, NX>,
-) -> Result<LqrSolution<NX, NU, H>, LqrError> {
+) -> Result<(), LqrError> {
     match stages.len() {
         _ if NX == 0 || NU == 0 => return Err(LqrError::ZeroDimension),
         0 => return Err(LqrError::EmptyHorizon),
@@ -61,6 +55,20 @@ pub fn finite_horizon_lqr<const NX: usize, const NU: usize, const H: usize>(
         validate_weight(&stage.q)?;
         validate_weight(&stage.r)?;
     }
+    Ok(())
+}
+
+/// Computes signed gains for `u = K x`. Unused output entries are zero.
+///
+/// The cost is `x^T Q x + u^T R u` per stage, plus the terminal quadratic.
+/// All weights must be finite and symmetric. The caller supplies positive
+/// semidefinite state weights and positive semidefinite control weights.
+/// Each effective control block must be positive definite.
+pub fn finite_horizon_lqr<const NX: usize, const NU: usize, const H: usize>(
+    stages: &[LqrStage<NX, NU>],
+    terminal: &Mat<NX, NX>,
+) -> Result<LqrSolution<NX, NU, H>, LqrError> {
+    validate_problem::<NX, NU, H>(stages, terminal)?;
 
     let mut result = empty_solution();
     let mut next = *terminal;
