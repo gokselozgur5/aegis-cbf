@@ -1,5 +1,6 @@
 use aegis_linalg::{ColVec, Mat};
-use aegis_mpc::{DiscreteDynamics, IlqrError};
+use aegis_mpc::{DiscreteDynamics, IlqrError, QuadraticCost};
+use std::cell::RefCell;
 
 struct Cubic;
 
@@ -33,8 +34,40 @@ impl DiscreteDynamics<1, 1> for Cubic {
     }
 }
 
+struct Probe {
+    states: RefCell<[f64; 8]>,
+    count: RefCell<usize>,
+}
+
+impl DiscreteDynamics<1, 1> for Probe {
+    fn step(&self, state: &ColVec<1>, control: &ColVec<1>) -> Result<ColVec<1>, IlqrError> {
+        Cubic.step(state, control)
+    }
+
+    fn jacobian(
+        &self,
+        state: &ColVec<1>,
+        control: &ColVec<1>,
+    ) -> Result<(Mat<1, 1>, Mat<1, 1>), IlqrError> {
+        let mut count = self.count.borrow_mut();
+        self.states.borrow_mut()[*count] = state.data[0][0];
+        *count += 1;
+        Cubic.jacobian(state, control)
+    }
+}
+
 fn scalar(value: f64) -> ColVec<1> {
     ColVec { data: [[value]] }
+}
+
+fn tracking() -> QuadraticCost<1, 1> {
+    QuadraticCost {
+        q: Mat { data: [[1.0]] },
+        r: Mat { data: [[0.1]] },
+        terminal: Mat { data: [[1.0]] },
+        state_ref: scalar(0.0),
+        control_ref: scalar(0.0),
+    }
 }
 
 fn independent_step(state: f64, control: f64) -> f64 {
