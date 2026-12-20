@@ -63,6 +63,26 @@ fn compile_arm_lib(name: &str, src: &Path, extras: &[&Path], out: &Path) {
 
 const PROBE: &str = "#![no_std]\n#![no_main]\nuse aegis_linalg::Mat;\nuse aegis_qp::QpProblem;\n#[panic_handler]\nfn panic(_: &core::panic::PanicInfo<'_>) -> ! { loop {} }\n#[no_mangle]\npub extern \"C\" fn probe_solve() -> f64 {\n    let qp = QpProblem::<2, 3> { h: Mat { data: [[1.0, 0.0], [0.0, 1.0]] }, c: Mat { data: [[-0.25], [-0.5]] }, a: Mat { data: [[1.0, 0.0], [2.0, 0.0], [0.0, 1.0]] }, b: Mat { data: [[1.0], [2.0], [1.0]] }, active_rows: 3 };\n    match qp.solve_active_set(16, 16) { Ok(sol) => sol.primal.data[0][0], Err(_) => -1.0 }\n}\n";
 
+fn arm_image() -> PathBuf {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let dir = std::env::temp_dir().join(format!("aegis-stack-probe-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let linalg = dir.join("libaegis_linalg.rlib");
+    compile_arm_lib(
+        "aegis_linalg",
+        &root.join("crates/aegis-linalg/src/lib.rs"),
+        &[],
+        &linalg,
+    );
+    compile_arm_lib(
+        "aegis_qp",
+        &root.join("crates/aegis-qp/src/lib.rs"),
+        &[&linalg],
+        &dir.join("libaegis_qp.rlib"),
+    );
+    link_arm_probe(&dir)
+}
+
 fn named_frames(elf: &Path) -> Vec<(String, usize)> {
     let nm = Command::new(llvm_bin("llvm-nm"))
         .args(["--demangle", "--defined-only"])
