@@ -348,6 +348,44 @@ fn volume(
     }
 }
 
+fn classify(halfspaces: &[HalfSpace]) -> Result<ClippedVolume, ClipError> {
+    if halfspaces.is_empty() {
+        return Ok(volume(
+            VolumeKind::Unbounded,
+            Vec::new(),
+            Vec::new(),
+            halfspaces,
+        ));
+    }
+    if !is_feasible(halfspaces)? {
+        return Ok(volume(
+            VolumeKind::Empty,
+            Vec::new(),
+            Vec::new(),
+            halfspaces,
+        ));
+    }
+    if recession_nontrivial(halfspaces) {
+        return Ok(volume(
+            VolumeKind::Unbounded,
+            Vec::new(),
+            Vec::new(),
+            halfspaces,
+        ));
+    }
+    let vertices = enumerate_vertices(halfspaces)?;
+    if affine_rank(&vertices) < 3 {
+        return Ok(volume(
+            VolumeKind::Degenerate,
+            vertices,
+            Vec::new(),
+            halfspaces,
+        ));
+    }
+    let faces = supporting_faces(halfspaces, &vertices);
+    Ok(volume(VolumeKind::Bounded, vertices, faces, halfspaces))
+}
+
 pub fn clip_halfspaces(halfspaces: &[HalfSpace]) -> Result<ClippedVolume, ClipError> {
     if halfspaces.len() > MAX_HALFSPACES {
         return Err(ClipError::CapacityExceeded);
