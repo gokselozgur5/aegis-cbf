@@ -334,6 +334,20 @@ fn supporting_faces(halfspaces: &[HalfSpace], vertices: &[[f64; 3]]) -> Vec<Face
     faces
 }
 
+fn volume(
+    kind: VolumeKind,
+    vertices: Vec<[f64; 3]>,
+    faces: Vec<Face>,
+    halfspaces: &[HalfSpace],
+) -> ClippedVolume {
+    ClippedVolume {
+        kind,
+        vertices,
+        faces,
+        halfspaces: halfspaces.to_vec(),
+    }
+}
+
 pub fn clip_halfspaces(halfspaces: &[HalfSpace]) -> Result<ClippedVolume, ClipError> {
     if halfspaces.len() > MAX_HALFSPACES {
         return Err(ClipError::CapacityExceeded);
