@@ -1,5 +1,5 @@
 use aegis_linalg::{AegisError, Mat};
-use aegis_qp::{ActiveSetError, AdmmBounds, AdmmIterates, QpProblem};
+use aegis_qp::{ActiveSetError, AdmmBounds, AdmmIterates, AdmmPrimal, QpProblem};
 
 const SEED: u32 = 0x434e_5431;
 const CASES: usize = 16;
@@ -190,17 +190,47 @@ fn seeded_count_problems_are_finite() {
 #[test]
 fn records_seeded_initialization_outer_and_inner_counts() {
     let mut state = SEED;
-    let mut worst = [0_usize; 3];
+    let mut worst = [0_usize; 6];
     for case in 0..CASES {
         let problem = seeded_problem(&mut state);
         let init = phase_one_count(&problem, case);
         let outer = active_outer_count(&problem, init, case);
+        let Some((admm_outer, primal, dual)) = independent_admm(&problem, ADMM_CAP) else {
+            fail(case, "independent ADMM exhausted the recording cap");
+        };
+        let solution = AdmmPrimal::default()
+            .solve(
+                &problem,
+                &inequality_bounds(&problem),
+                (RHO, SIGMA),
+                TOL,
+                ADMM_CAP,
+                zero_start(),
+            )
+            .unwrap_or_else(|error| fail(case, &format!("ADMM {error:?}")));
+        if solution.iterations != admm_outer {
+            fail(case, "ADMM count diverged from the independent replay");
+        }
+        if (solution.residuals.primal - primal).abs() > 1e-9
+            || (solution.residuals.dual - dual).abs() > 1e-9
+        {
+            fail(case, "ADMM residuals diverged from the independent replay");
+        }
+        if !solution.residuals.meets(TOL) {
+            fail(case, "ADMM reported convergence without meeting tolerance");
+        }
         worst[0] = worst[0].max(init);
         worst[1] = worst[1].max(outer);
         worst[2] = worst[2].max(outer);
+        worst[3] = worst[3].max(1);
+        worst[4] = worst[4].max(admm_outer);
+        worst[5] = worst[5].max(admm_outer);
     }
-    assert!(worst[0] >= 1 && worst[1] >= 2, "worst counts {worst:?}");
-    assert!(worst[0] <= PHASE_ONE_CAP && worst[1] <= ACTIVE_CAP);
+    assert!(
+        worst[0] >= 1 && worst[1] >= 2 && worst[4] >= 2,
+        "worst counts {worst:?}"
+    );
+    assert!(worst[0] <= PHASE_ONE_CAP && worst[1] <= ACTIVE_CAP && worst[4] <= ADMM_CAP);
 }
 
 #[test]
