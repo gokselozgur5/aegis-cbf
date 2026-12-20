@@ -174,4 +174,50 @@ fn acceptance_empty_degenerate_and_unbounded_emit_no_faces() {
     assert_eq!(conflict_volume.kind, VolumeKind::Empty);
     assert!(conflict_volume.vertices.is_empty());
     assert!(conflict_volume.faces.is_empty());
+
+    let mut degenerate_rows = cube.to_vec();
+    degenerate_rows.push(HalfSpace {
+        normal: [1.0, 0.0, 0.0],
+        offset: 0.0,
+    });
+    degenerate_rows.push(HalfSpace {
+        normal: [-1.0, 0.0, 0.0],
+        offset: 0.0,
+    });
+    let degenerate = clip_halfspaces(&degenerate_rows).unwrap();
+    assert_eq!(degenerate.kind, VolumeKind::Degenerate);
+    vertices_match(
+        &degenerate.vertices,
+        &[
+            [0.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0],
+            [0.0, 1.0, 0.0],
+            [0.0, 1.0, 1.0],
+        ],
+    );
+    assert!(degenerate.faces.is_empty());
+
+    let octant = [
+        HalfSpace {
+            normal: [-1.0, 0.0, 0.0],
+            offset: 0.0,
+        },
+        HalfSpace {
+            normal: [0.0, -1.0, 0.0],
+            offset: 0.0,
+        },
+        HalfSpace {
+            normal: [0.0, 0.0, -1.0],
+            offset: 0.0,
+        },
+    ];
+    let octant_volume = clip_halfspaces(&octant).unwrap();
+    assert_eq!(octant_volume.kind, VolumeKind::Unbounded);
+    assert!(octant_volume.vertices.is_empty());
+    assert!(octant_volume.faces.is_empty());
+
+    let empty_input = clip_halfspaces(&[]).unwrap();
+    assert_eq!(empty_input.kind, VolumeKind::Unbounded);
+    assert!(empty_input.vertices.is_empty());
+    assert!(empty_input.faces.is_empty());
 }
