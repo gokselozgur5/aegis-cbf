@@ -52,3 +52,47 @@ fn controller() -> RecedingHorizon<1, 1, 2, 2, 8> {
     )
     .unwrap()
 }
+
+fn independent_cold(state: f64) -> [f64; 2] {
+    let map = PredictionMap::<1, 1, 2, 2>::new(&scalar(state), &[model(); 2]).unwrap();
+    let cost = map
+        .condense_cost(
+            &[tracking(1.0, 0.0); 2],
+            &[tracking(1.0, 0.0); 2],
+            &tracking(1.0, 0.0),
+        )
+        .unwrap();
+    let bounds = map
+        .condense_bounds::<8>(&[limits(-2.0, 2.0); 2], &[limits(-1.0, 1.0); 2])
+        .unwrap();
+    let problem = QpProblem {
+        h: cost.hessian,
+        c: cost.linear,
+        a: bounds.a,
+        b: bounds.b,
+        active_rows: bounds.active_rows,
+    };
+    let solution = AdmmPrimal::default()
+        .solve(
+            &problem,
+            &AdmmBounds {
+                lower: Mat {
+                    data: [[f64::NEG_INFINITY]; 8],
+                },
+                upper: problem.b,
+            },
+            (1.0, 1.0),
+            1e-6,
+            400,
+            AdmmIterates {
+                x: Mat { data: [[0.0]; 2] },
+                z: Mat { data: [[0.0]; 8] },
+                u: Mat { data: [[0.0]; 8] },
+            },
+        )
+        .unwrap();
+    [
+        solution.iterates.x.data[0][0],
+        solution.iterates.x.data[1][0],
+    ]
+}
