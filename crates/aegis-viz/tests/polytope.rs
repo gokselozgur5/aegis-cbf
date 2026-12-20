@@ -1,5 +1,8 @@
 use aegis_viz::HalfSpace;
 
+const VERTEX_TOL: f64 = 1.0e-12;
+const RESIDUAL_TOL: f64 = 1.0e-7;
+
 fn unit_cube() -> [HalfSpace; 6] {
     [
         HalfSpace {
@@ -27,4 +30,28 @@ fn unit_cube() -> [HalfSpace; 6] {
             offset: 0.0,
         },
     ]
+}
+
+fn vertices_match(actual: &[[f64; 3]], expected: &[[f64; 3]]) {
+    assert_eq!(actual.len(), expected.len());
+    for (got, want) in actual.iter().zip(expected.iter()) {
+        for axis in 0..3 {
+            assert!((got[axis] - want[axis]).abs() <= VERTEX_TOL);
+        }
+    }
+}
+
+fn independent_residuals(vertices: &[[f64; 3]], rows: &[HalfSpace]) {
+    for vertex in vertices {
+        for row in rows {
+            let residual =
+                row.normal[0] * vertex[0] + row.normal[1] * vertex[1] + row.normal[2] * vertex[2]
+                    - row.offset;
+            assert!(residual <= RESIDUAL_TOL);
+        }
+    }
+}
+
+fn same_vertex(left: [f64; 3], right: [f64; 3]) -> bool {
+    (0..3).all(|axis| (left[axis] - right[axis]).abs() <= VERTEX_TOL)
 }
