@@ -16,12 +16,7 @@ pub struct AdmmState<const N: usize, const M: usize> {
 
 impl<const N: usize, const M: usize> AdmmState<N, M> {
     /// Builds a cold state from initial iterates and the current scaling.
-    pub fn cold(
-        iterates: AdmmIterates<N, M>,
-        active_rows: usize,
-        rho: f64,
-        sigma: f64,
-    ) -> Self {
+    pub fn cold(iterates: AdmmIterates<N, M>, active_rows: usize, rho: f64, sigma: f64) -> Self {
         Self {
             iterates,
             residuals: AdmmResiduals {
