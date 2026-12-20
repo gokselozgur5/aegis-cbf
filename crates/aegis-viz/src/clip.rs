@@ -396,11 +396,5 @@ pub fn clip_halfspaces(halfspaces: &[HalfSpace]) -> Result<ClippedVolume, ClipEr
     if halfspaces.iter().any(row_is_zero_normal) {
         return Err(ClipError::ZeroNormal);
     }
-
-    Ok(ClippedVolume {
-        kind: VolumeKind::Unbounded,
-        vertices: Vec::new(),
-        faces: Vec::new(),
-        halfspaces: halfspaces.to_vec(),
-    })
+    classify(halfspaces)
 }
