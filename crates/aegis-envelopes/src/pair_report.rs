@@ -1,6 +1,7 @@
 //! Complementary pair margins after independent local decisions.
 
-use crate::local::LocalConfig;
+use crate::local::{Body, LocalConfig};
+use crate::share::allocate;
 
 fn finite3(values: [f64; 3]) -> bool {
     values.iter().all(|value| value.is_finite())
@@ -27,6 +28,27 @@ fn validate_config(config: LocalConfig) -> Result<(), PairReportError> {
         return Err(PairReportError::InvalidConfig);
     }
     Ok(())
+}
+
+fn pair_barrier(ego: Body, other: Body, radius: f64) -> Result<([f64; 3], f64), PairReportError> {
+    if !finite3(ego.position) || !finite3(other.position) || !ego.weight.is_finite() {
+        return Err(PairReportError::NonFiniteInput { id: ego.id });
+    }
+    let delta = [
+        ego.position[0] - other.position[0],
+        ego.position[1] - other.position[1],
+        ego.position[2] - other.position[2],
+    ];
+    let separation = delta.iter().map(|value| value * value).sum::<f64>();
+    let barrier = separation - radius * radius;
+    if !finite3(delta) || !barrier.is_finite() {
+        return Err(PairReportError::NonFiniteInput { id: ego.id });
+    }
+    Ok((delta, barrier))
+}
+
+fn lie_pair(delta: [f64; 3], command: [f64; 3], sign: f64) -> f64 {
+    sign * 2.0 * (delta[0] * command[0] + delta[1] * command[1] + delta[2] * command[2])
 }
 
 /// Failure to report complementary pair margins.
