@@ -83,9 +83,9 @@ pub fn seed<const N: usize>(
 ) -> Result<NeighborTable<N>, NeighborDeltaError> {
     let set = assemble::<N>(samples).map_err(NeighborDeltaError::Neighbor)?;
     let mut table = NeighborTable { slots: [None; N] };
-    for index in 0..set.count() {
+    for (index, slot) in table.slots.iter_mut().enumerate().take(set.count()) {
         if let Some(sample) = set.row(index) {
-            table.slots[index] = Some(NeighborRow {
+            *slot = Some(NeighborRow {
                 sample,
                 multiplier: 0.0,
             });
@@ -109,16 +109,16 @@ pub fn apply<const N: usize>(
 ) -> Result<(), NeighborDeltaError> {
     assemble::<N>(samples).map_err(NeighborDeltaError::Neighbor)?;
     let mut next = *table;
-    for index in 0..N {
-        if let Some(row) = next.slots[index] {
+    for slot in next.slots.iter_mut() {
+        if let Some(row) = *slot {
             match sample_with_id(samples, row.sample.id) {
                 Some(sample) => {
-                    next.slots[index] = Some(NeighborRow {
+                    *slot = Some(NeighborRow {
                         sample,
                         multiplier: row.multiplier,
                     });
                 }
-                None => next.slots[index] = None,
+                None => *slot = None,
             }
         }
     }
