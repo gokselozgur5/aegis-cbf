@@ -45,4 +45,27 @@ fn fresh_expired_and_future_timestamps_fill_a_fixed_neighborhood() {
     assert_eq!(neighborhood.row(3), None);
     assert_eq!(neighborhood.proximity(), Proximity::Unknown);
     assert!(!neighborhood.clear_space());
+
+    let expected = neighborhood;
+    let permutations = [
+        [timed(2, 2.0, 10.0), timed(7, 7.0, 11.0), timed(5, 5.0, 7.0)],
+        [timed(5, 5.0, 7.0), timed(2, 2.0, 10.0), timed(7, 7.0, 11.0)],
+        [timed(7, 7.0, 11.0), timed(5, 5.0, 7.0), timed(2, 2.0, 10.0)],
+    ];
+    for input in permutations {
+        assert_eq!(track::<4>(&input, 10.0, 2.0).unwrap(), expected);
+    }
+
+    let boundary = track::<4>(&[timed(2, 2.0, 8.0)], 10.0, 2.0).unwrap();
+    assert_eq!(boundary.row(0).unwrap().age, SampleAge::Fresh);
+
+    let fresh = track::<4>(&[timed(2, 2.0, 10.0), timed(5, 5.0, 10.0)], 10.0, 2.0).unwrap();
+    assert_eq!(fresh.count(), 2);
+    assert_eq!(fresh.proximity(), Proximity::Known);
+    assert!(!fresh.clear_space());
+
+    let empty = track::<4>(&[], 10.0, 2.0).unwrap();
+    assert_eq!(empty.count(), 0);
+    assert_eq!(empty.proximity(), Proximity::Known);
+    assert!(empty.clear_space());
 }
