@@ -182,4 +182,31 @@ fn extrema_are_reported_and_unfiltered_baseline_violates() {
         );
     }
     assert_trace_inside(&filtered);
+
+    let baseline = rollout(0.4, 2.0, false);
+    let mut detected = None;
+    for sample in 0..STEPS {
+        let (x_min, x_max, u_min, u_max) = extrema_through(&baseline, sample);
+        if let Some(report) =
+            first_violation(sample, baseline.states[sample], baseline.inputs[sample])
+        {
+            detected = Some(format!(
+                "{report}; extrema x [{x_min}, {x_max}] u [{u_min}, {u_max}]"
+            ));
+            break;
+        }
+        let next = baseline.states[sample + 1];
+        if next.abs() > X_MAX + TOL {
+            detected = Some(format!(
+                "sample {sample} state {} input {} next {next} exceeds |x| <= {X_MAX}; extrema x [{x_min}, {x_max}] u [{u_min}, {u_max}]",
+                baseline.states[sample], baseline.inputs[sample]
+            ));
+            break;
+        }
+    }
+    assert!(
+        detected.is_some(),
+        "unfiltered baseline stayed inside the envelope: {:?}",
+        baseline.states
+    );
 }
