@@ -1,4 +1,4 @@
-use aegis_cli::grid::Grid;
+use aegis_cli::grid::{Grid, GridError};
 
 #[test]
 fn round_trips_indices_on_a_small_analytic_domain() {
@@ -31,4 +31,22 @@ fn enumerates_admissible_controls_inside_the_actuator_box() {
         }
         grid.index_of(&sample).unwrap();
     }
+}
+
+#[test]
+fn refuses_invalid_spacing() {
+    for spacing in [0.0, -0.5, f64::NAN, f64::INFINITY] {
+        let error = Grid::new(&[0.0], &[1.0], &[spacing]).unwrap_err();
+        assert!(
+            matches!(error, GridError::InvalidSpacing | GridError::NonFinite),
+            "{spacing}: {error:?}"
+        );
+    }
+    assert_eq!(
+        Grid::new(&[0.0, 0.0], &[1.0, 1.0], &[0.5]).unwrap_err(),
+        GridError::Length {
+            expected: 2,
+            actual: 1
+        }
+    );
 }
