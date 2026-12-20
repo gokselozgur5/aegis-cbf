@@ -1,3 +1,6 @@
+use std::env;
+use std::process::Command;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct BuildMetadata {
     target: String,
@@ -6,6 +9,45 @@ struct BuildMetadata {
 
 fn metadata_ready(meta: &BuildMetadata) -> bool {
     !meta.target.is_empty() && !meta.arithmetic.is_empty()
+}
+
+fn rustc_field(verbose: &str, key: &str) -> String {
+    verbose
+        .lines()
+        .find_map(|line| line.strip_prefix(key))
+        .unwrap_or("")
+        .trim()
+        .to_string()
+}
+
+fn host_metadata() -> BuildMetadata {
+    let verbose = Command::new("rustc")
+        .arg("-vV")
+        .output()
+        .ok()
+        .and_then(|output| String::from_utf8(output.stdout).ok())
+        .unwrap_or_default();
+    let flags = env::var("CARGO_ENCODED_RUSTFLAGS").unwrap_or_default();
+    BuildMetadata {
+        target: rustc_field(&verbose, "host: "),
+        arithmetic: format!(
+            "debug_assertions={} endian={} rustflags={}",
+            cfg!(debug_assertions),
+            if cfg!(target_endian = "little") {
+                "little"
+            } else {
+                "big"
+            },
+            flags
+        ),
+    }
+}
+
+#[test]
+fn records_compiler_target_and_arithmetic_options() {
+    let meta = host_metadata();
+    assert!(metadata_ready(&meta), "missing build metadata: {meta:?}");
+    println!("target={} arithmetic={}", meta.target, meta.arithmetic);
 }
 
 #[test]
