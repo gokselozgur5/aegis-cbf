@@ -28,6 +28,37 @@ fn fde_range(line: &str) -> Option<(u64, u64)> {
     ))
 }
 
+fn direct_calls(disasm: &str) -> Vec<(String, String)> {
+    let mut caller = String::new();
+    let mut calls = Vec::new();
+    for line in disasm.lines() {
+        if let Some(name) = function_label(line) {
+            caller = name;
+        } else if let Some(callee) = branch_target(line, "bl") {
+            calls.push((caller.clone(), callee));
+        }
+    }
+    calls
+}
+
+fn function_label(line: &str) -> Option<String> {
+    let label = line.trim().strip_suffix(':')?;
+    symbol_name(label)
+}
+
+fn branch_target(line: &str, mnemonic: &str) -> Option<String> {
+    if !line.split_whitespace().any(|token| token == mnemonic) {
+        return None;
+    }
+    symbol_name(line)
+}
+
+fn symbol_name(text: &str) -> Option<String> {
+    let start = text.find('<')?;
+    let end = text.rfind('>')?;
+    Some(text[start + 1..end].to_string())
+}
+
 fn cfa_extent(line: &str) -> usize {
     line.split(|c: char| !(c.is_ascii_digit() || c == '+' || c == '-'))
         .filter_map(|token| token.strip_prefix(['+', '-'])?.parse().ok())
@@ -39,4 +70,19 @@ fn cfa_extent(line: &str) -> usize {
 fn reads_reported_frame_sizes_from_dwarf_cfi() {
     let dwarf = "FDE cie=0 pc=00020ed8...0002296e\n  CFA=reg7+8: reg264=[CFA-104]\n";
     assert_eq!(frame_sizes(dwarf), vec![(0x20ed8, 0x2296e, 104)]);
+}
+
+#[test]
+fn reads_direct_calls_from_disassembly() {
+    let disasm = "\
+000233a0 <probe_solve>:\n\
+   233b0: bl 0x20ed8 <<aegis_qp::problem::QpProblem<2, 3>>::search_direction>\n\
+   233c0: blx r3\n";
+    assert_eq!(
+        direct_calls(disasm),
+        vec![(
+            "probe_solve".into(),
+            "<aegis_qp::problem::QpProblem<2, 3>>::search_direction".into()
+        )]
+    );
 }
