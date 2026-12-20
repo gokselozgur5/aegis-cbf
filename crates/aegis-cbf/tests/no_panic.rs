@@ -71,18 +71,29 @@ fn replay_gain(id: &str) -> Category {
     }
 }
 
-#[test]
-fn replays_gain_corpus_without_unwind() {
-    let mut observed = [Category::Ok; 6];
-    for (index, (id, _)) in GAIN_CASES.iter().enumerate() {
-        observed[index] = catch_unwind(AssertUnwindSafe(|| replay_gain(id)))
+fn replay_corpus(cases: &[(&str, Category)], replay: fn(&str) -> Category) {
+    let mut observed = [Category::Ok; 16];
+    assert!(cases.len() <= observed.len());
+    for (index, (id, _)) in cases.iter().enumerate() {
+        observed[index] = catch_unwind(AssertUnwindSafe(|| replay(id)))
             .unwrap_or_else(|_| panic!("corpus v{CORPUS_VERSION} unwound at {id}"));
     }
-    let expected = GAIN_CASES.map(|(_, category)| category);
-    if let Some(index) = first_divergence(&observed, &expected) {
+    let expected: [Category; 16] = {
+        let mut values = [Category::Ok; 16];
+        for (index, (_, category)) in cases.iter().enumerate() {
+            values[index] = *category;
+        }
+        values
+    };
+    if let Some(index) = first_divergence(&observed[..cases.len()], &expected[..cases.len()]) {
         panic!(
             "corpus v{CORPUS_VERSION} first divergent input: {}",
-            GAIN_CASES[index].0
+            cases[index].0
         );
     }
+}
+
+#[test]
+fn replays_gain_corpus_without_unwind() {
+    replay_corpus(&GAIN_CASES, replay_gain);
 }
