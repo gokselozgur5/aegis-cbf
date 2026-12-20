@@ -1,5 +1,5 @@
 use aegis_linalg::{ColVec, Mat};
-use aegis_mpc::{DiscreteDynamics, IlqrError, QuadraticCost};
+use aegis_mpc::{iterative_lqr, DiscreteDynamics, IlqrError, IlqrLimits, QuadraticCost};
 use std::cell::RefCell;
 
 struct Cubic;
@@ -126,4 +126,29 @@ fn initial_linearization_misses_late_stage_differences() {
         "{} ~= {du}",
         b0.data[0][0]
     );
+}
+
+#[test]
+fn tracking_linearizes_after_the_operating_point_moves() {
+    let probe = Probe {
+        states: RefCell::new([0.0; 8]),
+        count: RefCell::new(0),
+    };
+    iterative_lqr::<_, 1, 1, 2>(
+        &probe,
+        &scalar(1.0),
+        &[scalar(0.4), scalar(-0.3)],
+        &tracking(),
+        IlqrLimits {
+            max_backward: 1,
+            max_line_search: 4,
+        },
+    )
+    .unwrap();
+    let count = *probe.count.borrow();
+    let seen = probe.states.borrow();
+    assert!(count >= 2 && count <= 8);
+    assert!(seen[..count]
+        .iter()
+        .any(|state| (*state - 1.0).abs() > 1e-9));
 }
