@@ -357,3 +357,50 @@ fn stage_state<const NX: usize, const H: usize>(
         states[step - 1]
     }
 }
+
+fn backward_pass<M, const NX: usize, const NU: usize, const H: usize>(
+    model: &M,
+    initial: &ColVec<NX>,
+    states: &[ColVec<NX>; H],
+    controls: &[ColVec<NU>],
+    cost: &QuadraticCost<NX, NU>,
+) -> Result<([ColVec<NU>; H], [Mat<NU, NX>; H]), IlqrError>
+where
+    M: DiscreteDynamics<NX, NU>,
+{
+    let horizon = controls.len();
+    let terminal = stage_state(initial, states, horizon);
+    let (mut vx, mut vxx) = terminal_derivatives(cost, &terminal)?;
+    let mut feedforward = [zero_vec(); H];
+    let mut gains = [zero_gain(); H];
+    for step in (0..horizon).rev() {
+        let state = stage_state(initial, states, step);
+        let control = &controls[step];
+        let action = expand_action(
+            stage_derivatives(cost, &state, control)?,
+            model.jacobian(&state, control)?,
+            &vx,
+            &vxx,
+        )?;
+        let mut solved = None;
+        let mut mu = 0.0;
+        for _ in 0..8 {
+            match solve_gains(&action, mu) {
+                Ok(result) => {
+                    solved = Some(result);
+                    break;
+                }
+                Err(IlqrError::Numerical(AegisError::NotPositiveDefinite)) => {
+                    mu = if mu == 0.0 { 1e-6 } else { mu * 10.0 };
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        let failed = IlqrError::Numerical(AegisError::NotPositiveDefinite);
+        let (k, gain, quu) = solved.ok_or(failed)?;
+        (vx, vxx) = update_value(&action, &k, &gain, &quu)?;
+        feedforward[step] = k;
+        gains[step] = gain;
+    }
+    Ok((feedforward, gains))
+}
