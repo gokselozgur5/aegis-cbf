@@ -302,6 +302,21 @@ impl<const NX: usize, const NU: usize, const H: usize, const N: usize, const M: 
         state: &ColVec<NX>,
         initial: AdmmIterates<N, M>,
     ) -> Result<RecedingPlan<NU, H>, RecedingError> {
+        match self.try_solve(state, initial) {
+            Ok(plan) => Ok(plan),
+            Err(error) => {
+                self.plan = None;
+                self.status = RecedingStatus::Failed(error);
+                Err(error)
+            }
+        }
+    }
+
+    fn try_solve(
+        &mut self,
+        state: &ColVec<NX>,
+        initial: AdmmIterates<N, M>,
+    ) -> Result<RecedingPlan<NU, H>, RecedingError> {
         let problem = self.condense(state)?;
         let bounds = Self::inequality_bounds(&problem);
         let solution = self.primal.solve(
