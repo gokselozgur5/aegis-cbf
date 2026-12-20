@@ -47,7 +47,7 @@ impl<const N: usize> NeighborSet<N> {
 
 /// Copies samples into a fixed buffer ordered by simulated identity.
 ///
-/// Insertion keeps equal identities adjacent so a later check can reject them.
+/// Rejects a full buffer, a nonfinite sample, and a repeated identity.
 pub fn assemble<const N: usize>(
     samples: &[NeighborSample],
 ) -> Result<NeighborSet<N>, NeighborError> {
