@@ -37,6 +37,23 @@ fn seeded_problem(state: &mut u32) -> QpProblem<2, 3> {
     }
 }
 
+fn inequality_bounds(problem: &QpProblem<2, 3>) -> AdmmBounds<3> {
+    AdmmBounds {
+        lower: Mat {
+            data: [[f64::NEG_INFINITY]; 3],
+        },
+        upper: problem.b,
+    }
+}
+
+fn zero_start() -> AdmmIterates<2, 3> {
+    AdmmIterates {
+        x: Mat { data: [[0.0]; 2] },
+        z: Mat { data: [[0.0]; 3] },
+        u: Mat { data: [[0.0]; 3] },
+    }
+}
+
 fn objective(problem: &QpProblem<2, 3>, x: &Mat<2, 1>) -> f64 {
     let (x0, x1) = (x.data[0][0], x.data[1][0]);
     let h = problem.h.data;
@@ -52,19 +69,14 @@ fn seeded_problems_agree_with_active_set() {
         let reference = problem.solve_active_set(0, 16).unwrap_or_else(|error| {
             panic!("seed {SEED:#010x}, first failing case {case}: {error:?}")
         });
-        let bounds = AdmmBounds {
-            lower: Mat {
-                data: [[f64::NEG_INFINITY]; 3],
-            },
-            upper: problem.b,
-        };
-        let initial = AdmmIterates {
-            x: Mat { data: [[0.0]; 2] },
-            z: Mat { data: [[0.0]; 3] },
-            u: Mat { data: [[0.0]; 3] },
-        };
-        let solved =
-            AdmmPrimal::default().solve(&problem, &bounds, (1.0, 1.0), 1e-6, 2_000, initial);
+        let solved = AdmmPrimal::default().solve(
+            &problem,
+            &inequality_bounds(&problem),
+            (1.0, 1.0),
+            1e-6,
+            2_000,
+            zero_start(),
+        );
         let solution = solved.unwrap_or_else(|error| {
             panic!("seed {SEED:#010x}, first failing case {case}: {error:?}")
         });
