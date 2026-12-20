@@ -1,5 +1,34 @@
 //! Complementary pair margins after independent local decisions.
 
+use crate::local::LocalConfig;
+
+fn finite3(values: [f64; 3]) -> bool {
+    values.iter().all(|value| value.is_finite())
+}
+
+fn validate_config(config: LocalConfig) -> Result<(), PairReportError> {
+    if !config.radius.is_finite()
+        || !config.alpha.is_finite()
+        || !config.dt.is_finite()
+        || !finite3(config.lower)
+        || !finite3(config.upper)
+    {
+        return Err(PairReportError::InvalidConfig);
+    }
+    if config.radius < 0.0 || config.alpha <= 0.0 || config.dt <= 0.0 || config.max_iter == 0 {
+        return Err(PairReportError::InvalidConfig);
+    }
+    if config
+        .lower
+        .iter()
+        .zip(config.upper)
+        .any(|(lower, upper)| *lower > upper)
+    {
+        return Err(PairReportError::InvalidConfig);
+    }
+    Ok(())
+}
+
 /// Failure to report complementary pair margins.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PairReportError {
