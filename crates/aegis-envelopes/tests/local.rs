@@ -1,4 +1,6 @@
-use aegis_envelopes::local::{advance, decide, snapshot, Body, DecisionStatus, LocalConfig};
+use aegis_envelopes::local::{
+    advance, decide, snapshot, Body, DecisionStatus, LocalConfig, LocalError,
+};
 
 fn body(id: u32, x: f64, vx: f64) -> Body {
     Body {
@@ -42,4 +44,33 @@ fn applies_local_constraints_to_one_snapshot_before_advancing() {
         ];
         assert_eq!(after.position, expected);
     }
+}
+
+#[test]
+fn processing_order_is_invariant_and_infeasible_decisions_are_exposed() {
+    let snap = snapshot::<4>(&[body(2, 1.0, -1.0), body(1, -1.0, 1.0), body(3, 0.0, 0.5)]).unwrap();
+    let forward = decide::<4, 12>(&snap, &[0, 1, 2], config()).unwrap();
+    let reverse = decide::<4, 12>(&snap, &[2, 0, 1], config()).unwrap();
+    assert_eq!(forward, reverse);
+
+    let tight = LocalConfig {
+        radius: 1.0,
+        lower: [-0.01; 3],
+        upper: [0.01; 3],
+        ..config()
+    };
+    let overlap = snapshot::<2>(&[body(1, 0.0, 0.0), body(2, 0.1, 0.0)]).unwrap();
+    let decisions = decide::<2, 10>(&overlap, &[1, 0], tight).unwrap();
+    assert_eq!(
+        decisions.decision(0).unwrap().status,
+        DecisionStatus::Infeasible
+    );
+    assert_eq!(
+        decisions.decision(1).unwrap().status,
+        DecisionStatus::Infeasible
+    );
+    assert_eq!(
+        advance(&overlap, &decisions, tight.dt),
+        Err(LocalError::InfeasibleDecision { id: 1 })
+    );
 }
