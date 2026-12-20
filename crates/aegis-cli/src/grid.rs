@@ -43,3 +43,25 @@ impl fmt::Display for GridError {
 }
 
 impl Error for GridError {}
+
+/// Counts inclusive nodes on one bounded axis.
+pub fn axis_nodes(lower: f64, upper: f64, spacing: f64) -> Result<usize, GridError> {
+    if !lower.is_finite() || !upper.is_finite() || !spacing.is_finite() {
+        return Err(GridError::NonFinite);
+    }
+    if spacing <= 0.0 {
+        return Err(GridError::InvalidSpacing);
+    }
+    if lower > upper {
+        return Err(GridError::InvertedBounds);
+    }
+    let span = upper - lower;
+    if !span.is_finite() {
+        return Err(GridError::NonFinite);
+    }
+    let steps = (span / spacing).floor();
+    if !steps.is_finite() || steps < 0.0 || steps >= MAX_GRID_CELLS as f64 {
+        return Err(GridError::StorageBudgetExceeded);
+    }
+    Ok(steps as usize + 1)
+}
