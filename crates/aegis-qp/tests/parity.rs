@@ -1,5 +1,5 @@
 use aegis_linalg::Mat;
-use aegis_qp::QpProblem;
+use aegis_qp::{AdmmBounds, AdmmIterates, AdmmPrimal, QpProblem};
 
 const SEED: u32 = 0x5041_5231;
 
@@ -37,14 +37,45 @@ fn seeded_problem(state: &mut u32) -> QpProblem<2, 3> {
     }
 }
 
+fn objective(problem: &QpProblem<2, 3>, x: &Mat<2, 1>) -> f64 {
+    let (x0, x1) = (x.data[0][0], x.data[1][0]);
+    let h = problem.h.data;
+    let quad = h[0][0] * x0 * x0 + 2.0 * h[0][1] * x0 * x1 + h[1][1] * x1 * x1;
+    0.5 * quad + problem.c.data[0][0] * x0 + problem.c.data[1][0] * x1
+}
+
 #[test]
-fn seeded_problems_are_well_conditioned() {
+fn seeded_problems_agree_with_active_set() {
     let mut state = SEED;
-    for _ in 0..16 {
+    for case in 0..16 {
         let problem = seeded_problem(&mut state);
-        let det = problem.h.data[0][0] * problem.h.data[1][1]
-            - problem.h.data[0][1] * problem.h.data[1][0];
-        assert!(det > 8.0);
-        assert!(problem.b.data.iter().all(|[bound]| *bound > 0.0));
+        let reference = problem.solve_active_set(0, 16).unwrap_or_else(|error| {
+            panic!("seed {SEED:#010x}, first failing case {case}: {error:?}")
+        });
+        let bounds = AdmmBounds {
+            lower: Mat {
+                data: [[f64::NEG_INFINITY]; 3],
+            },
+            upper: problem.b,
+        };
+        let initial = AdmmIterates {
+            x: Mat { data: [[0.0]; 2] },
+            z: Mat { data: [[0.0]; 3] },
+            u: Mat { data: [[0.0]; 3] },
+        };
+        let solved =
+            AdmmPrimal::default().solve(&problem, &bounds, (1.0, 1.0), 1e-6, 2_000, initial);
+        let solution = solved.unwrap_or_else(|error| {
+            panic!("seed {SEED:#010x}, first failing case {case}: {error:?}")
+        });
+        let dx = solution.iterates.x.data[0][0] - reference.primal.data[0][0];
+        let dy = solution.iterates.x.data[1][0] - reference.primal.data[1][0];
+        let cost = (objective(&problem, &solution.iterates.x)
+            - objective(&problem, &reference.primal))
+            .abs();
+        assert!(
+            dx.abs().max(dy.abs()) <= 1e-5 && cost <= 1e-5,
+            "seed {SEED:#010x}, first failing case {case}: {problem:?}"
+        );
     }
 }
