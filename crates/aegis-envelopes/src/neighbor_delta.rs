@@ -57,6 +57,24 @@ impl<const N: usize> NeighborTable<N> {
             None => false,
         })
     }
+
+    /// Writes a finite nonnegative dual into an occupied slot.
+    pub fn set_multiplier(&mut self, index: usize, value: f64) -> Result<(), NeighborDeltaError> {
+        match self.slot(index) {
+            Some(mut row) => {
+                if !value.is_finite() {
+                    return Err(NeighborDeltaError::NonFiniteMultiplier { index });
+                }
+                if value < 0.0 {
+                    return Err(NeighborDeltaError::NegativeMultiplier { index });
+                }
+                row.multiplier = value;
+                self.slots[index] = Some(row);
+                Ok(())
+            }
+            None => Err(NeighborDeltaError::EmptySlot { index }),
+        }
+    }
 }
 
 /// Builds a persistent table from the first neighbor snapshot.
