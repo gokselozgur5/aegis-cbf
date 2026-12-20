@@ -201,3 +201,24 @@ fn zero_max_age_keeps_equal_timestamps_fresh() {
         SampleAge::Fresh
     );
 }
+
+#[test]
+fn stale_neighborhood_keeps_unknown_proximity_and_is_not_clear() {
+    let stale = [timed(2, 2.0, 7.0), timed(5, 5.0, 11.0)];
+    let neighborhood = track::<4>(&stale, 10.0, 2.0).unwrap();
+    assert_eq!(neighborhood.count(), 2);
+    assert_eq!(
+        neighborhood.row(0),
+        Some(aged(2, 2.0, 7.0, SampleAge::Expired))
+    );
+    assert_eq!(
+        neighborhood.row(1),
+        Some(aged(5, 5.0, 11.0, SampleAge::Future))
+    );
+    assert_eq!(neighborhood.proximity(), Proximity::Unknown);
+    assert!(!neighborhood.clear_space());
+    assert_eq!(
+        neighborhood.row(0).unwrap().sample.position,
+        [2.0, 0.0, 0.0]
+    );
+}
