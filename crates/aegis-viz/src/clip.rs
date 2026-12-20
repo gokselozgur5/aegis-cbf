@@ -237,7 +237,7 @@ fn is_feasible(halfspaces: &[HalfSpace]) -> Result<bool, ClipError> {
         return Ok(!enumerate_vertices(halfspaces)?.is_empty());
     }
     if basis.is_empty() {
-        return Ok(true);
+        return Ok(halfspaces.iter().all(|row| row.offset >= -FEAS_TOL));
     }
     let mut reduced = Vec::with_capacity(halfspaces.len());
     for row in halfspaces {
