@@ -68,4 +68,14 @@ fn combined_faults_use_isolated_host_fixtures() {
         size_of_val(&input),
         size_of_val(&UNCHANGED),
     );
+
+    let (workspace, mut input) = host_fixture();
+    input.lower[0] = 3.;
+    rejected(
+        core::ptr::null(),
+        size_of_val(&workspace) - 1,
+        &input,
+        size_of_val(&input),
+        size_of_val(&UNCHANGED) - 1,
+    );
 }
