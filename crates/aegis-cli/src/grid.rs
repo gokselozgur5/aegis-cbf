@@ -161,4 +161,9 @@ impl Grid {
         }
         Ok(index)
     }
+
+    /// Enumerates every node of this grid in linear-index order.
+    pub fn samples(&self) -> Result<Vec<Vec<f64>>, GridError> {
+        (0..self.cells).map(|index| self.point(index)).collect()
+    }
 }
