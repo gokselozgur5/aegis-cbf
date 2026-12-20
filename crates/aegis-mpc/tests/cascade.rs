@@ -85,3 +85,42 @@ fn hard_filter(state: f64, nominal: f64) -> f64 {
     );
     nominal.clamp(lower, upper)
 }
+
+fn first_violation(sample: usize, state: f64, input: f64) -> Option<String> {
+    if state.abs() > X_MAX + TOL {
+        Some(format!(
+            "sample {sample} state {state} input {input} exceeds |x| <= {X_MAX}"
+        ))
+    } else if input.abs() > U_MAX + TOL {
+        Some(format!(
+            "sample {sample} state {state} input {input} exceeds |u| <= {U_MAX}"
+        ))
+    } else {
+        None
+    }
+}
+
+struct Trace {
+    states: [f64; STEPS + 1],
+    inputs: [f64; STEPS],
+}
+
+fn rollout(initial: f64, reference: f64, filter: bool) -> Trace {
+    let mut receding = controller(reference);
+    let mut states = [0.0; STEPS + 1];
+    let mut inputs = [0.0; STEPS];
+    states[0] = initial;
+    let mut state = initial;
+    for sample in 0..STEPS {
+        let nominal = receding.advance(&scalar(state)).unwrap().data[0][0];
+        let input = if filter {
+            hard_filter(state, nominal)
+        } else {
+            nominal
+        };
+        inputs[sample] = input;
+        state = independent_step(state, input);
+        states[sample + 1] = state;
+    }
+    Trace { states, inputs }
+}
