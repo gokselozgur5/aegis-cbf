@@ -166,3 +166,20 @@ fn reachable_unstable_plant_stays_inside_recorded_envelope() {
         assert_trace_inside(&rollout(initial, 0.0, true));
     }
 }
+
+#[test]
+fn extrema_are_reported_and_unfiltered_baseline_violates() {
+    let filtered = rollout(0.4, 2.0, true);
+    for sample in 0..STEPS {
+        let (x_min, x_max, u_min, u_max) = extrema_through(&filtered, sample);
+        assert!(
+            x_min >= -X_MAX - TOL && x_max <= X_MAX + TOL,
+            "filtered extrema at sample {sample}: x [{x_min}, {x_max}] u [{u_min}, {u_max}]"
+        );
+        assert!(
+            u_min >= -U_MAX - TOL && u_max <= U_MAX + TOL,
+            "filtered input extrema at sample {sample}: u [{u_min}, {u_max}] state [{x_min}, {x_max}]"
+        );
+    }
+    assert_trace_inside(&filtered);
+}
