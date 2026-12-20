@@ -432,13 +432,13 @@ where
 {
     let mut next_controls = [zero_vec(); H];
     let mut state = *initial;
-    for step in 0..controls.len() {
+    for (step, nominal) in controls.iter().enumerate() {
         let dx = residual(&state, &stage_state(initial, states, step))?;
         let correction = add_vec(
             scale_vec(&feedforward[step], alpha)?,
             &gains[step].matmul(&dx).map_err(map_num)?,
         )?;
-        let control = add_vec(controls[step], &correction)?;
+        let control = add_vec(*nominal, &correction)?;
         next_controls[step] = control;
         state = model.step(&state, &control)?;
         finite_mat(&state)?;
