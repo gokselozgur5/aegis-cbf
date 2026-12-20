@@ -304,3 +304,34 @@ fn closest_triangle_edges(simplex: &Simplex) -> Result<ClosestFeature, SimplexEr
     let bc = closest_pair(simplex, 1, 2)?;
     closer_feature(closer_feature(ab, ac)?, bc)
 }
+
+fn triangle_interior(
+    simplex: &Simplex,
+    dots: &TriangleDots,
+) -> Result<ClosestFeature, SimplexError> {
+    let va = dots.d3 * dots.d6 - dots.d5 * dots.d4;
+    let vb = dots.d5 * dots.d2 - dots.d1 * dots.d6;
+    let vc = dots.d1 * dots.d4 - dots.d3 * dots.d2;
+    let denom = va + vb + vc;
+    if !(denom > 0.0) || !denom.is_finite() {
+        return closest_triangle_edges(simplex);
+    }
+    let v = vb / denom;
+    let w = vc / denom;
+    let u = 1.0 - v - w;
+    if ![u, v, w].iter().all(|weight| weight.is_finite()) {
+        return Err(SimplexError::NonFiniteResult);
+    }
+    pack_feature(simplex, [u, v, w, 0.0])
+}
+
+fn closest_triangle(simplex: &Simplex) -> Result<ClosestFeature, SimplexError> {
+    if let Some(feature) = collapse_triangle(simplex)? {
+        return Ok(feature);
+    }
+    let dots = triangle_dots(simplex)?;
+    if let Some(feature) = triangle_vertex_or_edge(simplex, &dots)? {
+        return Ok(feature);
+    }
+    triangle_interior(simplex, &dots)
+}
