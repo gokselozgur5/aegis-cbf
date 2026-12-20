@@ -1,6 +1,6 @@
 //! Maps actuator box rows back to the original axis and bound side.
 
-use crate::boxbounds::{BoxBounds, BoxBoundsError};
+use crate::boxbounds::{validate_limits, BoxBounds, BoxBoundsError};
 
 /// Inclusive actuator bound selected by a row or an active component.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -125,4 +125,38 @@ pub fn map_reduced_row<const N: usize, const K: usize>(
 ) -> Result<RowBound, BoxMapError> {
     validate_reduced_axes::<N, K>(axes)?;
     map_coefficients(coefficients, axes, row)
+}
+
+/// Identifies the active bound of one component from asymmetric limits.
+pub fn active_bound(
+    value: f64,
+    lower: f64,
+    upper: f64,
+    axis: usize,
+) -> Result<ActiveBound, BoxMapError> {
+    validate_limits(axis, lower, upper).map_err(BoxMapError::ActuatorBounds)?;
+    if !value.is_finite() {
+        return Err(BoxMapError::NonFiniteCommand { axis });
+    }
+    let lower_active = value <= lower;
+    let upper_active = value >= upper;
+    Ok(match (lower_active, upper_active) {
+        (true, true) => ActiveBound::Fixed,
+        (true, false) => ActiveBound::Lower,
+        (false, true) => ActiveBound::Upper,
+        (false, false) => ActiveBound::Interior,
+    })
+}
+
+/// Identifies the active bound of every component independently.
+pub fn active_bounds<const N: usize>(
+    command: [f64; N],
+    lower: [f64; N],
+    upper: [f64; N],
+) -> Result<[ActiveBound; N], BoxMapError> {
+    let mut sides = [ActiveBound::Interior; N];
+    for axis in 0..N {
+        sides[axis] = active_bound(command[axis], lower[axis], upper[axis], axis)?;
+    }
+    Ok(sides)
 }
