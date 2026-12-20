@@ -96,3 +96,33 @@ fn overflow_or_capacity_returns_before_pointer_conversion() {
     assert_eq!(status, ShieldStatus::InvalidInput as i32);
     assert_eq!(output, UNCHANGED);
 }
+
+#[test]
+fn maximum_width_c_lengths_leave_output_untouched() {
+    let workspace = ShieldWorkspace::default();
+    let input = blank_input();
+    let mut output = UNCHANGED;
+    let wb = size_of::<ShieldWorkspace>();
+    let ib = size_of::<ShieldInput>();
+    let ob = size_of::<[f64; 4]>();
+
+    for (workspace_bytes, input_bytes, output_bytes) in [
+        (usize::MAX, ib, ob),
+        (wb, usize::MAX, ob),
+        (wb, ib, usize::MAX),
+    ] {
+        // SAFETY: Rejected lengths must fail before pointer conversion or writes.
+        let status = unsafe {
+            aegis_shield_step(
+                &workspace,
+                workspace_bytes,
+                &input,
+                input_bytes,
+                output.as_mut_ptr(),
+                output_bytes,
+            )
+        };
+        assert_eq!(status, ShieldStatus::InvalidInput as i32);
+        assert_eq!(output, UNCHANGED);
+    }
+}
