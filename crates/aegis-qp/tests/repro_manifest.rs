@@ -1,5 +1,28 @@
+use aegis_linalg::Mat;
+use aegis_qp::QpProblem;
 use std::env;
 use std::process::Command;
+
+const PHASE_ONE: usize = 0;
+const MAX_ITER: usize = 3;
+
+fn fixture() -> QpProblem<2, 3> {
+    QpProblem {
+        h: Mat {
+            data: [[1.0, 0.0], [0.0, 1.0]],
+        },
+        c: Mat {
+            data: [[-2.0], [-2.0]],
+        },
+        a: Mat {
+            data: [[1.0, 0.0], [2.0, 0.0], [0.0, 1.0]],
+        },
+        b: Mat {
+            data: [[1.0], [2.0], [1.0]],
+        },
+        active_rows: 3,
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct BuildMetadata {
@@ -48,6 +71,13 @@ fn records_compiler_target_and_arithmetic_options() {
     let meta = host_metadata();
     assert!(metadata_ready(&meta), "missing build metadata: {meta:?}");
     println!("target={} arithmetic={}", meta.target, meta.arithmetic);
+}
+
+#[test]
+fn passing_fixture_solves_within_the_iteration_bound() {
+    let solution = fixture().solve_active_set(PHASE_ONE, MAX_ITER).unwrap();
+    assert_eq!(solution.primal.data, [[1.0], [1.0]]);
+    assert!(solution.residuals.passes());
 }
 
 #[test]
