@@ -89,7 +89,10 @@ fn quadratic<const N: usize>(delta: &ColVec<N>, weight: &Mat<N, N>) -> Result<f6
     }
 }
 
-fn residual<const N: usize>(value: &ColVec<N>, reference: &ColVec<N>) -> Result<ColVec<N>, IlqrError> {
+fn residual<const N: usize>(
+    value: &ColVec<N>,
+    reference: &ColVec<N>,
+) -> Result<ColVec<N>, IlqrError> {
     let mut delta = *value;
     for ([entry], [target]) in delta.data.iter_mut().zip(reference.data) {
         *entry -= target;
@@ -288,9 +291,9 @@ fn expand_action<const NX: usize, const NU: usize>(
 
 fn damp_control<const NU: usize>(quu: &Mat<NU, NU>, mu: f64) -> Result<Mat<NU, NU>, IlqrError> {
     let mut damped = *quu;
-    for index in 0..NU {
-        damped.data[index][index] += mu;
-        if !damped.data[index][index].is_finite() {
+    for (index, row) in damped.data.iter_mut().enumerate() {
+        row[index] += mu;
+        if !row[index].is_finite() {
             return Err(IlqrError::NonFinite);
         }
     }
@@ -479,9 +482,7 @@ where
     Ok(None)
 }
 
-fn pack_controls<const NU: usize, const H: usize>(
-    controls: &[ColVec<NU>],
-) -> [ColVec<NU>; H] {
+fn pack_controls<const NU: usize, const H: usize>(controls: &[ColVec<NU>]) -> [ColVec<NU>; H] {
     let mut packed = [zero_vec(); H];
     packed[..controls.len()].copy_from_slice(controls);
     packed
