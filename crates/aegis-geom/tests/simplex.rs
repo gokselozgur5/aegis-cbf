@@ -188,4 +188,38 @@ fn rejects_invalid_simplices_and_reduces_an_exterior_tetra_face() {
         reduce_simplex(&nonfinite),
         Err(SimplexError::NonFiniteInput)
     );
+
+    let vertex_edge = simplex(
+        [
+            vec3(1.0, 2.0, 0.0),
+            vec3(2.0, 2.0, 0.0),
+            vec3(0.0, 0.0, 0.0),
+            vec3(0.0, 0.0, 0.0),
+        ],
+        2,
+    );
+    let vertex_edge_feature = reduce_simplex(&vertex_edge).expect("edge vertex");
+    assert_feature(
+        &vertex_edge,
+        &vertex_edge_feature,
+        [1.0, 0.0, 0.0, 0.0],
+        vec3(1.0, 2.0, 0.0),
+    );
+
+    let exterior = simplex(
+        [
+            vec3(1.0, 0.0, 1.0),
+            vec3(-1.0, 1.0, 1.0),
+            vec3(-1.0, -1.0, 1.0),
+            vec3(0.0, 0.0, 2.0),
+        ],
+        4,
+    );
+    let exterior_feature = reduce_simplex(&exterior).expect("exterior tetra");
+    assert_feature(
+        &exterior,
+        &exterior_feature,
+        [0.5, 0.25, 0.25, 0.0],
+        vec3(0.0, 0.0, 1.0),
+    );
 }
