@@ -7,12 +7,17 @@ use std::fs;
 use std::io;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::PathBuf;
+use std::process::{Command, Output};
 
 enum ConsumerError {
     Io(io::Error),
     Launch {
         stage: &'static str,
         error: io::Error,
+    },
+    Command {
+        stage: &'static str,
+        output: Output,
     },
 }
 
@@ -21,6 +26,13 @@ impl fmt::Debug for ConsumerError {
         match self {
             Self::Io(error) => write!(formatter, "consumer filesystem operation failed: {error}"),
             Self::Launch { stage, error } => write!(formatter, "{stage}: {error}"),
+            Self::Command { stage, output } => write!(
+                formatter,
+                "{stage} failed ({})\n{}{}",
+                output.status,
+                String::from_utf8_lossy(&output.stderr),
+                String::from_utf8_lossy(&output.stdout),
+            ),
         }
     }
 }
@@ -56,6 +68,29 @@ impl Drop for Scratch {
     }
 }
 
+fn run(stage: &'static str, command: &mut Command) -> Result<Output, ConsumerError> {
+    let output = command
+        .output()
+        .map_err(|error| ConsumerError::Launch { stage, error })?;
+    if output.status.success() {
+        Ok(output)
+    } else {
+        Err(ConsumerError::Command { stage, output })
+    }
+}
+
+fn compiler(scratch: &Scratch) -> Command {
+    let mut cc = Command::new(std::env::var_os("CC").unwrap_or_else(|| "cc".into()));
+    cc.current_dir(&scratch.0).env("TMPDIR", &scratch.0).args([
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-pedantic",
+    ]);
+    cc
+}
+
 #[test]
 fn consumer_errors_preserve_the_failing_stage() {
     let error = ConsumerError::Launch {
@@ -70,4 +105,19 @@ fn consumer_errors_preserve_the_failing_stage() {
 fn private_scratch_directory_is_created() {
     let scratch = Scratch::new().expect("create consumer scratch directory");
     assert!(scratch.0.is_dir());
+}
+
+#[test]
+fn host_compiler_builds_a_c11_translation_unit() -> Result<(), ConsumerError> {
+    let scratch = Scratch::new()?;
+    fs::write(scratch.0.join("empty.c"), "int main(void) { return 0; }\n")?;
+    run(
+        "compile empty C unit",
+        compiler(&scratch).args(["empty.c", "-o", "empty"]),
+    )?;
+    run(
+        "execute empty C unit",
+        &mut Command::new(scratch.0.join("empty")),
+    )?;
+    Ok(())
 }
