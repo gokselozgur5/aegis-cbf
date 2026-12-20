@@ -46,3 +46,39 @@ fn stops_only_when_both_residuals_meet_tolerance() {
     assert!((solution.residuals.primal - primal).abs() < 1e-12);
     assert!((solution.residuals.dual - dual).abs() < 1e-12);
 }
+
+#[test]
+fn reports_iteration_limit_when_one_residual_remains_large() {
+    use aegis_qp::AdmmSolveError;
+
+    let problem = QpProblem {
+        h: col(2.0),
+        c: col(-3.0),
+        a: col(2.0),
+        b: col(1.0),
+        active_rows: 1,
+    };
+    let bounds = AdmmBounds {
+        lower: col(f64::NEG_INFINITY),
+        upper: problem.b,
+    };
+    let initial = AdmmIterates {
+        x: col(0.0),
+        z: col(0.0),
+        u: col(0.0),
+    };
+    let x = (0.5 * 0.0 + 3.0 + 6.0 * 0.0 - 6.0 * 0.0) / 14.5;
+    let z = (2.0 * x + 0.0).min(1.0);
+    let primal = (2.0 * x - z).abs();
+    let dual = (6.0 * (z - 0.0)).abs();
+    assert!(primal <= 1e-6);
+    assert!(dual > 1e-6);
+    match AdmmPrimal::default().solve(&problem, &bounds, 3.0, 0.5, 1e-6, 1, initial) {
+        Err(AdmmSolveError::IterationLimitReached { residuals }) => {
+            assert!((residuals.primal - primal).abs() < 1e-12);
+            assert!((residuals.dual - dual).abs() < 1e-12);
+            assert!(residuals.dual > 1e-6);
+        }
+        other => panic!("expected iteration limit, got {other:?}"),
+    }
+}
