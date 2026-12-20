@@ -174,7 +174,7 @@ fn closest_edge(simplex: &Simplex) -> Result<ClosestFeature, SimplexError> {
     }
     let ab = sub(b, a)?;
     let denom = dot(&ab, &ab)?;
-    if !(denom > 0.0) {
+    if !denom.is_finite() || denom <= 0.0 {
         return closest_vertex(simplex);
     }
     let t = -dot(a, &ab)? / denom;
@@ -313,7 +313,7 @@ fn triangle_interior(
     let vb = dots.d5 * dots.d2 - dots.d1 * dots.d6;
     let vc = dots.d1 * dots.d4 - dots.d3 * dots.d2;
     let denom = va + vb + vc;
-    if !(denom > 0.0) || !denom.is_finite() {
+    if !denom.is_finite() || denom <= 0.0 {
         return closest_triangle_edges(simplex);
     }
     let v = vb / denom;
@@ -370,7 +370,7 @@ fn origin_same_side(
 ) -> Result<bool, SimplexError> {
     let normal = cross(&sub(b, a)?, &sub(c, a)?)?;
     let area_sq = dot(&normal, &normal)?;
-    if !(area_sq > 0.0) {
+    if !area_sq.is_finite() || area_sq <= 0.0 {
         return Ok(false);
     }
     let side_opposite = dot(&normal, &sub(opposite, a)?)?;
@@ -393,7 +393,7 @@ fn tetra_weights(simplex: &Simplex) -> Result<Option<[f64; 4]>, SimplexError> {
     let v2 = sub(&simplex.points[3], a)?;
     let rhs = scale(a, -1.0)?;
     let denom = dot(&v0, &cross(&v1, &v2)?)?;
-    if !(denom.abs() > 0.0) {
+    if !denom.is_finite() || denom == 0.0 {
         return Ok(None);
     }
     let u = dot(&rhs, &cross(&v1, &v2)?)? / denom;
