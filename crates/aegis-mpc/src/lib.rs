@@ -14,7 +14,7 @@ pub use bounds::{BoxBounds, CondensedBounds};
 pub use condense::{AffineState, CondenseError, PredictionMap};
 pub use cost::{CondensedCost, TrackingTerm};
 pub use ilqr::{
-    DiscreteDynamics, IlqrError, IlqrLimits, IlqrSolution, IlqrStatus, QuadraticCost,
+    iterative_lqr, DiscreteDynamics, IlqrError, IlqrLimits, IlqrSolution, IlqrStatus, QuadraticCost,
 };
 pub use lqr::{finite_horizon_lqr, LqrError, LqrSolution, LqrStage};
 pub use model::{LinearModel, PredictionError};

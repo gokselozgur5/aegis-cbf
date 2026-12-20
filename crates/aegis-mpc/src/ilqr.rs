@@ -558,8 +558,7 @@ where
     let horizon = controls.len();
     let (mut states, mut current) = rollout(model, initial, &packed[..horizon], cost)?;
     let mut best = (packed, states, current);
-    let mut status = IlqrStatus::BackwardLimit;
-    let mut iterations = 0;
+    let (mut status, mut iterations) = (IlqrStatus::BackwardLimit, 0);
     while iterations < limits.max_backward {
         iterations += 1;
         match improve_once(
@@ -585,8 +584,8 @@ where
         }
     }
     Ok(IlqrSolution {
-        states: best.1,
         controls: best.0,
+        states: best.1,
         cost: best.2,
         iterations,
         status,
