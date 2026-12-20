@@ -5,6 +5,7 @@
 #[allow(unsafe_code)]
 mod entry;
 
+mod conversion;
 mod input;
 mod layout;
 mod shield;
