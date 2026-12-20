@@ -24,6 +24,32 @@ fn fixture() -> QpProblem<2, 3> {
     }
 }
 
+fn mix(hash: &mut u64, bytes: &[u8]) {
+    for &byte in bytes {
+        *hash ^= u64::from(byte);
+        *hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+}
+
+fn fixture_hash(problem: &QpProblem<2, 3>) -> u64 {
+    let mut hash = 0xcbf2_9ce4_8422_2325;
+    for value in problem
+        .h
+        .data
+        .iter()
+        .flatten()
+        .chain(problem.c.data.iter().flatten())
+        .chain(problem.a.data.iter().flatten())
+        .chain(problem.b.data.iter().flatten())
+    {
+        mix(&mut hash, &value.to_bits().to_le_bytes());
+    }
+    mix(&mut hash, &problem.active_rows.to_le_bytes());
+    mix(&mut hash, &PHASE_ONE.to_le_bytes());
+    mix(&mut hash, &MAX_ITER.to_le_bytes());
+    hash
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct BuildMetadata {
     target: String,
@@ -78,6 +104,14 @@ fn passing_fixture_solves_within_the_iteration_bound() {
     let solution = fixture().solve_active_set(PHASE_ONE, MAX_ITER).unwrap();
     assert_eq!(solution.primal.data, [[1.0], [1.0]]);
     assert!(solution.residuals.passes());
+}
+
+#[test]
+fn records_a_stable_fixture_hash() {
+    let hash = fixture_hash(&fixture());
+    assert_eq!(hash, fixture_hash(&fixture()));
+    assert_ne!(hash, 0);
+    println!("fixture_hash={hash:#018x}");
 }
 
 #[test]
