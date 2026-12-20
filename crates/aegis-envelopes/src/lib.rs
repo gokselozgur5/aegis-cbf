@@ -3,6 +3,7 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+pub mod box_map;
 pub mod boxbounds;
 pub mod compose;
 pub mod cones;
