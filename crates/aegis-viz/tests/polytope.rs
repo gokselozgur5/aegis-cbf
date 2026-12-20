@@ -175,6 +175,21 @@ fn acceptance_empty_degenerate_and_unbounded_emit_no_faces() {
     assert!(conflict_volume.vertices.is_empty());
     assert!(conflict_volume.faces.is_empty());
 
+    let tiny_conflict = [
+        HalfSpace {
+            normal: [1.0e-12, 0.0, 0.0],
+            offset: -1.0,
+        },
+        HalfSpace {
+            normal: [-1.0e-12, 0.0, 0.0],
+            offset: -1.0,
+        },
+    ];
+    let tiny_conflict_volume = clip_halfspaces(&tiny_conflict).unwrap();
+    assert_eq!(tiny_conflict_volume.kind, VolumeKind::Empty);
+    assert!(tiny_conflict_volume.vertices.is_empty());
+    assert!(tiny_conflict_volume.faces.is_empty());
+
     let mut degenerate_rows = cube.to_vec();
     degenerate_rows.push(HalfSpace {
         normal: [1.0, 0.0, 0.0],
