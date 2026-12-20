@@ -9,6 +9,7 @@ pub mod compose;
 pub mod cones;
 pub mod local;
 pub mod neighbors;
+pub mod pair_report;
 pub mod planes;
 pub mod share;
 pub mod slew;
