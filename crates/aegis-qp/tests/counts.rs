@@ -270,7 +270,7 @@ fn independent_admm_records_seeded_outer_counts() {
         };
         worst = worst.max(count);
     }
-    assert!(worst >= 2 && worst <= ADMM_CAP, "worst ADMM {worst}");
+    assert!((2..=ADMM_CAP).contains(&worst), "worst ADMM {worst}");
 }
 
 #[test]
