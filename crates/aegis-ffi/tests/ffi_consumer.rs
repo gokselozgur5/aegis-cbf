@@ -200,6 +200,42 @@ fn link_frozen_consumer(scratch: &Scratch, frozen: &PathBuf) -> Result<(), Consu
     Ok(())
 }
 
+const CONSUMER: &str = r#"
+#include "aegis.h"
+#include <stdio.h>
+
+int main(void) {
+    printf("size workspace %zu\nsize input %zu\nsize output %zu\n",
+           sizeof(ShieldWorkspace), sizeof(ShieldInput), (size_t)4 * sizeof(double));
+    const ShieldWorkspace workspace = {.h = {{2}, {0, 2}, {0, 0, 2}, {0, 0, 0, 2}}};
+    const ShieldInput input = {
+        .nominal = {1, 0.5, 0, -0.5}, .lower = {-2, -2, -2, -2}, .upper = {2, 2, 2, 2},
+        .braking = {-0.5, 0.25, 0, 0.5}, .phase_one_budget = 32, .iteration_budget = 32
+    };
+    double out[4] = {99, 98, 97, 96};
+    AegisStatus status = aegis_shield_step(
+        &workspace, sizeof workspace, &input, sizeof input, out, sizeof out);
+    if (status != AEGIS_STATUS_OPTIMAL) {
+        fprintf(stderr, "optimal: first mismatch status %d\n", (int)status);
+        return 1;
+    }
+    printf("%d optimal\n", (int)status);
+    return 0;
+}
+"#;
+
+fn compile_frozen_object(scratch: &Scratch, frozen: &PathBuf) -> Result<(), ConsumerError> {
+    fs::write(scratch.0.join("consumer.c"), CONSUMER)?;
+    run(
+        "compile frozen consumer object",
+        compiler(scratch)
+            .arg("-I")
+            .arg(frozen)
+            .args(["-c", "consumer.c", "-o", "consumer.o"]),
+    )?;
+    Ok(())
+}
+
 #[test]
 fn consumer_errors_preserve_the_failing_stage() {
     let error = ConsumerError::Launch {
@@ -236,17 +272,7 @@ fn host_compiler_builds_a_c11_translation_unit() -> Result<(), ConsumerError> {
 fn frozen_header_compiles_an_independent_consumer_object() -> Result<(), ConsumerError> {
     let scratch = Scratch::new()?;
     let frozen = write_frozen_header(&scratch)?;
-    fs::write(
-        scratch.0.join("consumer.c"),
-        "#include \"aegis.h\"\nint main(void) { return (int)sizeof(ShieldWorkspace); }\n",
-    )?;
-    run(
-        "compile frozen consumer object",
-        compiler(&scratch)
-            .arg("-I")
-            .arg(&frozen)
-            .args(["-c", "consumer.c", "-o", "consumer.o"]),
-    )?;
+    compile_frozen_object(&scratch, &frozen)?;
     assert!(scratch.0.join("consumer.o").is_file());
     compile_candidate_libraries(&scratch)?;
     link_frozen_consumer(&scratch, &frozen)?;
