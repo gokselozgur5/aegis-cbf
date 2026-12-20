@@ -342,6 +342,40 @@ fn stack_bytes(instr: &str) -> Option<usize> {
     }
 }
 
+fn insn(line: &str) -> &str {
+    line.split_once(':')
+        .map(|(_, rest)| rest.trim())
+        .unwrap_or("")
+}
+
+fn prologue_frames(disasm: &str) -> Vec<(String, usize)> {
+    let mut frames = Vec::new();
+    let mut current = None;
+    let mut open = false;
+    for line in disasm.lines() {
+        if let Some(name) = function_label(line) {
+            if let Some(frame) = current.take() {
+                frames.push(frame);
+            }
+            current = Some((name, 0usize));
+            open = true;
+        } else if open {
+            let instr = insn(line);
+            if let Some((_, size)) = current.as_mut() {
+                if let Some(bytes) = stack_bytes(instr) {
+                    *size += bytes;
+                } else if instr != "mov\tr7, sp" && !instr.is_empty() {
+                    open = false;
+                }
+            }
+        }
+    }
+    if let Some(frame) = current {
+        frames.push(frame);
+    }
+    frames
+}
+
 fn cfa_extent(line: &str) -> usize {
     line.split(|c: char| !(c.is_ascii_digit() || c == '+' || c == '-'))
         .filter_map(|token| token.strip_prefix(['+', '-'])?.parse().ok())
@@ -362,6 +396,17 @@ fn reads_stack_bytes_from_push_and_sp_adjustments() {
     assert_eq!(stack_bytes("sub\tsp, #0xd0"), Some(0xd0));
     assert_eq!(stack_bytes("sub.w\tsp, sp, #0x6a8"), Some(0x6a8));
     assert_eq!(stack_bytes("sub.w\tr12, r1, #0x433"), None);
+}
+
+#[test]
+fn sums_prologue_stack_allocation_for_each_function() {
+    let disasm = "\
+00025b40 <probe_solve>:\n\
+   25b40:\tpush\t{r7, lr}\n\
+   25b42:\tmov\tr7, sp\n\
+   25b44:\tsub\tsp, #0xd0\n\
+   25ba2:\tbl\t0x20638 <solve>\n";
+    assert_eq!(prologue_frames(disasm), vec![("probe_solve".into(), 216)]);
 }
 
 #[test]
