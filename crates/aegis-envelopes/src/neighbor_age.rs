@@ -1,6 +1,6 @@
 //! Timed neighbor samples classified against simulated time.
 
-use crate::neighbors::{NeighborError, NeighborSample};
+use crate::neighbors::{assemble, NeighborError, NeighborSample};
 
 /// One neighbor sample with a finite simulated timestamp.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -142,4 +142,42 @@ fn reject_track_inputs<const N: usize>(
         }
     }
     Ok(())
+}
+
+/// Classifies timed neighbor samples into a dense identity-ordered neighborhood.
+pub fn track<const N: usize>(
+    samples: &[TimedSample],
+    now: f64,
+    max_age: f64,
+) -> Result<AgeNeighborhood<N>, NeighborAgeError> {
+    reject_track_inputs::<N>(samples, now, max_age)?;
+    let placeholder = NeighborSample {
+        id: 0,
+        position: [0.0; 3],
+        velocity: [0.0; 3],
+    };
+    let mut untimed = [placeholder; N];
+    for (slot, timed) in untimed.iter_mut().zip(samples.iter()) {
+        *slot = timed.sample;
+    }
+    let set = assemble::<N>(&untimed[..samples.len()]).map_err(NeighborAgeError::Neighbor)?;
+    let mut neighborhood = AgeNeighborhood {
+        rows: [None; N],
+        count: 0,
+    };
+    for dest in neighborhood.rows.iter_mut() {
+        let Some(sample) = set.row(neighborhood.count) else {
+            break;
+        };
+        let Some(timed) = timed_with_id(samples, sample.id) else {
+            return Err(NeighborAgeError::Neighbor(NeighborError::CapacityExceeded));
+        };
+        *dest = Some(AgedNeighbor {
+            sample,
+            timestamp: timed.timestamp,
+            age: classify(timed.timestamp, now, max_age),
+        });
+        neighborhood.count += 1;
+    }
+    Ok(neighborhood)
 }
