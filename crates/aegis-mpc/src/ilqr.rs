@@ -453,6 +453,9 @@ struct Search<'a, const NX: usize, const NU: usize, const H: usize> {
     cost: &'a QuadraticCost<NX, NU>,
 }
 
+type LineSearchStep<const NX: usize, const NU: usize, const H: usize> =
+    ([ColVec<NU>; H], [ColVec<NX>; H], f64);
+
 fn line_search<M, const NX: usize, const NU: usize, const H: usize>(
     model: &M,
     search: &Search<'_, NX, NU, H>,
@@ -460,7 +463,7 @@ fn line_search<M, const NX: usize, const NU: usize, const H: usize>(
     gains: &[Mat<NU, NX>; H],
     current: f64,
     trials: usize,
-) -> Result<Option<([ColVec<NU>; H], [ColVec<NX>; H], f64)>, IlqrError>
+) -> Result<Option<LineSearchStep<NX, NU, H>>, IlqrError>
 where
     M: DiscreteDynamics<NX, NU>,
 {
@@ -536,7 +539,7 @@ fn improve_once<M, const NX: usize, const NU: usize, const H: usize>(
     cost: &QuadraticCost<NX, NU>,
     current: f64,
     trials: usize,
-) -> Result<Option<([ColVec<NU>; H], [ColVec<NX>; H], f64)>, IlqrError>
+) -> Result<Option<LineSearchStep<NX, NU, H>>, IlqrError>
 where
     M: DiscreteDynamics<NX, NU>,
 {
