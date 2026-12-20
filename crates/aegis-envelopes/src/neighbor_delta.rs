@@ -75,3 +75,46 @@ pub fn seed<const N: usize>(
     }
     Ok(table)
 }
+
+fn sample_with_id(samples: &[NeighborSample], id: u32) -> Option<NeighborSample> {
+    samples.iter().copied().find(|sample| sample.id == id)
+}
+
+fn lowest_vacant<const N: usize>(table: &NeighborTable<N>) -> Option<usize> {
+    table.slots.iter().position(Option::is_none)
+}
+
+/// Updates membership from a full next snapshot without moving remaining identities.
+pub fn apply<const N: usize>(
+    table: &mut NeighborTable<N>,
+    samples: &[NeighborSample],
+) -> Result<(), NeighborDeltaError> {
+    assemble::<N>(samples).map_err(NeighborDeltaError::Neighbor)?;
+    let mut next = *table;
+    for index in 0..N {
+        if let Some(row) = next.slots[index] {
+            match sample_with_id(samples, row.sample.id) {
+                Some(sample) => {
+                    next.slots[index] = Some(NeighborRow {
+                        sample,
+                        multiplier: row.multiplier,
+                    });
+                }
+                None => next.slots[index] = None,
+            }
+        }
+    }
+    for sample in samples {
+        if next.slot_of(sample.id).is_none() {
+            let slot = lowest_vacant(&next).ok_or(NeighborDeltaError::Neighbor(
+                NeighborError::CapacityExceeded,
+            ))?;
+            next.slots[slot] = Some(NeighborRow {
+                sample: *sample,
+                multiplier: 0.0,
+            });
+        }
+    }
+    *table = next;
+    Ok(())
+}
