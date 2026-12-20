@@ -141,3 +141,51 @@ where
         Err(IlqrError::NonFinite)
     }
 }
+
+fn add_vec<const N: usize>(left: ColVec<N>, right: &ColVec<N>) -> Result<ColVec<N>, IlqrError> {
+    let mut sum = left;
+    for ([value], [delta]) in sum.data.iter_mut().zip(right.data) {
+        *value += delta;
+        if !value.is_finite() {
+            return Err(IlqrError::NonFinite);
+        }
+    }
+    Ok(sum)
+}
+
+fn scale_vec<const N: usize>(vector: &ColVec<N>, scale: f64) -> Result<ColVec<N>, IlqrError> {
+    let mut scaled = *vector;
+    for [value] in &mut scaled.data {
+        *value *= scale;
+        if !value.is_finite() {
+            return Err(IlqrError::NonFinite);
+        }
+    }
+    Ok(scaled)
+}
+
+fn add_mat<const R: usize, const C: usize>(
+    left: &Mat<R, C>,
+    right: &Mat<R, C>,
+) -> Result<Mat<R, C>, IlqrError> {
+    let mut sum = *left;
+    for (row, other) in sum.data.iter_mut().zip(right.data) {
+        for (value, delta) in row.iter_mut().zip(other) {
+            *value += delta;
+            if !value.is_finite() {
+                return Err(IlqrError::NonFinite);
+            }
+        }
+    }
+    Ok(sum)
+}
+
+fn symmetrize<const N: usize>(matrix: &mut Mat<N, N>) {
+    for row in 0..N {
+        for column in 0..row {
+            let value = 0.5 * (matrix.data[row][column] + matrix.data[column][row]);
+            matrix.data[row][column] = value;
+            matrix.data[column][row] = value;
+        }
+    }
+}
