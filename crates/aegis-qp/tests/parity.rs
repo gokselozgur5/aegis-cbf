@@ -1,5 +1,7 @@
 use aegis_linalg::Mat;
-use aegis_qp::{AdmmBounds, AdmmIterates, AdmmPrimal, AdmmSolveError, QpProblem};
+use aegis_qp::{
+    ActiveSetError, AdmmBounds, AdmmIterates, AdmmPrimal, AdmmSolveError, QpProblem,
+};
 
 const SEED: u32 = 0x5041_5231;
 
@@ -143,5 +145,25 @@ fn separates_infeasible_and_exhausted_runs() {
             assert!(residuals.primal.is_finite() && residuals.dual.is_finite());
         }
         other => panic!("expected exhausted run, got {other:?}"),
+    }
+
+    let infeasible = QpProblem {
+        h: Mat {
+            data: [[1.0, 0.0], [0.0, 1.0]],
+        },
+        c: Mat {
+            data: [[0.0], [0.0]],
+        },
+        a: Mat {
+            data: [[1.0, 0.0], [-1.0, 0.0], [0.0, 1.0]],
+        },
+        b: Mat {
+            data: [[1.0], [-2.0], [1.0]],
+        },
+        active_rows: 3,
+    };
+    match infeasible.solve_active_set(8, 16) {
+        Err(ActiveSetError::FeasibleStart(_)) => {}
+        other => panic!("expected infeasible run, got {other:?}"),
     }
 }
