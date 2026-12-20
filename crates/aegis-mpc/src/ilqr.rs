@@ -432,3 +432,39 @@ where
     }
     Ok(next_controls)
 }
+
+fn line_search<M, const NX: usize, const NU: usize, const H: usize>(
+    model: &M,
+    initial: &ColVec<NX>,
+    states: &[ColVec<NX>; H],
+    controls: &[ColVec<NU>],
+    feedforward: &[ColVec<NU>; H],
+    gains: &[Mat<NU, NX>; H],
+    cost: &QuadraticCost<NX, NU>,
+    current: f64,
+    trials: usize,
+) -> Result<Option<([ColVec<NU>; H], [ColVec<NX>; H], f64)>, IlqrError>
+where
+    M: DiscreteDynamics<NX, NU>,
+{
+    let mut alpha = 1.0;
+    for _ in 0..trials {
+        if let Ok(candidate) =
+            forward_pass(model, initial, states, controls, feedforward, gains, alpha)
+        {
+            let horizon = controls.len();
+            if let Ok((next_states, next_cost)) =
+                rollout(model, initial, &candidate[..horizon], cost)
+            {
+                if next_cost < current {
+                    return Ok(Some((candidate, next_states, next_cost)));
+                }
+            }
+        }
+        alpha *= 0.5;
+        if !alpha.is_finite() || alpha == 0.0 {
+            break;
+        }
+    }
+    Ok(None)
+}
