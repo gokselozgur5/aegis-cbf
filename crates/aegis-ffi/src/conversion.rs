@@ -20,3 +20,28 @@ pub(crate) fn foreign_slice_extent(
     }
     Ok(bytes)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::foreign_slice_extent;
+    use crate::validation::BufferError;
+
+    #[test]
+    fn rejects_products_past_the_host_address_limit() {
+        let element_bytes = 8;
+        let limit = (isize::MAX as usize) / element_bytes;
+        let capacity = isize::MAX as usize;
+        assert!(matches!(
+            foreign_slice_extent(limit as u64, element_bytes, capacity),
+            Ok(bytes) if bytes == limit * element_bytes
+        ));
+        assert!(matches!(
+            foreign_slice_extent(limit as u64 + 1, element_bytes, capacity),
+            Err(BufferError::Length)
+        ));
+        assert!(matches!(
+            foreign_slice_extent(u64::MAX, element_bytes, capacity),
+            Err(BufferError::Length)
+        ));
+    }
+}
