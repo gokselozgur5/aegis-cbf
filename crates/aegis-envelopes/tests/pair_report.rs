@@ -1,5 +1,5 @@
 use aegis_envelopes::local::{decide, snapshot, Body, LocalConfig};
-use aegis_envelopes::pair_report::{report, PairFlag};
+use aegis_envelopes::pair_report::{evaluate_pair, report, PairFlag};
 
 fn body(id: u32, x: f64, vx: f64) -> Body {
     Body {
@@ -40,4 +40,32 @@ fn evaluates_both_accepted_inputs_against_one_shared_pre_step_snapshot() {
         pair.direct,
         2.0 * next_delta * (0.1875 - (-0.1875)) + 3.60140625
     );
+}
+
+#[test]
+fn compares_pair_sum_to_direct_inequality_and_flags_missing_or_inconsistent() {
+    let snap = snapshot::<4>(&[body(1, -1.0, 1.0), body(2, 1.0, -1.0), body(3, 0.0, 0.0)]).unwrap();
+    let decisions = decide::<4, 12>(&snap, &[0, 1, 2], config()).unwrap();
+    let reported = report::<4, 6>(&snap, &decisions, config()).unwrap();
+    for index in 0..reported.count() {
+        let pair = reported.pair(index).unwrap();
+        let sum = pair.contribution_i.unwrap() + pair.contribution_j.unwrap();
+        assert!((sum - pair.direct).abs() <= 1e-7);
+        assert!(pair.direct >= -1e-7);
+        assert_eq!(pair.flag, PairFlag::Consistent);
+    }
+    let left = body(1, -1.0, 1.0);
+    let right = body(2, 1.0, -1.0);
+    let missing = evaluate_pair(left, right, Some([0.1875, 0.0, 0.0]), None, config()).unwrap();
+    assert_eq!(missing.flag, PairFlag::Missing);
+    let bad = evaluate_pair(
+        left,
+        right,
+        Some([2.0, 0.0, 0.0]),
+        Some([-2.0, 0.0, 0.0]),
+        config(),
+    )
+    .unwrap();
+    assert_eq!(bad.flag, PairFlag::Inconsistent);
+    assert!(bad.direct < -1e-7);
 }
