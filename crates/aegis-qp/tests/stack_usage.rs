@@ -241,3 +241,24 @@ fn probe_source_solves_a_fixed_two_variable_problem() {
     assert!(PROBE.contains("solve_active_set(16, 16)"));
     assert!(PROBE.contains("probe_solve"));
 }
+
+#[test]
+fn links_an_embedded_probe_that_calls_the_active_set_solver() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let dir = std::env::temp_dir().join(format!("aegis-stack-probe-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let linalg = dir.join("libaegis_linalg.rlib");
+    compile_arm_lib(
+        "aegis_linalg",
+        &root.join("crates/aegis-linalg/src/lib.rs"),
+        &[],
+        &linalg,
+    );
+    compile_arm_lib(
+        "aegis_qp",
+        &root.join("crates/aegis-qp/src/lib.rs"),
+        &[&linalg],
+        &dir.join("libaegis_qp.rlib"),
+    );
+    assert!(link_arm_probe(&dir).is_file());
+}
