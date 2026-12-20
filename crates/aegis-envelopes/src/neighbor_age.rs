@@ -81,6 +81,26 @@ impl<const N: usize> AgeNeighborhood<N> {
             None
         }
     }
+
+    /// Returns unknown proximity when any occupied row is not fresh.
+    pub fn proximity(&self) -> Proximity {
+        if self
+            .rows
+            .iter()
+            .take(self.count)
+            .flatten()
+            .any(|row| row.age != SampleAge::Fresh)
+        {
+            Proximity::Unknown
+        } else {
+            Proximity::Known
+        }
+    }
+
+    /// Returns true only for an empty known neighborhood.
+    pub fn clear_space(&self) -> bool {
+        self.count == 0 && self.proximity() == Proximity::Known
+    }
 }
 
 fn sample_is_finite(sample: NeighborSample) -> bool {
