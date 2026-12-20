@@ -111,3 +111,40 @@ fn reduces_vertex_edge_face_and_tetra_regions_to_known_weights() {
         vec3(0.0, 0.0, 0.0),
     );
 }
+
+#[test]
+fn handles_repeated_vertices_and_collinear_features_without_nan_weights() {
+    let repeated_edge = simplex(
+        [
+            vec3(1.0, 0.0, 0.0),
+            vec3(1.0, 0.0, 0.0),
+            vec3(0.0, 0.0, 0.0),
+            vec3(0.0, 0.0, 0.0),
+        ],
+        2,
+    );
+    let repeated_edge_feature = reduce_simplex(&repeated_edge).expect("repeated edge");
+    assert_feature(
+        &repeated_edge,
+        &repeated_edge_feature,
+        [1.0, 0.0, 0.0, 0.0],
+        vec3(1.0, 0.0, 0.0),
+    );
+
+    let repeated_face = simplex(
+        [
+            vec3(0.0, 1.0, 0.0),
+            vec3(0.0, 1.0, 0.0),
+            vec3(1.0, 1.0, 0.0),
+            vec3(0.0, 0.0, 0.0),
+        ],
+        3,
+    );
+    let repeated_face_feature = reduce_simplex(&repeated_face).expect("repeated face");
+    assert_feature(
+        &repeated_face,
+        &repeated_face_feature,
+        [1.0, 0.0, 0.0, 0.0],
+        vec3(0.0, 1.0, 0.0),
+    );
+}
