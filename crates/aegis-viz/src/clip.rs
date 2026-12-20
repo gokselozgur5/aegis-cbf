@@ -1,5 +1,13 @@
 pub const MAX_HALFSPACES: usize = 32;
 
+const MAX_VERTICES: usize = 256;
+const MERGE_TOL: f64 = 1.0e-12;
+const FEAS_TOL: f64 = 1.0e-9;
+const RANK_TOL: f64 = 1.0e-12;
+const PLANE_TOL: f64 = 1.0e-9;
+const PIVOT_TOL: f64 = 1.0e-14;
+const RECESS_TOL: f64 = 1.0e-10;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct HalfSpace {
     pub normal: [f64; 3],
@@ -41,6 +49,38 @@ fn row_is_nonfinite(row: &HalfSpace) -> bool {
 
 fn row_is_zero_normal(row: &HalfSpace) -> bool {
     row.normal[0] == 0.0 && row.normal[1] == 0.0 && row.normal[2] == 0.0
+}
+
+fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+
+fn norm(a: [f64; 3]) -> f64 {
+    dot(a, a).sqrt()
+}
+
+fn canon_zero(value: f64) -> f64 {
+    if value == 0.0 {
+        0.0
+    } else {
+        value
+    }
+}
+
+fn canon_point(point: [f64; 3]) -> [f64; 3] {
+    [
+        canon_zero(point[0]),
+        canon_zero(point[1]),
+        canon_zero(point[2]),
+    ]
 }
 
 pub fn clip_halfspaces(halfspaces: &[HalfSpace]) -> Result<ClippedVolume, ClipError> {
