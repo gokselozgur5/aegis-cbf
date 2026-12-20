@@ -135,3 +135,43 @@ fn acceptance_clipped_box_matches_known_vertices_and_inequalities() {
     );
     independent_residuals(&axis.vertices, &axis_rows);
 }
+
+#[test]
+fn acceptance_empty_degenerate_and_unbounded_emit_no_faces() {
+    let cube = unit_cube();
+
+    let mut empty_axis = cube.to_vec();
+    empty_axis.push(HalfSpace {
+        normal: [1.0, 0.0, 0.0],
+        offset: -0.5,
+    });
+    let empty_axis_volume = clip_halfspaces(&empty_axis).unwrap();
+    assert_eq!(empty_axis_volume.kind, VolumeKind::Empty);
+    assert!(empty_axis_volume.vertices.is_empty());
+    assert!(empty_axis_volume.faces.is_empty());
+
+    let mut empty_oblique = cube.to_vec();
+    empty_oblique.push(HalfSpace {
+        normal: [1.0, 1.0, 0.0],
+        offset: -0.5,
+    });
+    let empty_oblique_volume = clip_halfspaces(&empty_oblique).unwrap();
+    assert_eq!(empty_oblique_volume.kind, VolumeKind::Empty);
+    assert!(empty_oblique_volume.vertices.is_empty());
+    assert!(empty_oblique_volume.faces.is_empty());
+
+    let conflict = [
+        HalfSpace {
+            normal: [1.0, 0.0, 0.0],
+            offset: -2.0,
+        },
+        HalfSpace {
+            normal: [-1.0, 0.0, 0.0],
+            offset: -2.0,
+        },
+    ];
+    let conflict_volume = clip_halfspaces(&conflict).unwrap();
+    assert_eq!(conflict_volume.kind, VolumeKind::Empty);
+    assert!(conflict_volume.vertices.is_empty());
+    assert!(conflict_volume.faces.is_empty());
+}
