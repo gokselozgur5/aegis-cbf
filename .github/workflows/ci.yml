@@ -22,7 +22,10 @@ jobs:
           cargo +stable clippy --workspace --all-targets -- -D warnings
           cargo +stable test --workspace
           cargo +stable test --workspace --release
+          cargo +stable test -p aegis-cbf --test no_panic
+          cargo +stable test -p aegis-cbf --test no_panic --release
           cargo +stable check --target thumbv7em-none-eabihf -p aegis-linalg -p aegis-qp
+          cargo +stable check -p aegis-cbf --no-default-features --target thumbv7em-none-eabihf
       - name: Publish QP reproducibility traces
         run: cargo +stable test -p aegis-qp --test repro_manifest -- --nocapture
       - name: Check ARM FFI archive and linked image symbols
