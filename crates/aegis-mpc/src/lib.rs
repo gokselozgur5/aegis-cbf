@@ -8,6 +8,7 @@ mod ilqr;
 mod lqr;
 mod model;
 mod prediction;
+mod recede;
 mod riccati;
 
 pub use bounds::{BoxBounds, CondensedBounds};
