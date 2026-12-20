@@ -47,3 +47,32 @@ fn cube_fixture_is_three_dimensional_and_antipodal() {
         assert!(body.position[2] != 0.0);
     }
 }
+
+fn min_separation(bodies: &[Body; N]) -> f64 {
+    let mut best = f64::INFINITY;
+    for i in 0..N {
+        for j in (i + 1)..N {
+            best = best.min(dist(bodies[i].position, bodies[j].position));
+        }
+    }
+    best
+}
+
+fn remaining(bodies: &[Body; N], goals: &[[f64; 3]; N]) -> f64 {
+    let mut worst = 0.0;
+    for index in 0..N {
+        worst = f64::max(worst, dist(bodies[index].position, goals[index]));
+    }
+    worst
+}
+
+#[test]
+fn independent_metrics_match_the_cube_geometry() {
+    let starts = cube_starts();
+    let mut goals = [[0.0; 3]; N];
+    for (index, body) in starts.iter().enumerate() {
+        goals[index] = antipode(body.position);
+    }
+    assert_eq!(min_separation(&starts), 4.0);
+    assert_eq!(remaining(&starts, &goals), 4.0 * 3.0_f64.sqrt());
+}
