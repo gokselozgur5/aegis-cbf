@@ -44,3 +44,33 @@ impl<const N: usize> NeighborSet<N> {
         }
     }
 }
+
+/// Copies samples into a fixed buffer ordered by simulated identity.
+///
+/// Insertion keeps equal identities adjacent so a later check can reject them.
+pub fn assemble<const N: usize>(
+    samples: &[NeighborSample],
+) -> Result<NeighborSet<N>, NeighborError> {
+    if samples.len() > N {
+        return Err(NeighborError::CapacityExceeded);
+    }
+    let mut set = NeighborSet {
+        rows: [None; N],
+        count: 0,
+    };
+    for sample in samples {
+        let mut slot = set.count;
+        while slot > 0 {
+            match set.rows[slot - 1] {
+                Some(previous) if previous.id > sample.id => {
+                    set.rows[slot] = set.rows[slot - 1];
+                    slot -= 1;
+                }
+                _ => break,
+            }
+        }
+        set.rows[slot] = Some(*sample);
+        set.count += 1;
+    }
+    Ok(set)
+}
