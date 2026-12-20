@@ -121,25 +121,26 @@ fn adjacent_disjoint_slices_are_allowed() {
     let mut arena = Arena([0xa5; 1008]);
     let input_at = size_of::<ShieldWorkspace>();
     let output_at = input_at + size_of::<ShieldInput>();
+    let base = arena.0.as_mut_ptr();
     unsafe {
-        core::ptr::write(arena.0.as_mut_ptr().cast(), workspace);
-        core::ptr::write(arena.0.as_mut_ptr().add(input_at).cast(), input);
-        core::ptr::write(arena.0.as_mut_ptr().add(output_at).cast(), [99.; 4]);
+        core::ptr::write(base.cast(), workspace);
+        core::ptr::write(base.add(input_at).cast(), input);
+        core::ptr::write(base.add(output_at).cast(), [99.; 4]);
     }
     let status = unsafe {
         aegis_shield_step(
-            arena.0.as_ptr().cast(),
+            base.cast(),
             size_of::<ShieldWorkspace>(),
-            arena.0.as_ptr().add(input_at).cast(),
+            base.add(input_at).cast(),
             size_of::<ShieldInput>(),
-            arena.0.as_mut_ptr().add(output_at).cast(),
+            base.add(output_at).cast(),
             32,
         )
     };
     let mut output = [0.; 4];
     unsafe {
         core::ptr::copy_nonoverlapping(
-            arena.0.as_ptr().add(output_at),
+            base.add(output_at),
             output.as_mut_ptr().cast(),
             32,
         );
