@@ -309,3 +309,40 @@ fn project_command<const M: usize>(
     (command, DecisionStatus::Infeasible)
 }
 
+fn validate_order(count: usize, order: &[usize]) -> Result<(), LocalError> {
+    if order.len() != count {
+        return Err(LocalError::InvalidOrder);
+    }
+    for (index, &slot) in order.iter().enumerate() {
+        if slot >= count || order[..index].contains(&slot) {
+            return Err(LocalError::InvalidOrder);
+        }
+    }
+    Ok(())
+}
+
+/// Computes every local decision from the same snapshot in `order`.
+pub fn decide<const N: usize, const M: usize>(
+    snapshot: &Snapshot<N>,
+    order: &[usize],
+    config: LocalConfig,
+) -> Result<DecisionSet<N>, LocalError> {
+    validate_config(config)?;
+    validate_order(snapshot.count, order)?;
+    let mut decisions = DecisionSet {
+        decisions: [None; N],
+        count: snapshot.count,
+    };
+    for &index in order {
+        let ego = snapshot.bodies[index].ok_or(LocalError::InvalidOrder)?;
+        let rows = local_rows::<N, M>(snapshot, index, config)?;
+        let (command, status) = project_command(&rows, ego.velocity, config);
+        decisions.decisions[index] = Some(LocalDecision {
+            id: ego.id,
+            command,
+            status,
+        });
+    }
+    Ok(decisions)
+}
+
