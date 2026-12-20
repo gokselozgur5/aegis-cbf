@@ -83,6 +83,43 @@ fn canon_point(point: [f64; 3]) -> [f64; 3] {
     ]
 }
 
+fn solve3(rows: [HalfSpace; 3]) -> Option<[f64; 3]> {
+    let mut matrix = [[0.0; 4]; 3];
+    for (index, row) in rows.iter().enumerate() {
+        matrix[index][0] = row.normal[0];
+        matrix[index][1] = row.normal[1];
+        matrix[index][2] = row.normal[2];
+        matrix[index][3] = row.offset;
+    }
+    for col in 0..3 {
+        let mut pivot = col;
+        for candidate in (col + 1)..3 {
+            if matrix[candidate][col].abs() > matrix[pivot][col].abs() {
+                pivot = candidate;
+            }
+        }
+        if matrix[pivot][col].abs() < PIVOT_TOL {
+            return None;
+        }
+        matrix.swap(col, pivot);
+        let diag = matrix[col][col];
+        for entry in matrix[col].iter_mut().skip(col) {
+            *entry /= diag;
+        }
+        let pivot_row = matrix[col];
+        for (row_index, row) in matrix.iter_mut().enumerate() {
+            if row_index == col {
+                continue;
+            }
+            let factor = row[col];
+            for (entry, pivot_entry) in row.iter_mut().zip(pivot_row.iter()).skip(col) {
+                *entry -= factor * pivot_entry;
+            }
+        }
+    }
+    Some(canon_point([matrix[0][3], matrix[1][3], matrix[2][3]]))
+}
+
 pub fn clip_halfspaces(halfspaces: &[HalfSpace]) -> Result<ClippedVolume, ClipError> {
     if halfspaces.len() > MAX_HALFSPACES {
         return Err(ClipError::CapacityExceeded);
