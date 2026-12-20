@@ -178,3 +178,45 @@ fn sample_errors_match_assemble_and_leave_apply_unchanged() {
     );
     assert_eq!(table, before);
 }
+
+#[test]
+fn multiplier_writes_reject_empty_nonfinite_and_negative_values() {
+    let mut wide = seed::<4>(&[sample(2, 2.0), sample(5, 5.0)]).unwrap();
+    let wide_before = wide;
+    let duplicate = [sample(2, 2.0), sample(5, 5.0), sample(2, 9.0)];
+    assert_eq!(
+        apply(&mut wide, &duplicate),
+        Err(NeighborDeltaError::Neighbor(
+            NeighborError::DuplicateIdentity { id: 2 }
+        ))
+    );
+    assert_eq!(wide, wide_before);
+
+    let mut table = seed::<2>(&[sample(2, 2.0), sample(5, 5.0)]).unwrap();
+    assert_eq!(table.set_multiplier(0, 0.0), Ok(()));
+    assert_eq!(table.set_multiplier(0, 1.5), Ok(()));
+    assert_eq!(table.slot(0).unwrap().multiplier, 1.5);
+    assert_eq!(
+        table.set_multiplier(0, f64::NAN),
+        Err(NeighborDeltaError::NonFiniteMultiplier { index: 0 })
+    );
+    assert_eq!(
+        table.set_multiplier(0, f64::INFINITY),
+        Err(NeighborDeltaError::NonFiniteMultiplier { index: 0 })
+    );
+    assert_eq!(
+        table.set_multiplier(0, -1.0),
+        Err(NeighborDeltaError::NegativeMultiplier { index: 0 })
+    );
+    assert_eq!(table.slot(0).unwrap().multiplier, 1.5);
+    apply(&mut table, &[sample(5, 5.0)]).unwrap();
+    assert_eq!(
+        table.set_multiplier(0, 1.0),
+        Err(NeighborDeltaError::EmptySlot { index: 0 })
+    );
+    assert_eq!(
+        table.set_multiplier(2, 1.0),
+        Err(NeighborDeltaError::EmptySlot { index: 2 })
+    );
+    assert_eq!(table.slot(2), None);
+}
