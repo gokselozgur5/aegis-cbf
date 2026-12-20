@@ -147,7 +147,7 @@ fn tracking_linearizes_after_the_operating_point_moves() {
     .unwrap();
     let count = *probe.count.borrow();
     let seen = probe.states.borrow();
-    assert!(count >= 2 && count <= 8);
+    assert!((2..=8).contains(&count));
     assert!(seen[..count]
         .iter()
         .any(|state| (*state - 1.0).abs() > 1e-9));
