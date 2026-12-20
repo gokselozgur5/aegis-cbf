@@ -339,3 +339,21 @@ fn update_value<const NX: usize, const NU: usize>(
     finite_mat(&vxx)?;
     Ok((vx, vxx))
 }
+
+fn zero_gain<const NX: usize, const NU: usize>() -> Mat<NU, NX> {
+    Mat {
+        data: [[0.0; NX]; NU],
+    }
+}
+
+fn stage_state<const NX: usize, const H: usize>(
+    initial: &ColVec<NX>,
+    states: &[ColVec<NX>; H],
+    step: usize,
+) -> ColVec<NX> {
+    if step == 0 {
+        *initial
+    } else {
+        states[step - 1]
+    }
+}
