@@ -1,0 +1,45 @@
+//! Bounded discretization of offline state and action domains.
+
+use std::{error::Error, fmt};
+
+/// Maximum number of state or action axes.
+pub const MAX_DIMENSION: usize = 64;
+
+/// Maximum product of axis node counts stored by one grid.
+pub const MAX_GRID_CELLS: usize = 1_000_000;
+
+/// Failure to build or query a discrete domain.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GridError {
+    DimensionOutOfRange,
+    Length { expected: usize, actual: usize },
+    NonFinite,
+    InvalidSpacing,
+    InvertedBounds,
+    StorageBudgetExceeded,
+    IndexOutOfRange,
+    OffGrid,
+}
+
+impl fmt::Display for GridError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::DimensionOutOfRange => {
+                write!(f, "expected a dimension in 1..={MAX_DIMENSION}")
+            }
+            Self::Length { expected, actual } => {
+                write!(f, "expected {expected} entries, found {actual}")
+            }
+            Self::NonFinite => f.write_str("expected finite bounds and spacing"),
+            Self::InvalidSpacing => f.write_str("expected a finite positive spacing"),
+            Self::InvertedBounds => f.write_str("upper bound is below lower bound"),
+            Self::StorageBudgetExceeded => {
+                write!(f, "grid product exceeds {MAX_GRID_CELLS} cells")
+            }
+            Self::IndexOutOfRange => f.write_str("grid index is outside the domain"),
+            Self::OffGrid => f.write_str("point is not a node of this grid"),
+        }
+    }
+}
+
+impl Error for GridError {}

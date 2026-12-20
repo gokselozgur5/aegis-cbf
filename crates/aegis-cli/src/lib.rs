@@ -2,5 +2,6 @@
 
 #![forbid(unsafe_code)]
 
+pub mod grid;
 pub mod record;
 pub mod scenario;
