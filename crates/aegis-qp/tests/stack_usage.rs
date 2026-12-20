@@ -303,6 +303,45 @@ fn path_bound(root: &str, frames: &[(String, usize)], calls: &[(String, String)]
     walk(root, frames, calls, &mut Vec::new())
 }
 
+fn braced_count(instr: &str) -> usize {
+    instr
+        .split_once('{')
+        .and_then(|(_, rest)| rest.split_once('}'))
+        .map(|(list, _)| {
+            list.split(',')
+                .filter(|part| !part.trim().is_empty())
+                .count()
+        })
+        .unwrap_or(0)
+}
+
+fn hash_imm(instr: &str) -> usize {
+    instr
+        .rsplit_once('#')
+        .and_then(|(_, raw)| {
+            let raw = raw.trim();
+            raw.strip_prefix("0x")
+                .and_then(|hex| usize::from_str_radix(hex, 16).ok())
+                .or_else(|| raw.parse().ok())
+        })
+        .unwrap_or(0)
+}
+
+fn stack_bytes(instr: &str) -> Option<usize> {
+    if instr.starts_with("vpush") {
+        Some(braced_count(instr) * 8)
+    } else if instr.starts_with("push") {
+        Some(braced_count(instr) * 4)
+    } else if instr.starts_with("sub\tsp,")
+        || instr.starts_with("sub.w\tsp,")
+        || instr.starts_with("subw\tsp,")
+    {
+        Some(hash_imm(instr))
+    } else {
+        None
+    }
+}
+
 fn cfa_extent(line: &str) -> usize {
     line.split(|c: char| !(c.is_ascii_digit() || c == '+' || c == '-'))
         .filter_map(|token| token.strip_prefix(['+', '-'])?.parse().ok())
@@ -314,6 +353,15 @@ fn cfa_extent(line: &str) -> usize {
 fn reads_reported_frame_sizes_from_dwarf_cfi() {
     let dwarf = "FDE cie=0 pc=00020ed8...0002296e\n  CFA=reg7+8: reg264=[CFA-104]\n";
     assert_eq!(frame_sizes(dwarf), vec![(0x20ed8, 0x2296e, 104)]);
+}
+
+#[test]
+fn reads_stack_bytes_from_push_and_sp_adjustments() {
+    assert_eq!(stack_bytes("push\t{r7, lr}"), Some(8));
+    assert_eq!(stack_bytes("vpush\t{d8, d9}"), Some(16));
+    assert_eq!(stack_bytes("sub\tsp, #0xd0"), Some(0xd0));
+    assert_eq!(stack_bytes("sub.w\tsp, sp, #0x6a8"), Some(0x6a8));
+    assert_eq!(stack_bytes("sub.w\tr12, r1, #0x433"), None);
 }
 
 #[test]
