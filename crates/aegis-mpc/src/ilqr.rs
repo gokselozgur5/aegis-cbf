@@ -89,3 +89,29 @@ fn residual<const N: usize>(value: &ColVec<N>, reference: &ColVec<N>) -> Result<
     }
     Ok(delta)
 }
+
+fn zero_vec<const N: usize>() -> ColVec<N> {
+    ColVec { data: [[0.0]; N] }
+}
+
+fn stage_cost<const NX: usize, const NU: usize>(
+    cost: &QuadraticCost<NX, NU>,
+    state: &ColVec<NX>,
+    control: &ColVec<NU>,
+) -> Result<f64, IlqrError> {
+    let state_term = quadratic(&residual(state, &cost.state_ref)?, &cost.q)?;
+    let control_term = quadratic(&residual(control, &cost.control_ref)?, &cost.r)?;
+    let value = state_term + control_term;
+    if value.is_finite() {
+        Ok(value)
+    } else {
+        Err(IlqrError::NonFinite)
+    }
+}
+
+fn terminal_cost<const NX: usize, const NU: usize>(
+    cost: &QuadraticCost<NX, NU>,
+    state: &ColVec<NX>,
+) -> Result<f64, IlqrError> {
+    quadratic(&residual(state, &cost.state_ref)?, &cost.terminal)
+}
