@@ -259,3 +259,21 @@ fn local_rows<const N: usize, const M: usize>(
         other => LocalError::Compose(other),
     })
 }
+
+fn clamp_command(command: [f64; 3], config: LocalConfig) -> [f64; 3] {
+    [
+        command[0].clamp(config.lower[0], config.upper[0]),
+        command[1].clamp(config.lower[1], config.upper[1]),
+        command[2].clamp(config.lower[2], config.upper[2]),
+    ]
+}
+
+fn row_violation(coefficients: [f64; 3], bound: f64, command: [f64; 3]) -> f64 {
+    coefficients
+        .iter()
+        .zip(command)
+        .map(|(coefficient, value)| coefficient * value)
+        .sum::<f64>()
+        - bound
+}
+
