@@ -1,6 +1,6 @@
 //! Complementary pair margins after independent local decisions.
 
-use crate::local::{Body, LocalConfig};
+use crate::local::{Body, DecisionSet, DecisionStatus, LocalConfig, LocalDecision, Snapshot};
 use crate::share::allocate;
 
 fn finite3(values: [f64; 3]) -> bool {
@@ -265,4 +265,25 @@ pub fn evaluate_pair(
         direct,
         flag: classify(contribution_i, contribution_j, direct),
     })
+}
+
+fn accepted_command(decision: LocalDecision) -> Result<[f64; 3], PairReportError> {
+    if decision.status != DecisionStatus::Feasible {
+        return Err(PairReportError::InfeasibleDecision { id: decision.id });
+    }
+    checked_command(decision.command, decision.id)
+}
+
+fn decision_for<const N: usize>(
+    decisions: &DecisionSet<N>,
+    id: u32,
+) -> Result<LocalDecision, PairReportError> {
+    for index in 0..decisions.count() {
+        if let Some(decision) = decisions.decision(index) {
+            if decision.id == id {
+                return Ok(decision);
+            }
+        }
+    }
+    Err(PairReportError::MissingDecision { id })
 }
