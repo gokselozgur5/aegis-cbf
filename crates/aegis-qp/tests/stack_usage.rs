@@ -223,7 +223,8 @@ fn path_bound(root: &str, frames: &[(String, usize)], calls: &[(String, String)]
         let own = frames
             .iter()
             .find(|(n, _)| n == name)
-            .map(|(_, size)| *size)?;
+            .map(|(_, size)| *size)
+            .unwrap_or(0);
         stack.push(name.to_string());
         let mut nested = 0usize;
         for (_, callee) in calls.iter().filter(|(caller, _)| caller == name) {
