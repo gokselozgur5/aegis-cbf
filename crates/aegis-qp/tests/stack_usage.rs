@@ -3,6 +3,18 @@ use aegis_qp::QpProblem;
 use std::hint::black_box;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+fn scratch(prefix: &str) -> PathBuf {
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let dir = std::env::temp_dir().join(format!(
+        "{prefix}-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
 
 const TARGET: &str = "thumbv7em-none-eabihf";
 const FLAGS: &str = "-C panic=abort -C opt-level=3 -C debuginfo=1 -C codegen-units=1";
@@ -108,8 +120,7 @@ fn representative_solve() -> f64 {
 
 fn arm_image() -> PathBuf {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let dir = std::env::temp_dir().join(format!("aegis-stack-probe-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = scratch("aegis-stack-probe");
     let linalg = dir.join("libaegis_linalg.rlib");
     compile_arm_lib(
         "aegis_linalg",
@@ -344,7 +355,7 @@ fn locates_llvm_objdump_beside_the_rustc_sysroot() {
 #[test]
 fn compiles_linalg_for_the_embedded_target() {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../aegis-linalg/src/lib.rs");
-    let out = std::env::temp_dir().join(format!("libaegis_linalg-{}.rlib", std::process::id()));
+    let out = scratch("aegis-stack-linalg").join("libaegis_linalg.rlib");
     compile_arm_lib("aegis_linalg", &src, &[], &out);
     assert!(out.is_file());
 }
@@ -358,8 +369,7 @@ fn probe_source_solves_a_fixed_two_variable_problem() {
 #[test]
 fn links_an_embedded_probe_that_calls_the_active_set_solver() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let dir = std::env::temp_dir().join(format!("aegis-stack-probe-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = scratch("aegis-stack-probe");
     let linalg = dir.join("libaegis_linalg.rlib");
     compile_arm_lib(
         "aegis_linalg",
