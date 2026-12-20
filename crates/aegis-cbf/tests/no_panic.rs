@@ -4,6 +4,7 @@ use aegis_cbf::affine::{BarrierConstraint, ControlAffineSystem, EvaluationError}
 use aegis_cbf::alpha::{BarrierGain, GainError};
 use aegis_cbf::fallback::{BrakingFilter, FallbackReason, FilterOutcome};
 use aegis_cbf::lie::{first_order_row, LieError};
+use aegis_cbf::poles::{expand_poles, PoleError};
 use aegis_linalg::{ColVec, Mat};
 use aegis_qp::QpProblem;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -21,6 +22,9 @@ enum Category {
     PrimalInfeasible,
     IterationLimit,
     RowCapacityExceeded,
+    NonFinitePole,
+    UnstablePole,
+    InsufficientCapacity,
 }
 
 fn gain_category(result: Result<f64, GainError>) -> Category {
@@ -275,4 +279,37 @@ fn replay_filter(id: &str) -> Category {
 #[test]
 fn replays_filter_corpus_without_unwind() {
     replay_corpus(&FILTER_CASES, replay_filter);
+}
+
+fn pole_category(result: Result<usize, PoleError>) -> Category {
+    match result {
+        Ok(_) => Category::Ok,
+        Err(PoleError::NonFinitePole) => Category::NonFinitePole,
+        Err(PoleError::UnstablePole) => Category::UnstablePole,
+        Err(PoleError::InsufficientCapacity) => Category::InsufficientCapacity,
+        Err(_) => Category::UnrepresentableResult,
+    }
+}
+
+const POLE_CASES: [(&str, Category); 4] = [
+    ("poles-finite", Category::Ok),
+    ("poles-nan", Category::NonFinitePole),
+    ("poles-zero", Category::UnstablePole),
+    ("poles-capacity", Category::InsufficientCapacity),
+];
+
+fn replay_poles(id: &str) -> Category {
+    let mut coefficients = [0.0; 3];
+    match id {
+        "poles-finite" => pole_category(expand_poles(&[-2.0, -3.0], &mut coefficients)),
+        "poles-nan" => pole_category(expand_poles(&[f64::NAN], &mut coefficients)),
+        "poles-zero" => pole_category(expand_poles(&[0.0], &mut coefficients)),
+        "poles-capacity" => pole_category(expand_poles(&[-1.0, -2.0, -3.0], &mut coefficients)),
+        other => panic!("unknown corpus id {other}"),
+    }
+}
+
+#[test]
+fn replays_pole_corpus_without_unwind() {
+    replay_corpus(&POLE_CASES, replay_poles);
 }
