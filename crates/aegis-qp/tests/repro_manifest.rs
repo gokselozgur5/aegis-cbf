@@ -1,5 +1,5 @@
 use aegis_linalg::Mat;
-use aegis_qp::QpProblem;
+use aegis_qp::{ActiveSetStep, QpProblem};
 use std::env;
 use std::process::Command;
 
@@ -48,6 +48,18 @@ fn fixture_hash(problem: &QpProblem<2, 3>) -> u64 {
     mix(&mut hash, &PHASE_ONE.to_le_bytes());
     mix(&mut hash, &MAX_ITER.to_le_bytes());
     hash
+}
+
+fn capture_trace(problem: &QpProblem<2, 3>) -> (Vec<ActiveSetStep>, [[u64; 1]; 2]) {
+    let mut steps = Vec::new();
+    let solution = problem
+        .solve_active_set_with_trace(PHASE_ONE, MAX_ITER, |step| {
+            assert!(steps.len() < MAX_ITER);
+            steps.push(step);
+        })
+        .unwrap();
+    let bits = solution.primal.data.map(|[value]| [value.to_bits()]);
+    (steps, bits)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -112,6 +124,14 @@ fn records_a_stable_fixture_hash() {
     assert_eq!(hash, fixture_hash(&fixture()));
     assert_ne!(hash, 0);
     println!("fixture_hash={hash:#018x}");
+}
+
+#[test]
+fn records_each_bounded_iteration_trace() {
+    let (steps, bits) = capture_trace(&fixture());
+    assert!(!steps.is_empty());
+    assert!(steps.len() <= MAX_ITER);
+    println!("trace={steps:?} primal_bits={bits:?}");
 }
 
 #[test]
