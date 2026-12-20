@@ -75,14 +75,6 @@ fn checked_command(command: [f64; 3], id: u32) -> Result<[f64; 3], PairReportErr
     }
 }
 
-fn ordered_pair(left: Body, right: Body) -> (Body, Body) {
-    if left.id <= right.id {
-        (left, right)
-    } else {
-        (right, left)
-    }
-}
-
 fn oriented_commands(
     left: Body,
     right: Body,
