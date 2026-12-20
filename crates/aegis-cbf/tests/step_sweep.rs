@@ -169,6 +169,21 @@ fn braking_filter() -> BrakingFilter<1> {
     BrakingFilter::new(scalar(-3.0), scalar(3.0), scalar(0.0)).unwrap()
 }
 
+fn record_filtered(initial: f64, nominal: f64) -> [f64; STEPS] {
+    let filter = braking_filter();
+    let mut history = [0.0; STEPS];
+    let mut state = initial;
+    for step in 0..STEPS {
+        let outcome = filter_step(&filter, state, nominal);
+        let Ok(Some(FilterOutcome::Optimal(control))) = outcome else {
+            panic!("seed={SEED:#x}, step={step}, state={state}, outcome={outcome:?}");
+        };
+        history[step] = control.data[0][0];
+        state = rk4_endpoint(state, history[step], DT);
+    }
+    history
+}
+
 #[test]
 fn plant_barrier_is_the_scalar_state() {
     let (value, gradient) = Plant.value_and_gradient(&scalar(0.25));
@@ -185,4 +200,20 @@ fn filter_stops_motion_at_the_boundary() {
         panic!("initial=0, nominal=-1.5, expected an optimum, got {outcome:?}");
     };
     assert!(control.data[0][0].abs() <= 1e-7, "control={control:?}");
+}
+
+#[test]
+fn records_the_filtered_input_history() {
+    let mut seed = SEED;
+    let (initial, nominal) = trial_input(&mut seed);
+    let history = record_filtered(initial, nominal);
+    assert!(
+        history.iter().all(|control| control.is_finite()),
+        "seed={SEED:#x}, initial={initial}, nominal={nominal}"
+    );
+    assert!(
+        (history[0] + initial).abs() <= 1e-7,
+        "seed={SEED:#x}, initial={initial}, nominal={nominal}, first control={}",
+        history[0]
+    );
 }
