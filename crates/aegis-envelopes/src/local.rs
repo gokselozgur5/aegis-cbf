@@ -1,5 +1,7 @@
 //! Independent reciprocal safety decisions on one shared snapshot.
 
+use crate::neighbors::{assemble, NeighborSample};
+
 /// Failure to evaluate or advance a local snapshot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LocalError {
@@ -198,4 +200,29 @@ fn pair_row(ego: Body, other: Body, gamma: f64, config: LocalConfig) -> Result<(
         return Err(LocalError::NonFiniteInput { id: ego.id });
     }
     Ok((coefficients, bound))
+}
+
+fn neighbor_samples<const N: usize>(
+    snapshot: &Snapshot<N>,
+    ego_index: usize,
+) -> Result<crate::neighbors::NeighborSet<N>, LocalError> {
+    let mut samples = [NeighborSample {
+        id: 0,
+        position: [0.0; 3],
+        velocity: [0.0; 3],
+    }; N];
+    let mut sample_count = 0;
+    for index in 0..snapshot.count {
+        if index == ego_index {
+            continue;
+        }
+        let other = snapshot.bodies[index].ok_or(LocalError::InvalidOrder)?;
+        samples[sample_count] = NeighborSample {
+            id: other.id,
+            position: other.position,
+            velocity: other.velocity,
+        };
+        sample_count += 1;
+    }
+    assemble::<N>(&samples[..sample_count]).map_err(LocalError::Neighbor)
 }
