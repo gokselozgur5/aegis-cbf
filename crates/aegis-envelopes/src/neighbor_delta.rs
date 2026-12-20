@@ -29,3 +29,32 @@ pub enum NeighborDeltaError {
 pub struct NeighborTable<const N: usize> {
     slots: [Option<NeighborRow>; N],
 }
+
+impl<const N: usize> NeighborTable<N> {
+    /// Returns the number of slots in the table.
+    pub fn capacity(&self) -> usize {
+        N
+    }
+
+    /// Returns the number of occupied slots.
+    pub fn count(&self) -> usize {
+        self.slots.iter().filter(|slot| slot.is_some()).count()
+    }
+
+    /// Returns the occupied row at `index`, if that slot holds a sample.
+    pub fn slot(&self, index: usize) -> Option<NeighborRow> {
+        if index < N {
+            self.slots[index]
+        } else {
+            None
+        }
+    }
+
+    /// Returns the slot index of `id` when that identity is occupied.
+    pub fn slot_of(&self, id: u32) -> Option<usize> {
+        self.slots.iter().position(|slot| match slot {
+            Some(row) => row.sample.id == id,
+            None => false,
+        })
+    }
+}
