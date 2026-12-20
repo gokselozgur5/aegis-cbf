@@ -17,7 +17,7 @@ pub use cost::{CondensedCost, TrackingTerm};
 pub use ilqr::{
     iterative_lqr, DiscreteDynamics, IlqrError, IlqrLimits, IlqrSolution, IlqrStatus, QuadraticCost,
 };
-pub use lqr::{finite_horizon_lqr, LqrError, LqrSolution, LqrStage};
+pub use lqr::{finite_horizon_lqr, finite_horizon_lqr_into, LqrError, LqrSolution, LqrStage};
 pub use model::{LinearModel, PredictionError};
 pub use prediction::predict_states;
 pub use recede::{
