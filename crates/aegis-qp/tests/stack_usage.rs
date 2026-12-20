@@ -1,3 +1,6 @@
+use aegis_linalg::Mat;
+use aegis_qp::QpProblem;
+use std::hint::black_box;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -62,6 +65,46 @@ fn compile_arm_lib(name: &str, src: &Path, extras: &[&Path], out: &Path) {
 }
 
 const PROBE: &str = "#![no_std]\n#![no_main]\nuse aegis_linalg::Mat;\nuse aegis_qp::QpProblem;\n#[panic_handler]\nfn panic(_: &core::panic::PanicInfo<'_>) -> ! { loop {} }\n#[no_mangle]\npub extern \"C\" fn probe_solve() -> f64 {\n    let qp = QpProblem::<2, 3> { h: Mat { data: [[1.0, 0.0], [0.0, 1.0]] }, c: Mat { data: [[-0.25], [-0.5]] }, a: Mat { data: [[1.0, 0.0], [2.0, 0.0], [0.0, 1.0]] }, b: Mat { data: [[1.0], [2.0], [1.0]] }, active_rows: 3 };\n    match qp.solve_active_set(16, 16) { Ok(sol) => sol.primal.data[0][0], Err(_) => -1.0 }\n}\n";
+
+const PAINT: u8 = 0xA5;
+const WATERMARK_BYTES: usize = 64 * 1024;
+
+#[inline(never)]
+fn paint_stack() -> *mut u8 {
+    let mut buf = [PAINT; WATERMARK_BYTES];
+    let ptr = buf.as_mut_ptr();
+    black_box(&mut buf);
+    ptr
+}
+
+#[inline(never)]
+fn stack_watermark(ptr: *mut u8) -> usize {
+    let slice = unsafe { std::slice::from_raw_parts(ptr, WATERMARK_BYTES) };
+    slice
+        .iter()
+        .rev()
+        .take_while(|byte| **byte != PAINT)
+        .count()
+}
+
+fn representative_solve() -> f64 {
+    let qp = QpProblem::<2, 3> {
+        h: Mat {
+            data: [[1.0, 0.0], [0.0, 1.0]],
+        },
+        c: Mat {
+            data: [[-0.25], [-0.5]],
+        },
+        a: Mat {
+            data: [[1.0, 0.0], [2.0, 0.0], [0.0, 1.0]],
+        },
+        b: Mat {
+            data: [[1.0], [2.0], [1.0]],
+        },
+        active_rows: 3,
+    };
+    qp.solve_active_set(16, 16).unwrap().primal.data[0][0]
+}
 
 fn arm_image() -> PathBuf {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -371,4 +414,11 @@ fn reports_unknown_indirect_calls_separately() {
     for (caller, site) in &reported {
         eprintln!("indirect {caller}: {site}");
     }
+}
+
+#[test]
+fn measures_a_representative_stack_watermark() {
+    let ptr = paint_stack();
+    black_box(representative_solve());
+    assert!(stack_watermark(ptr) > 0);
 }
