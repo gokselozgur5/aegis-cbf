@@ -1,4 +1,4 @@
-use aegis_geom::OrientedBox;
+use aegis_geom::{ConvexShape, Hull, OrientedBox, Sphere};
 use aegis_linalg::{ColVec, Mat};
 
 fn vec3(x: f64, y: f64, z: f64) -> ColVec<3> {
@@ -58,4 +58,43 @@ fn hull_extreme(vertices: &[ColVec<3>], direction: ColVec<3>) -> ColVec<3> {
         }
     }
     best
+}
+
+#[test]
+fn compares_sphere_tilted_box_and_finite_hull_to_extreme_points() {
+    let direction = vec3(0.3, -0.4, 0.5);
+    let sphere = Sphere {
+        center: vec3(1.0, -2.0, 0.5),
+        radius: 2.0,
+    };
+    assert_eq!(
+        sphere.support(&direction),
+        Ok(sphere_extreme(sphere.center, sphere.radius, direction))
+    );
+
+    let body = OrientedBox {
+        center: vec3(1.0, 2.0, 3.0),
+        axes: Mat {
+            data: [[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]],
+        },
+        half_extents: [0.5, 1.0, 1.5],
+    };
+    assert_eq!(body.support(&direction), Ok(box_extreme(&body, direction)));
+
+    let vertices = [
+        vec3(0.0, 0.0, 0.0),
+        vec3(1.0, 0.0, 0.0),
+        vec3(0.0, 2.0, 0.0),
+        vec3(0.0, 0.0, 3.0),
+        vec3(0.0, 0.0, 0.0),
+        vec3(0.0, 0.0, 0.0),
+    ];
+    let hull = Hull {
+        vertices,
+        count: 4,
+    };
+    assert_eq!(
+        hull.support(&direction),
+        Ok(hull_extreme(&vertices[..4], direction))
+    );
 }
