@@ -308,3 +308,34 @@ fn solve_gains<const NX: usize, const NU: usize>(
     }
     Ok((feedforward, gain, quu))
 }
+
+fn update_value<const NX: usize, const NU: usize>(
+    action: &ActionValue<NX, NU>,
+    feedforward: &ColVec<NU>,
+    gain: &Mat<NU, NX>,
+    quu: &Mat<NU, NU>,
+) -> Result<(ColVec<NX>, Mat<NX, NX>), IlqrError> {
+    let kt = gain.transpose().map_err(map_num)?;
+    let qux_t = action.qux.transpose().map_err(map_num)?;
+    let vx = add_vec(
+        add_vec(
+            add_vec(action.qx, &kt.matmul(&action.qu).map_err(map_num)?)?,
+            &qux_t.matmul(feedforward).map_err(map_num)?,
+        )?,
+        &kt.matmul(&quu.matmul(feedforward).map_err(map_num)?)
+            .map_err(map_num)?,
+    )?;
+    let mut vxx = add_mat(
+        &add_mat(&action.qxx, &kt.matmul(&action.qux).map_err(map_num)?)?,
+        &qux_t.matmul(gain).map_err(map_num)?,
+    )?;
+    vxx = add_mat(
+        &vxx,
+        &kt.matmul(&quu.matmul(gain).map_err(map_num)?)
+            .map_err(map_num)?,
+    )?;
+    symmetrize(&mut vxx);
+    finite_mat(&vx)?;
+    finite_mat(&vxx)?;
+    Ok((vx, vxx))
+}
