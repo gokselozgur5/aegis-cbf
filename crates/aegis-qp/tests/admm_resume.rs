@@ -18,7 +18,11 @@ fn split_budget_matches_one_uninterrupted_trajectory() {
         lower: col(f64::NEG_INFINITY),
         upper: problem.b,
     };
-    let zero = AdmmIterates { x: col(0.0), z: col(0.0), u: col(0.0) };
+    let zero = AdmmIterates {
+        x: col(0.0),
+        z: col(0.0),
+        u: col(0.0),
+    };
     let cold = AdmmState::cold(zero, 1, 3.0, 0.5);
     let mut uninterrupted = AdmmPrimal::default();
     let full = match uninterrupted.resume(&problem, &bounds, (3.0, 0.5), 1e-6, 8, cold) {
@@ -57,7 +61,11 @@ fn rejects_stale_state_without_mutating_the_new_problem() {
         upper: problem.b,
     };
     let cold = AdmmState::cold(
-        AdmmIterates { x: col(0.0), z: col(0.0), u: col(0.0) },
+        AdmmIterates {
+            x: col(0.0),
+            z: col(0.0),
+            u: col(0.0),
+        },
         1,
         3.0,
         0.5,
