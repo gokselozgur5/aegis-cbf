@@ -275,3 +275,36 @@ fn expand_action<const NX: usize, const NU: usize>(
         qux,
     })
 }
+
+fn damp_control<const NU: usize>(quu: &Mat<NU, NU>, mu: f64) -> Result<Mat<NU, NU>, IlqrError> {
+    let mut damped = *quu;
+    for index in 0..NU {
+        damped.data[index][index] += mu;
+        if !damped.data[index][index].is_finite() {
+            return Err(IlqrError::NonFinite);
+        }
+    }
+    Ok(damped)
+}
+
+fn solve_gains<const NX: usize, const NU: usize>(
+    action: &ActionValue<NX, NU>,
+    mu: f64,
+) -> Result<(ColVec<NU>, Mat<NU, NX>, Mat<NU, NU>), IlqrError> {
+    let quu = damp_control(&action.quu, mu)?;
+    let factor = ldlt(&quu).map_err(map_num)?;
+    let feedforward = scale_vec(&factor.solve(&action.qu).map_err(map_num)?, -1.0)?;
+    let mut gain = Mat {
+        data: [[0.0; NX]; NU],
+    };
+    for column in 0..NX {
+        let rhs = ColVec {
+            data: action.qux.data.map(|row| [row[column]]),
+        };
+        let solved = scale_vec(&factor.solve(&rhs).map_err(map_num)?, -1.0)?;
+        for (row, [value]) in gain.data.iter_mut().zip(solved.data) {
+            row[column] = value;
+        }
+    }
+    Ok((feedforward, gain, quu))
+}
