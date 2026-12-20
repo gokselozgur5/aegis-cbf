@@ -188,7 +188,12 @@ fn validate_config(config: LocalConfig) -> Result<(), LocalError> {
     Ok(())
 }
 
-fn pair_row(ego: Body, other: Body, gamma: f64, config: LocalConfig) -> Result<([f64; 3], f64), LocalError> {
+fn pair_row(
+    ego: Body,
+    other: Body,
+    gamma: f64,
+    config: LocalConfig,
+) -> Result<([f64; 3], f64), LocalError> {
     let delta = [
         ego.position[0] - other.position[0],
         ego.position[1] - other.position[1],
@@ -215,11 +220,11 @@ fn neighbor_samples<const N: usize>(
         velocity: [0.0; 3],
     }; N];
     let mut sample_count = 0;
-    for index in 0..snapshot.count {
+    for (index, slot) in snapshot.bodies.iter().enumerate().take(snapshot.count) {
         if index == ego_index {
             continue;
         }
-        let other = snapshot.bodies[index].ok_or(LocalError::InvalidOrder)?;
+        let other = slot.ok_or(LocalError::InvalidOrder)?;
         samples[sample_count] = NeighborSample {
             id: other.id,
             position: other.position,
@@ -297,8 +302,8 @@ fn project_command<const M: usize>(
             if norm_squared == 0.0 {
                 return (command, DecisionStatus::Infeasible);
             }
-            for axis in 0..3 {
-                command[axis] -= violation * coefficients[axis] / norm_squared;
+            for (value, coefficient) in command.iter_mut().zip(coefficients) {
+                *value -= violation * coefficient / norm_squared;
             }
             command = clamp_command(command, config);
         }
@@ -359,8 +364,8 @@ pub fn advance<const N: usize>(
         return Err(LocalError::InvalidOrder);
     }
     let mut next = *snapshot;
-    for index in 0..snapshot.count {
-        let body = snapshot.bodies[index].ok_or(LocalError::InvalidOrder)?;
+    for (index, slot) in snapshot.bodies.iter().enumerate().take(snapshot.count) {
+        let body = slot.ok_or(LocalError::InvalidOrder)?;
         let decision = decisions.decisions[index].ok_or(LocalError::InvalidOrder)?;
         if decision.status == DecisionStatus::Infeasible {
             return Err(LocalError::InfeasibleDecision { id: body.id });
@@ -382,4 +387,3 @@ pub fn advance<const N: usize>(
     }
     Ok(next)
 }
-
