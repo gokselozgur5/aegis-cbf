@@ -1,7 +1,9 @@
 use aegis_linalg::ColVec;
-use aegis_qp::{AdmmPrimal, AdmmSolveError};
+use aegis_qp::{AdmmPrimal, AdmmSolveError, QpProblem};
 
-use crate::{BoxBounds, CondenseError, LinearModel, PredictionError, TrackingTerm};
+use crate::{
+    BoxBounds, CondenseError, LinearModel, PredictionError, PredictionMap, TrackingTerm,
+};
 
 /// Bounded ADMM settings for one receding-horizon solve.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -233,4 +235,31 @@ fn unpack_controls<const NU: usize, const H: usize, const N: usize>(
         }
     }
     controls
+}
+
+impl<const NX: usize, const NU: usize, const H: usize, const N: usize, const M: usize>
+    RecedingHorizon<NX, NU, H, N, M>
+{
+    fn condense(&self, state: &ColVec<NX>) -> Result<QpProblem<N, M>, RecedingError> {
+        if state.data.iter().flatten().any(|value| !value.is_finite()) {
+            return Err(RecedingError::NonFinite);
+        }
+        let map = PredictionMap::<NX, NU, H, N>::new(state, &self.models[..self.horizon])?;
+        let cost = map.condense_cost(
+            &self.state_terms[..self.horizon],
+            &self.input_terms[..self.horizon],
+            &self.terminal,
+        )?;
+        let bounds = map.condense_bounds::<M>(
+            &self.state_bounds[..self.horizon],
+            &self.input_bounds[..self.horizon],
+        )?;
+        Ok(QpProblem {
+            h: cost.hessian,
+            c: cost.linear,
+            a: bounds.a,
+            b: bounds.b,
+            active_rows: bounds.active_rows,
+        })
+    }
 }
