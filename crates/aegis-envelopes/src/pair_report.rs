@@ -101,6 +101,20 @@ fn share_contribution(
     }
 }
 
+fn optional_contribution(
+    delta: [f64; 3],
+    command: Option<[f64; 3]>,
+    sign: f64,
+    gamma: f64,
+    alpha: f64,
+    barrier: f64,
+    id: u32,
+) -> Result<Option<f64>, PairReportError> {
+    command
+        .map(|value| share_contribution(delta, value, sign, gamma, alpha, barrier, id))
+        .transpose()
+}
+
 /// Failure to report complementary pair margins.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PairReportError {
