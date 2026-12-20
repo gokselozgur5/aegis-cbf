@@ -95,4 +95,50 @@ impl<const NX: usize, const NU: usize, const H: usize, const N: usize, const M: 
     pub fn status(&self) -> RecedingStatus {
         self.status
     }
+
+    fn validate(
+        models: &[LinearModel<NX, NU>],
+        state_terms: &[TrackingTerm<NX>],
+        input_terms: &[TrackingTerm<NU>],
+        state_bounds: &[BoxBounds<NX>],
+        input_bounds: &[BoxBounds<NU>],
+        settings: RecedingSettings,
+    ) -> Result<usize, RecedingError> {
+        let horizon = models.len();
+        if NX == 0 || NU == 0 {
+            return Err(RecedingError::ZeroDimension);
+        }
+        if horizon == 0 {
+            return Err(RecedingError::EmptyHorizon);
+        }
+        if horizon > H {
+            return Err(RecedingError::CapacityExceeded);
+        }
+        if [state_terms.len(), input_terms.len(), state_bounds.len(), input_bounds.len()]
+            .iter()
+            .any(|&len| len != horizon)
+        {
+            return Err(RecedingError::StageCountMismatch);
+        }
+        horizon
+            .checked_mul(NU)
+            .filter(|&count| count <= N)
+            .ok_or(RecedingError::CapacityExceeded)?;
+        NX.checked_add(NU)
+            .and_then(|axes| axes.checked_mul(horizon))
+            .and_then(|axes| axes.checked_mul(2))
+            .filter(|&rows| rows <= M)
+            .ok_or(RecedingError::CapacityExceeded)?;
+        if !(settings.rho.is_finite()
+            && settings.rho > 0.0
+            && settings.sigma.is_finite()
+            && settings.sigma > 0.0
+            && settings.tolerance.is_finite()
+            && settings.tolerance >= 0.0
+            && settings.max_iter > 0)
+        {
+            return Err(RecedingError::InvalidSettings);
+        }
+        Ok(horizon)
+    }
 }
