@@ -128,3 +128,29 @@ impl OrientedBox {
         Ok(point)
     }
 }
+
+impl ConvexShape for OrientedBox {
+    fn support(&self, direction: &ColVec<3>) -> Result<ColVec<3>, SupportError> {
+        require_direction(direction)?;
+        if !finite_vec(&self.center)
+            || self.axes.data.iter().flatten().any(|value| !value.is_finite())
+            || self.half_extents.iter().any(|value| !value.is_finite())
+        {
+            return Err(SupportError::NonFiniteInput);
+        }
+        if self.half_extents.iter().any(|extent| *extent < 0.0) {
+            return Err(SupportError::EmptyShape);
+        }
+        let mut best = self.vertex(0)?;
+        let mut best_dot = dot(&best, direction)?;
+        for mask in 1..8 {
+            let candidate = self.vertex(mask)?;
+            let candidate_dot = dot(&candidate, direction)?;
+            if candidate_dot > best_dot {
+                best = candidate;
+                best_dot = candidate_dot;
+            }
+        }
+        Ok(best)
+    }
+}
