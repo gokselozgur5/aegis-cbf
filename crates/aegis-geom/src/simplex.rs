@@ -213,3 +213,19 @@ fn closest_pair(
     let feature = closest_edge(&edge)?;
     pack_feature(simplex, lift_edge(feature, first, second))
 }
+
+fn collapse_triangle(simplex: &Simplex) -> Result<Option<ClosestFeature>, SimplexError> {
+    let a = &simplex.points[0];
+    let b = &simplex.points[1];
+    let c = &simplex.points[2];
+    if same_point(a, b) && same_point(a, c) {
+        return Ok(Some(closest_vertex(simplex)?));
+    }
+    if same_point(a, b) {
+        return Ok(Some(closest_pair(simplex, 0, 2)?));
+    }
+    if same_point(a, c) || same_point(b, c) {
+        return Ok(Some(closest_pair(simplex, 0, 1)?));
+    }
+    Ok(None)
+}
