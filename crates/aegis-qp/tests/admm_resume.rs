@@ -80,7 +80,7 @@ fn rejects_stale_state_without_mutating_the_new_problem() {
     );
     assert_eq!(resized, before_resize);
 
-    let mut scaled = problem;
+    let scaled = problem;
     let before_scale = scaled;
     assert_eq!(
         solver.resume(&scaled, &bounds, (4.0, 0.5), 1e-6, 2, cold),
