@@ -1,3 +1,4 @@
+use crate::support::finite_vec;
 use aegis_linalg::ColVec;
 
 /// Failure to reduce a bounded Minkowski simplex.
@@ -31,4 +32,20 @@ pub struct ClosestFeature {
     pub weights: [f64; 4],
     /// Simplex reduced to the vertices that carry positive weight.
     pub reduced: Simplex,
+}
+
+fn require_simplex(simplex: &Simplex) -> Result<(), SimplexError> {
+    if simplex.count == 0 {
+        return Err(SimplexError::EmptySimplex);
+    }
+    if simplex.count > 4 {
+        return Err(SimplexError::CapacityExceeded);
+    }
+    if simplex.points[..simplex.count]
+        .iter()
+        .any(|point| !finite_vec(point))
+    {
+        return Err(SimplexError::NonFiniteInput);
+    }
+    Ok(())
 }
