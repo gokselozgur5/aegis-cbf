@@ -68,7 +68,7 @@ fn overlapping_workspace_and_input_are_rejected() {
     let (workspace, input) = fixture();
     let mut arena = Arena([0xa5; 1008]);
     let input_at = size_of::<ShieldWorkspace>() - 8;
-    let output_at = 976;
+    let output_at = input_at + size_of::<ShieldInput>();
     let setup = arena.0.as_mut_ptr();
     unsafe {
         core::ptr::write(setup.add(input_at).cast(), input);
