@@ -63,6 +63,32 @@ fn compile_arm_lib(name: &str, src: &Path, extras: &[&Path], out: &Path) {
 
 const PROBE: &str = "#![no_std]\n#![no_main]\nuse aegis_linalg::Mat;\nuse aegis_qp::QpProblem;\n#[panic_handler]\nfn panic(_: &core::panic::PanicInfo<'_>) -> ! { loop {} }\n#[no_mangle]\npub extern \"C\" fn probe_solve() -> f64 {\n    let qp = QpProblem::<2, 3> { h: Mat { data: [[1.0, 0.0], [0.0, 1.0]] }, c: Mat { data: [[-0.25], [-0.5]] }, a: Mat { data: [[1.0, 0.0], [2.0, 0.0], [0.0, 1.0]] }, b: Mat { data: [[1.0], [2.0], [1.0]] }, active_rows: 3 };\n    match qp.solve_active_set(16, 16) { Ok(sol) => sol.primal.data[0][0], Err(_) => -1.0 }\n}\n";
 
+fn named_frames(elf: &Path) -> Vec<(String, usize)> {
+    let nm = Command::new(llvm_bin("llvm-nm"))
+        .args(["--demangle", "--defined-only"])
+        .arg(elf)
+        .output()
+        .unwrap();
+    let symbols: Vec<(u64, String)> = String::from_utf8(nm.stdout)
+        .unwrap()
+        .lines()
+        .filter_map(|line| {
+            let mut parts = line.split_whitespace();
+            let addr = u64::from_str_radix(parts.next()?, 16).ok()?;
+            let _kind = parts.next()?;
+            Some((addr, parts.collect::<Vec<_>>().join(" ")))
+        })
+        .collect();
+    frame_sizes(&objdump(&["--dwarf=frames"], elf))
+        .into_iter()
+        .filter(|(start, _, _)| *start != 0)
+        .filter_map(|(start, _, size)| {
+            let name = symbols.iter().find(|(addr, _)| *addr == start)?.1.clone();
+            Some((name, size))
+        })
+        .collect()
+}
+
 fn objdump(args: &[&str], image: &Path) -> String {
     let output = Command::new(llvm_bin("llvm-objdump"))
         .args(args)
@@ -272,6 +298,8 @@ fn links_an_embedded_probe_that_calls_the_active_set_solver() {
     );
     let elf = link_arm_probe(&dir);
     assert!(elf.is_file());
-    let frames = frame_sizes(&objdump(&["--dwarf=frames"], &elf));
-    assert!(frames.iter().any(|(_, _, size)| *size > 0));
+    let frames = named_frames(&elf);
+    assert!(frames
+        .iter()
+        .any(|(name, size)| name == "probe_solve" && *size > 0));
 }
