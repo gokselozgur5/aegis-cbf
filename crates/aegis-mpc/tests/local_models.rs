@@ -175,9 +175,27 @@ fn tracking_linearizes_after_the_operating_point_moves() {
     assert!(seen[..count].iter().any(|sample| {
         (sample.state - states[0]).abs() < 1e-12 && (sample.control - controls[0]).abs() < 1e-12
     }));
-    assert!(seen[..count].iter().any(|sample| {
-        (sample.state - states[1]).abs() < 1e-12 && (sample.control - controls[1]).abs() < 1e-12
-    }));
+    let late = seen[..count]
+        .iter()
+        .find(|sample| {
+            (sample.state - states[1]).abs() < 1e-12 && (sample.control - controls[1]).abs() < 1e-12
+        })
+        .unwrap();
+    let (a0, b0) = Cubic
+        .jacobian(&scalar(states[0]), &scalar(controls[0]))
+        .unwrap();
+    assert!(
+        (late.a - a0.data[0][0]).abs() > 1e-3,
+        "{} ~= {}",
+        late.a,
+        a0.data[0][0]
+    );
+    assert!(
+        (late.b - b0.data[0][0]).abs() > 1e-3,
+        "{} ~= {}",
+        late.b,
+        b0.data[0][0]
+    );
     for sample in &seen[..count] {
         let dx = central_state(sample.state, sample.control);
         let du = central_input(sample.state, sample.control);
