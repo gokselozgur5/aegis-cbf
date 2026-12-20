@@ -33,6 +33,10 @@ fn maximum_width_lengths_and_near_limit_products_are_input_errors() {
         foreign_slice_extent(u64::MAX, element_bytes, capacity),
         Err(ShieldStatus::InvalidInput)
     );
+    assert_eq!(
+        foreign_slice_extent(usize::MAX as u64, 1, size_of::<ShieldWorkspace>()),
+        Err(ShieldStatus::InvalidInput)
+    );
 }
 
 #[test]
