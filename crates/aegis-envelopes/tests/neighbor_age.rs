@@ -172,3 +172,32 @@ fn track_rejects_nonfinite_clocks_and_timestamps() {
         Err(NeighborAgeError::NonFiniteNow)
     );
 }
+
+#[test]
+fn zero_max_age_keeps_equal_timestamps_fresh() {
+    let one = [timed(2, 2.0, 10.0)];
+    let mut inf_position = timed(4, 4.0, 10.0);
+    inf_position.sample.position[0] = f64::INFINITY;
+    assert_eq!(
+        track::<2>(&[inf_position], 10.0, 2.0),
+        Err(NeighborAgeError::Neighbor(NeighborError::NonFiniteInput {
+            id: 4
+        }))
+    );
+    assert_eq!(
+        track::<2>(&one, 10.0, 0.0).unwrap().row(0).unwrap().age,
+        SampleAge::Fresh
+    );
+    assert_eq!(
+        track::<2>(&[timed(2, 2.0, 9.0)], 10.0, 0.0)
+            .unwrap()
+            .row(0)
+            .unwrap()
+            .age,
+        SampleAge::Expired
+    );
+    assert_eq!(
+        track::<2>(&one, 10.0, -0.0).unwrap().row(0).unwrap().age,
+        SampleAge::Fresh
+    );
+}
