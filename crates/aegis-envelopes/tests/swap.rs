@@ -185,3 +185,23 @@ fn local_solve_rollout_returns_finite_metrics() {
     assert!(report.min_separation.is_finite());
     assert!(report.remaining.is_finite());
 }
+
+#[test]
+fn records_minimum_separation_and_completion_for_the_cube_exchange() {
+    let report = simulate(&[0, 1, 2, 3, 4, 5, 6, 7]);
+    assert!(
+        report.min_separation >= RADIUS,
+        "first failing input: min_separation={} radius={RADIUS}",
+        report.min_separation
+    );
+    assert!(
+        report.min_separation < 4.0,
+        "first failing input: min_separation={} never left the initial gap",
+        report.min_separation
+    );
+    assert!(
+        report.remaining <= 1e-6,
+        "first failing input: remaining={}",
+        report.remaining
+    );
+}
