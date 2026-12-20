@@ -100,3 +100,29 @@ pub fn map_row<const N: usize, const M: usize>(
     }
     map_coefficients(&bounds.a.data[row], &core::array::from_fn(|axis| axis), row)
 }
+
+fn validate_reduced_axes<const N: usize, const K: usize>(
+    axes: &[usize; K],
+) -> Result<(), BoxMapError> {
+    for (column, &axis) in axes.iter().enumerate() {
+        if axis >= N {
+            return Err(BoxMapError::AxisOutOfRange { axis, dimension: N });
+        }
+        if axes[..column].contains(&axis) {
+            return Err(BoxMapError::DuplicateAxis { axis });
+        }
+    }
+    Ok(())
+}
+
+/// Maps a box row after disabled axes were removed from the input.
+///
+/// `axes[column]` is the original actuator axis of reduced column `column`.
+pub fn map_reduced_row<const N: usize, const K: usize>(
+    coefficients: &[f64; K],
+    axes: &[usize; K],
+    row: usize,
+) -> Result<RowBound, BoxMapError> {
+    validate_reduced_axes::<N, K>(axes)?;
+    map_coefficients(coefficients, axes, row)
+}
