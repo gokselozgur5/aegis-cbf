@@ -165,6 +165,46 @@ fn enumerate_vertices(halfspaces: &[HalfSpace]) -> Result<Vec<[f64; 3]>, ClipErr
     Ok(vertices)
 }
 
+fn gram_schmidt(halfspaces: &[HalfSpace]) -> Vec<[f64; 3]> {
+    let mut basis = Vec::new();
+    for row in halfspaces {
+        let mut vector = row.normal;
+        for axis in &basis {
+            let projection = dot(vector, *axis);
+            vector[0] -= projection * axis[0];
+            vector[1] -= projection * axis[1];
+            vector[2] -= projection * axis[2];
+        }
+        let length = norm(vector);
+        let scale = norm(row.normal).max(1.0);
+        if length > RANK_TOL * scale {
+            basis.push([vector[0] / length, vector[1] / length, vector[2] / length]);
+        }
+    }
+    basis
+}
+
+fn reduced_feasible_1d(rows: &[([f64; 2], f64)]) -> bool {
+    let mut lower = f64::NEG_INFINITY;
+    let mut upper = f64::INFINITY;
+    for (alpha, offset) in rows {
+        let coeff = alpha[0];
+        if coeff.abs() <= RANK_TOL {
+            if *offset < -FEAS_TOL {
+                return false;
+            }
+            continue;
+        }
+        let bound = offset / coeff;
+        if coeff > 0.0 {
+            upper = upper.min(bound);
+        } else {
+            lower = lower.max(bound);
+        }
+    }
+    lower <= upper + FEAS_TOL
+}
+
 pub fn clip_halfspaces(halfspaces: &[HalfSpace]) -> Result<ClippedVolume, ClipError> {
     if halfspaces.len() > MAX_HALFSPACES {
         return Err(ClipError::CapacityExceeded);
