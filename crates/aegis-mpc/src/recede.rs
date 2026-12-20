@@ -186,3 +186,21 @@ impl<const NX: usize, const NU: usize, const H: usize, const N: usize, const M: 
         })
     }
 }
+
+/// Drops the first control and repeats the last remaining input.
+pub fn shift_controls<const NU: usize, const H: usize>(
+    controls: &[ColVec<NU>; H],
+    horizon: usize,
+) -> [ColVec<NU>; H] {
+    let mut shifted = [ColVec {
+        data: [[0.0]; NU],
+    }; H];
+    if horizon == 0 || horizon > H {
+        return shifted;
+    }
+    for step in 0..horizon.saturating_sub(1) {
+        shifted[step] = controls[step + 1];
+    }
+    shifted[horizon - 1] = controls[horizon - 1];
+    shifted
+}
