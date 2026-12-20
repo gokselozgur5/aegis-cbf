@@ -204,3 +204,33 @@ pub fn shift_controls<const NU: usize, const H: usize>(
     shifted[horizon - 1] = controls[horizon - 1];
     shifted
 }
+
+fn pack_controls<const NU: usize, const H: usize, const N: usize>(
+    controls: &[ColVec<NU>; H],
+    horizon: usize,
+) -> ColVec<N> {
+    let mut packed = ColVec {
+        data: [[0.0]; N],
+    };
+    for (step, control) in controls[..horizon].iter().enumerate() {
+        for (axis, [value]) in control.data.iter().enumerate() {
+            packed.data[step * NU + axis] = [*value];
+        }
+    }
+    packed
+}
+
+fn unpack_controls<const NU: usize, const H: usize, const N: usize>(
+    packed: &ColVec<N>,
+    horizon: usize,
+) -> [ColVec<NU>; H] {
+    let mut controls = [ColVec {
+        data: [[0.0]; NU],
+    }; H];
+    for (step, control) in controls[..horizon].iter_mut().enumerate() {
+        for (axis, value) in control.data.iter_mut().enumerate() {
+            *value = packed.data[step * NU + axis];
+        }
+    }
+    controls
+}
