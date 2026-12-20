@@ -107,4 +107,32 @@ impl Grid {
             cells,
         })
     }
+
+    /// Returns the number of stored nodes.
+    pub fn cell_count(&self) -> usize {
+        self.cells
+    }
+
+    /// Returns the number of axes.
+    pub fn dimension(&self) -> usize {
+        self.counts.len()
+    }
+
+    /// Maps a linear index to the corresponding node, last axis fastest.
+    pub fn point(&self, index: usize) -> Result<Vec<f64>, GridError> {
+        if index >= self.cells {
+            return Err(GridError::IndexOutOfRange);
+        }
+        let mut remaining = index;
+        let mut coords = vec![0usize; self.counts.len()];
+        for axis in (0..self.counts.len()).rev() {
+            coords[axis] = remaining % self.counts[axis];
+            remaining /= self.counts[axis];
+        }
+        Ok(coords
+            .iter()
+            .enumerate()
+            .map(|(axis, &coord)| self.lower[axis] + coord as f64 * self.spacing[axis])
+            .collect())
+    }
 }
