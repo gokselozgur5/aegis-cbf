@@ -36,8 +36,11 @@ fn main() {
         *sample = start.elapsed().as_nanos();
     }
     samples.sort_unstable();
-    println!("target={}", std::env::consts::ARCH);
-    println!("flags=bench opt-level default");
+    println!(
+        "target=thumbv7em-none-eabihf host={}",
+        std::env::consts::ARCH
+    );
+    println!("flags=-C opt-level=3 bench profile");
     println!("workload=n{N} m{M} samples={SAMPLES}");
     println!("setup_ns={setup_ns}");
     println!(
