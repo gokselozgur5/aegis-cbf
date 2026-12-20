@@ -23,10 +23,11 @@ fn fixture() -> (ShieldWorkspace, ShieldInput) {
     )
 }
 
+#[repr(C, align(8))]
+struct Arena([u8; 1008]);
+
 #[test]
 fn overlapping_input_and_output_are_rejected() {
-    #[repr(C, align(8))]
-    struct Arena([u8; 1008]);
     let (workspace, input) = fixture();
     let mut arena = Arena([0xa5; 1008]);
     let input_at = size_of::<ShieldWorkspace>();
@@ -57,8 +58,6 @@ fn overlapping_input_and_output_are_rejected() {
 
 #[test]
 fn overlapping_workspace_and_input_are_rejected() {
-    #[repr(C, align(8))]
-    struct Arena([u8; 1008]);
     let (workspace, input) = fixture();
     let mut arena = Arena([0xa5; 1008]);
     let input_at = size_of::<ShieldWorkspace>() - 8;
@@ -89,8 +88,6 @@ fn overlapping_workspace_and_input_are_rejected() {
 
 #[test]
 fn overlapping_workspace_and_output_are_rejected() {
-    #[repr(C, align(8))]
-    struct Arena([u8; 1008]);
     let (workspace, input) = fixture();
     let mut arena = Arena([0xa5; 1008]);
     let output_at = size_of::<ShieldWorkspace>() - 8;
@@ -121,8 +118,6 @@ fn overlapping_workspace_and_output_are_rejected() {
 
 #[test]
 fn adjacent_disjoint_slices_are_allowed() {
-    #[repr(C, align(8))]
-    struct Arena([u8; 1008]);
     let (workspace, input) = fixture();
     let mut arena = Arena([0xa5; 1008]);
     let input_at = size_of::<ShieldWorkspace>();
