@@ -29,6 +29,17 @@ pub struct LqrSolution<const NX: usize, const NU: usize, const H: usize> {
     pub values: [Mat<NX, NX>; H],
 }
 
+fn empty_solution<const NX: usize, const NU: usize, const H: usize>() -> LqrSolution<NX, NU, H> {
+    LqrSolution {
+        gains: [Mat {
+            data: [[0.0; NX]; NU],
+        }; H],
+        values: [Mat {
+            data: [[0.0; NX]; NX],
+        }; H],
+    }
+}
+
 /// Computes signed gains for `u = K x`. Unused output entries are zero.
 ///
 /// The cost is `x^T Q x + u^T R u` per stage, plus the terminal quadratic.
@@ -51,13 +62,7 @@ pub fn finite_horizon_lqr<const NX: usize, const NU: usize, const H: usize>(
         validate_weight(&stage.r)?;
     }
 
-    let gains = [Mat {
-        data: [[0.0; NX]; NU],
-    }; H];
-    let values = [Mat {
-        data: [[0.0; NX]; NX],
-    }; H];
-    let mut result = LqrSolution { gains, values };
+    let mut result = empty_solution();
     let mut next = *terminal;
     for (index, stage) in stages.iter().enumerate().rev() {
         let mut value = stage.q;
