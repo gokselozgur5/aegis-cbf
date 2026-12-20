@@ -62,9 +62,7 @@ fn admm_system(problem: &QpProblem<2, 3>) -> [[f64; 2]; 2] {
     let mut k = problem.h.data;
     k[0][0] += SIGMA;
     k[1][1] += SIGMA;
-    for row in 0..problem.active_rows {
-        let a0 = problem.a.data[row][0];
-        let a1 = problem.a.data[row][1];
+    for &[a0, a1] in problem.a.data.iter().take(problem.active_rows) {
         k[0][0] += RHO * a0 * a0;
         k[0][1] += RHO * a0 * a1;
         k[1][0] += RHO * a1 * a0;
