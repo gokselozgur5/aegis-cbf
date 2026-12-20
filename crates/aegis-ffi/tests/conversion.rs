@@ -41,10 +41,15 @@ fn maximum_width_lengths_and_near_limit_products_are_input_errors() {
 
 #[test]
 fn overflow_or_capacity_returns_before_pointer_conversion() {
+    assert_eq!(
+        foreign_slice_extent(17, 1, 16),
+        Err(ShieldStatus::InvalidInput)
+    );
     let workspace = ShieldWorkspace {
-        active_rows: u64::MAX,
+        active_rows: 17,
         ..ShieldWorkspace::default()
     };
+    let valid = ShieldWorkspace::default();
     let input = blank_input();
     let mut output = UNCHANGED;
     let wild = usize::MAX & !(ShieldWorkspace::ALIGN - 1);
@@ -65,7 +70,7 @@ fn overflow_or_capacity_returns_before_pointer_conversion() {
     // SAFETY: A length above output capacity must leave the buffer untouched.
     let status = unsafe {
         aegis_shield_step(
-            &workspace,
+            &valid,
             size_of::<ShieldWorkspace>(),
             &input,
             size_of::<ShieldInput>(),
@@ -76,7 +81,7 @@ fn overflow_or_capacity_returns_before_pointer_conversion() {
     assert_eq!(status, ShieldStatus::InvalidInput as i32);
     assert_eq!(output, UNCHANGED);
 
-    // SAFETY: A maximum-width row count must fail without writing output.
+    // SAFETY: Seventeen rows exceed conversion capacity after the shield guard.
     let status = unsafe {
         aegis_shield_step(
             &workspace,
