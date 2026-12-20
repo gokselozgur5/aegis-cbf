@@ -104,3 +104,42 @@ fn classify(timestamp: f64, now: f64, max_age: f64) -> SampleAge {
 fn timed_with_id(samples: &[TimedSample], id: u32) -> Option<TimedSample> {
     samples.iter().copied().find(|timed| timed.sample.id == id)
 }
+
+fn reject_track_inputs<const N: usize>(
+    samples: &[TimedSample],
+    now: f64,
+    max_age: f64,
+) -> Result<(), NeighborAgeError> {
+    if !now.is_finite() {
+        return Err(NeighborAgeError::NonFiniteNow);
+    }
+    if !max_age.is_finite() || max_age < 0.0 {
+        return Err(NeighborAgeError::InvalidMaxAge);
+    }
+    if samples.len() > N {
+        return Err(NeighborAgeError::Neighbor(NeighborError::CapacityExceeded));
+    }
+    for (index, timed) in samples.iter().enumerate() {
+        if !sample_is_finite(timed.sample) {
+            return Err(NeighborAgeError::Neighbor(NeighborError::NonFiniteInput {
+                id: timed.sample.id,
+            }));
+        }
+        if samples[..index]
+            .iter()
+            .any(|other| other.sample.id == timed.sample.id)
+        {
+            return Err(NeighborAgeError::Neighbor(
+                NeighborError::DuplicateIdentity {
+                    id: timed.sample.id,
+                },
+            ));
+        }
+        if !timed.timestamp.is_finite() {
+            return Err(NeighborAgeError::NonFiniteTimestamp {
+                id: timed.sample.id,
+            });
+        }
+    }
+    Ok(())
+}
