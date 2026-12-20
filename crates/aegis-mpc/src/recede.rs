@@ -279,4 +279,21 @@ impl<const NX: usize, const NU: usize, const H: usize, const N: usize, const M: 
             u: ColVec { data: [[0.0]; M] },
         }
     }
+
+    fn feasible(problem: &QpProblem<N, M>, primal: &ColVec<N>, tolerance: f64) -> Result<(), RecedingError> {
+        for (row, coefficients) in problem.a.data[..problem.active_rows].iter().enumerate() {
+            let value: f64 = coefficients
+                .iter()
+                .zip(&primal.data)
+                .map(|(&coefficient, &[coordinate])| coefficient * coordinate)
+                .sum();
+            if !value.is_finite() {
+                return Err(RecedingError::NonFinite);
+            }
+            if value - problem.b.data[row][0] > tolerance {
+                return Err(RecedingError::Infeasible { row });
+            }
+        }
+        Ok(())
+    }
 }
