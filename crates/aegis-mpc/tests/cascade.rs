@@ -55,3 +55,33 @@ fn controller(reference: f64) -> RecedingHorizon<1, 1, 2, 2, 8> {
     )
     .unwrap()
 }
+
+fn independent_step(state: f64, input: f64) -> f64 {
+    A * state + B * input
+}
+
+fn recorded_envelope(state: f64) -> [(f64, f64); 4] {
+    [
+        (1.0, U_MAX),
+        (-1.0, U_MAX),
+        (B, X_MAX - A * state),
+        (-B, X_MAX + A * state),
+    ]
+}
+
+fn hard_filter(state: f64, nominal: f64) -> f64 {
+    let mut lower = f64::NEG_INFINITY;
+    let mut upper = f64::INFINITY;
+    for (coeff, bound) in recorded_envelope(state) {
+        if coeff > 0.0 {
+            upper = upper.min(bound / coeff);
+        } else {
+            lower = lower.max(bound / coeff);
+        }
+    }
+    assert!(
+        lower <= upper + TOL,
+        "empty envelope at state {state}: [{lower}, {upper}]"
+    );
+    nominal.clamp(lower, upper)
+}
