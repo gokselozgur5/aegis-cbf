@@ -40,19 +40,21 @@ fn overlapping_input_and_output_are_rejected() {
     let mut arena = Arena([0xa5; 1008]);
     let input_at = size_of::<ShieldWorkspace>();
     let output_at = input_at + size_of::<ShieldInput>() - 8;
+    let setup = arena.0.as_mut_ptr();
     unsafe {
-        core::ptr::write(arena.0.as_mut_ptr().cast(), workspace);
-        core::ptr::write(arena.0.as_mut_ptr().add(output_at).cast(), [99.; 4]);
-        core::ptr::write(arena.0.as_mut_ptr().add(input_at).cast(), input);
+        core::ptr::write(setup.cast(), workspace);
+        core::ptr::write(setup.add(output_at).cast(), [99.; 4]);
+        core::ptr::write(setup.add(input_at).cast(), input);
     }
     let before = arena.0;
+    let base = arena.0.as_mut_ptr();
     let status = unsafe {
         aegis_shield_step(
-            arena.0.as_ptr().cast(),
+            base.cast(),
             size_of::<ShieldWorkspace>(),
-            arena.0.as_ptr().add(input_at).cast(),
+            base.add(input_at).cast(),
             size_of::<ShieldInput>(),
-            arena.0.as_mut_ptr().add(output_at).cast(),
+            base.add(output_at).cast(),
             32,
         )
     };
@@ -67,19 +69,21 @@ fn overlapping_workspace_and_input_are_rejected() {
     let mut arena = Arena([0xa5; 1008]);
     let input_at = size_of::<ShieldWorkspace>() - 8;
     let output_at = 976;
+    let setup = arena.0.as_mut_ptr();
     unsafe {
-        core::ptr::write(arena.0.as_mut_ptr().add(input_at).cast(), input);
-        core::ptr::write(arena.0.as_mut_ptr().cast(), workspace);
-        core::ptr::write(arena.0.as_mut_ptr().add(output_at).cast(), [99.; 4]);
+        core::ptr::write(setup.add(input_at).cast(), input);
+        core::ptr::write(setup.cast(), workspace);
+        core::ptr::write(setup.add(output_at).cast(), [99.; 4]);
     }
     let before = arena.0;
+    let base = arena.0.as_mut_ptr();
     let status = unsafe {
         aegis_shield_step(
-            arena.0.as_ptr().cast(),
+            base.cast(),
             size_of::<ShieldWorkspace>(),
-            arena.0.as_ptr().add(input_at).cast(),
+            base.add(input_at).cast(),
             size_of::<ShieldInput>(),
-            arena.0.as_mut_ptr().add(output_at).cast(),
+            base.add(output_at).cast(),
             32,
         )
     };
@@ -94,19 +98,21 @@ fn overlapping_workspace_and_output_are_rejected() {
     let mut arena = Arena([0xa5; 1008]);
     let output_at = size_of::<ShieldWorkspace>() - 8;
     let input_at = output_at + 32;
+    let setup = arena.0.as_mut_ptr();
     unsafe {
-        core::ptr::write(arena.0.as_mut_ptr().add(output_at).cast(), [99.; 4]);
-        core::ptr::write(arena.0.as_mut_ptr().cast(), workspace);
-        core::ptr::write(arena.0.as_mut_ptr().add(input_at).cast(), input);
+        core::ptr::write(setup.add(output_at).cast(), [99.; 4]);
+        core::ptr::write(setup.cast(), workspace);
+        core::ptr::write(setup.add(input_at).cast(), input);
     }
     let before = arena.0;
+    let base = arena.0.as_mut_ptr();
     let status = unsafe {
         aegis_shield_step(
-            arena.0.as_ptr().cast(),
+            base.cast(),
             size_of::<ShieldWorkspace>(),
-            arena.0.as_ptr().add(input_at).cast(),
+            base.add(input_at).cast(),
             size_of::<ShieldInput>(),
-            arena.0.as_mut_ptr().add(output_at).cast(),
+            base.add(output_at).cast(),
             32,
         )
     };
