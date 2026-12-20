@@ -86,3 +86,35 @@ fn overlapping_workspace_and_input_are_rejected() {
         .position(|(left, right)| *left != right);
     assert_eq!(arena.0, before, "overlap 8 mutated byte {mutated:?}");
 }
+
+#[test]
+fn overlapping_workspace_and_output_are_rejected() {
+    #[repr(C, align(8))]
+    struct Arena([u8; 1008]);
+    let (workspace, input) = fixture();
+    let mut arena = Arena([0xa5; 1008]);
+    let output_at = size_of::<ShieldWorkspace>() - 8;
+    let input_at = output_at + 32;
+    unsafe {
+        core::ptr::write(arena.0.as_mut_ptr().add(output_at).cast(), [99.; 4]);
+        core::ptr::write(arena.0.as_mut_ptr().cast(), workspace);
+        core::ptr::write(arena.0.as_mut_ptr().add(input_at).cast(), input);
+    }
+    let before = arena.0;
+    let status = unsafe {
+        aegis_shield_step(
+            arena.0.as_ptr().cast(),
+            size_of::<ShieldWorkspace>(),
+            arena.0.as_ptr().add(input_at).cast(),
+            size_of::<ShieldInput>(),
+            arena.0.as_mut_ptr().add(output_at).cast(),
+            32,
+        )
+    };
+    assert_eq!(status, 2, "workspace@0 output@{output_at}");
+    let mutated = before
+        .iter()
+        .zip(arena.0)
+        .position(|(left, right)| *left != right);
+    assert_eq!(arena.0, before, "overlap 8 mutated byte {mutated:?}");
+}
