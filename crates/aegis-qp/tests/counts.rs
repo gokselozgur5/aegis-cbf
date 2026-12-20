@@ -1,5 +1,5 @@
 use aegis_linalg::{AegisError, Mat};
-use aegis_qp::{ActiveSetError, QpProblem};
+use aegis_qp::{ActiveSetError, AdmmBounds, AdmmIterates, QpProblem};
 
 const SEED: u32 = 0x434e_5431;
 const CASES: usize = 16;
@@ -9,6 +9,23 @@ const RHO: f64 = 1.0;
 const SIGMA: f64 = 1.0;
 const ADMM_CAP: usize = 2_000;
 const TOL: f64 = 1e-6;
+
+fn inequality_bounds(problem: &QpProblem<2, 3>) -> AdmmBounds<3> {
+    AdmmBounds {
+        lower: Mat {
+            data: [[f64::NEG_INFINITY]; 3],
+        },
+        upper: problem.b,
+    }
+}
+
+fn zero_start() -> AdmmIterates<2, 3> {
+    AdmmIterates {
+        x: Mat { data: [[0.0]; 2] },
+        z: Mat { data: [[0.0]; 3] },
+        u: Mat { data: [[0.0]; 3] },
+    }
+}
 
 fn fail(case: usize, detail: &str) -> ! {
     panic!("seed {SEED:#010x}, first failing case {case}: {detail}");
@@ -226,4 +243,19 @@ fn independent_admm_records_seeded_outer_counts() {
         worst = worst.max(count);
     }
     assert!(worst >= 2 && worst <= ADMM_CAP, "worst ADMM {worst}");
+}
+
+#[test]
+fn admm_count_fixtures_use_inequality_bounds_and_zero_start() {
+    let mut state = SEED;
+    let problem = seeded_problem(&mut state);
+    let bounds = inequality_bounds(&problem);
+    let start = zero_start();
+    assert_eq!(bounds.upper, problem.b);
+    assert_eq!(start.x.data, [[0.0]; 2]);
+    assert!(bounds
+        .lower
+        .data
+        .iter()
+        .all(|[value]| *value == f64::NEG_INFINITY));
 }
