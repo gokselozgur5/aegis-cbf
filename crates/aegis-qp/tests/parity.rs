@@ -68,9 +68,16 @@ fn seeded_problems_agree_with_active_set() {
     let mut state = SEED;
     for case in 0..16 {
         let problem = seeded_problem(&mut state);
-        let reference = problem.solve_active_set(0, 16).unwrap_or_else(|error| {
-            panic!("seed {SEED:#010x}, first failing case {case}: {error:?}")
-        });
+        let reference = match problem.solve_active_set(0, 16) {
+            Ok(solution) => solution,
+            Err(ActiveSetError::FeasibleStart(error)) => panic!(
+                "seed {SEED:#010x}, first failing case {case}: infeasible {error:?}"
+            ),
+            Err(ActiveSetError::IterationLimitReached) => panic!(
+                "seed {SEED:#010x}, first failing case {case}: active-set exhausted"
+            ),
+            Err(error) => panic!("seed {SEED:#010x}, first failing case {case}: {error:?}"),
+        };
         let solved = AdmmPrimal::default().solve(
             &problem,
             &inequality_bounds(&problem),
