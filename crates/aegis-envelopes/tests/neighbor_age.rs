@@ -102,3 +102,41 @@ fn capacity_counts_every_supplied_timed_sample() {
         Err(NeighborAgeError::Neighbor(NeighborError::CapacityExceeded))
     );
 }
+
+#[test]
+fn track_rejects_duplicate_and_nonfinite_neighbor_samples() {
+    let duplicate = [timed(2, 2.0, 10.0), timed(5, 5.0, 10.0), timed(2, 9.0, 7.0)];
+    assert_eq!(
+        track::<4>(&duplicate, 10.0, 2.0),
+        Err(NeighborAgeError::Neighbor(
+            NeighborError::DuplicateIdentity { id: 2 }
+        ))
+    );
+    for axis in 0..3 {
+        let mut nan_position = timed(3, 3.0, 10.0);
+        nan_position.sample.position[axis] = f64::NAN;
+        assert_eq!(
+            track::<2>(&[nan_position], 10.0, 2.0),
+            Err(NeighborAgeError::Neighbor(NeighborError::NonFiniteInput {
+                id: 3
+            }))
+        );
+        let mut inf_velocity = timed(3, 3.0, f64::NAN);
+        inf_velocity.sample.velocity[axis] = f64::NEG_INFINITY;
+        assert_eq!(
+            track::<2>(&[inf_velocity], 10.0, 2.0),
+            Err(NeighborAgeError::Neighbor(NeighborError::NonFiniteInput {
+                id: 3
+            }))
+        );
+    }
+    let overflow_duplicate = [
+        timed(2, 2.0, 10.0),
+        timed(5, 5.0, 10.0),
+        timed(2, 9.0, 10.0),
+    ];
+    assert_eq!(
+        track::<2>(&overflow_duplicate, 10.0, 2.0),
+        Err(NeighborAgeError::Neighbor(NeighborError::CapacityExceeded))
+    );
+}
