@@ -289,3 +289,32 @@ fn admm_count_fixtures_use_inequality_bounds_and_zero_start() {
         .iter()
         .all(|[value]| *value == f64::NEG_INFINITY));
 }
+
+#[test]
+fn active_set_limits_including_zero_cannot_report_convergence() {
+    let mut state = SEED;
+    let problem = seeded_problem(&mut state);
+    let init = phase_one_count(&problem, 0);
+    let outer = active_outer_count(&problem, init, 0);
+    assert_eq!(
+        problem.solve_active_set(init, 0),
+        Err(ActiveSetError::IterationLimitReached)
+    );
+    assert_eq!(
+        problem.feasible_start(0),
+        Err(AegisError::IterationLimitReached)
+    );
+    assert_eq!(
+        problem.solve_active_set(0, outer),
+        Err(ActiveSetError::FeasibleStart(
+            AegisError::IterationLimitReached
+        ))
+    );
+    assert_eq!(
+        problem.solve_active_set(init, outer - 1),
+        Err(ActiveSetError::IterationLimitReached)
+    );
+    problem
+        .solve_active_set(init, outer)
+        .unwrap_or_else(|error| fail(0, &format!("exact active-set budget {error:?}")));
+}
