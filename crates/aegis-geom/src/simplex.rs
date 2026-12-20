@@ -361,3 +361,27 @@ fn closest_face(
     let feature = closest_triangle(&face)?;
     pack_feature(simplex, lift_face(feature, i, j, k))
 }
+
+fn origin_same_side(
+    a: &ColVec<3>,
+    b: &ColVec<3>,
+    c: &ColVec<3>,
+    opposite: &ColVec<3>,
+) -> Result<bool, SimplexError> {
+    let normal = cross(&sub(b, a)?, &sub(c, a)?)?;
+    let area_sq = dot(&normal, &normal)?;
+    if !(area_sq > 0.0) {
+        return Ok(false);
+    }
+    let side_opposite = dot(&normal, &sub(opposite, a)?)?;
+    let side_origin = -dot(&normal, a)?;
+    Ok(side_opposite * side_origin > 0.0)
+}
+
+fn origin_inside_tetra(simplex: &Simplex) -> Result<bool, SimplexError> {
+    let p = &simplex.points;
+    Ok(origin_same_side(&p[0], &p[1], &p[2], &p[3])?
+        && origin_same_side(&p[0], &p[1], &p[3], &p[2])?
+        && origin_same_side(&p[0], &p[2], &p[3], &p[1])?
+        && origin_same_side(&p[1], &p[2], &p[3], &p[0])?)
+}
