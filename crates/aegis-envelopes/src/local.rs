@@ -277,3 +277,35 @@ fn row_violation(coefficients: [f64; 3], bound: f64, command: [f64; 3]) -> f64 {
         - bound
 }
 
+fn project_command<const M: usize>(
+    set: &EnvelopeSet<3, M>,
+    nominal: [f64; 3],
+    config: LocalConfig,
+) -> ([f64; 3], DecisionStatus) {
+    let mut command = clamp_command(nominal, config);
+    for _ in 0..config.max_iter {
+        let mut feasible = true;
+        for row in 0..set.active_rows {
+            let coefficients = set.a.data[row];
+            let bound = set.b.data[row][0];
+            let violation = row_violation(coefficients, bound, command);
+            if violation <= 1e-12 {
+                continue;
+            }
+            feasible = false;
+            let norm_squared = coefficients.iter().map(|value| value * value).sum::<f64>();
+            if norm_squared == 0.0 {
+                return (command, DecisionStatus::Infeasible);
+            }
+            for axis in 0..3 {
+                command[axis] -= violation * coefficients[axis] / norm_squared;
+            }
+            command = clamp_command(command, config);
+        }
+        if feasible {
+            return (command, DecisionStatus::Feasible);
+        }
+    }
+    (command, DecisionStatus::Infeasible)
+}
+
