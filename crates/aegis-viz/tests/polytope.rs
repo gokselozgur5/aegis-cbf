@@ -77,3 +77,39 @@ fn unit_cube_matches_known_vertices_and_inequalities() {
     independent_residuals(&cube_volume.vertices, &cube);
     assert_eq!(cube_volume.faces.len(), 6);
 }
+
+#[test]
+fn acceptance_clipped_box_matches_known_vertices_and_inequalities() {
+    let cube = unit_cube();
+    let mut prism_rows = cube.to_vec();
+    prism_rows.push(HalfSpace {
+        normal: [1.0, 1.0, 0.0],
+        offset: 1.0,
+    });
+    let before = prism_rows.clone();
+    let prism = clip_halfspaces(&prism_rows).unwrap();
+    assert_eq!(prism_rows, before);
+    assert_eq!(prism.kind, VolumeKind::Bounded);
+    vertices_match(
+        &prism.vertices,
+        &[
+            [0.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0],
+            [0.0, 1.0, 0.0],
+            [0.0, 1.0, 1.0],
+            [1.0, 0.0, 0.0],
+            [1.0, 0.0, 1.0],
+        ],
+    );
+    assert!(!prism
+        .vertices
+        .iter()
+        .any(|vertex| same_vertex(*vertex, [1.0, 1.0, 0.0])));
+    assert!(!prism
+        .vertices
+        .iter()
+        .any(|vertex| same_vertex(*vertex, [1.0, 1.0, 1.0])));
+    independent_residuals(&prism.vertices, &prism_rows);
+    assert!(!prism.faces.is_empty());
+    assert_eq!(prism.halfspaces, prism_rows);
+}
