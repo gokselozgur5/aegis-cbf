@@ -7,4 +7,5 @@ pub mod boxbounds;
 pub mod compose;
 pub mod cones;
 pub mod planes;
+pub mod share;
 pub mod slew;
