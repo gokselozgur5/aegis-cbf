@@ -254,3 +254,31 @@ fn triangle_dots(simplex: &Simplex) -> Result<TriangleDots, SimplexError> {
         d6: -dot(&ac, c)?,
     })
 }
+
+fn triangle_vertex_or_edge(
+    simplex: &Simplex,
+    dots: &TriangleDots,
+) -> Result<Option<ClosestFeature>, SimplexError> {
+    if dots.d1 <= 0.0 && dots.d2 <= 0.0 {
+        return Ok(Some(pack_feature(simplex, [1.0, 0.0, 0.0, 0.0])?));
+    }
+    if dots.d3 >= 0.0 && dots.d4 <= dots.d3 {
+        return Ok(Some(pack_feature(simplex, [0.0, 1.0, 0.0, 0.0])?));
+    }
+    let vc = dots.d1 * dots.d4 - dots.d3 * dots.d2;
+    if vc <= 0.0 && dots.d1 >= 0.0 && dots.d3 <= 0.0 {
+        return Ok(Some(closest_pair(simplex, 0, 1)?));
+    }
+    if dots.d6 >= 0.0 && dots.d5 <= dots.d6 {
+        return Ok(Some(pack_feature(simplex, [0.0, 0.0, 1.0, 0.0])?));
+    }
+    let vb = dots.d5 * dots.d2 - dots.d1 * dots.d6;
+    if vb <= 0.0 && dots.d2 >= 0.0 && dots.d6 <= 0.0 {
+        return Ok(Some(closest_pair(simplex, 0, 2)?));
+    }
+    let va = dots.d3 * dots.d6 - dots.d5 * dots.d4;
+    if va <= 0.0 && (dots.d4 - dots.d3) >= 0.0 && (dots.d5 - dots.d6) >= 0.0 {
+        return Ok(Some(closest_pair(simplex, 1, 2)?));
+    }
+    Ok(None)
+}
