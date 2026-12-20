@@ -5,10 +5,10 @@ const FIRST_ERROR: i32 = 2;
 const UNCHANGED: [f64; 4] = [99.; 4];
 
 fn host_fixture() -> (ShieldWorkspace, ShieldInput) {
-    let mut workspace = ShieldWorkspace::default();
-    for i in 0..4 {
-        workspace.h[i][i] = 2.;
-    }
+    let mut workspace = ShieldWorkspace {
+        h: core::array::from_fn(|i| core::array::from_fn(|j| if i == j { 2. } else { 0. })),
+        ..ShieldWorkspace::default()
+    };
     workspace.a[0][0] = 1.;
     workspace.b[0] = 1.;
     workspace.active_rows = 1;
