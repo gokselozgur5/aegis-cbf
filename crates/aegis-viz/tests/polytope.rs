@@ -112,4 +112,26 @@ fn acceptance_clipped_box_matches_known_vertices_and_inequalities() {
     independent_residuals(&prism.vertices, &prism_rows);
     assert!(!prism.faces.is_empty());
     assert_eq!(prism.halfspaces, prism_rows);
+
+    let mut axis_rows = cube.to_vec();
+    axis_rows.push(HalfSpace {
+        normal: [1.0, 0.0, 0.0],
+        offset: 0.5,
+    });
+    let axis = clip_halfspaces(&axis_rows).unwrap();
+    assert_eq!(axis.kind, VolumeKind::Bounded);
+    vertices_match(
+        &axis.vertices,
+        &[
+            [0.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0],
+            [0.0, 1.0, 0.0],
+            [0.0, 1.0, 1.0],
+            [0.5, 0.0, 0.0],
+            [0.5, 0.0, 1.0],
+            [0.5, 1.0, 0.0],
+            [0.5, 1.0, 1.0],
+        ],
+    );
+    independent_residuals(&axis.vertices, &axis_rows);
 }
