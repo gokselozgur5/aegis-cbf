@@ -38,3 +38,22 @@ fn strictly_feasible_qp_matches_independent_dual_value() {
     assert!((dual_value(lambda) - independent_dual).abs() < 1e-14);
     assert!(solution.residuals.passes());
 }
+
+#[test]
+fn perturbed_dual_weight_cannot_certify_from_primal_residual() {
+    let problem = scalar_qp();
+    let primal = Mat { data: [[1.0]] };
+    let certified = problem
+        .kkt_residuals(&primal, &Mat { data: [[2.0]] })
+        .unwrap();
+    assert!(certified.primal_violation < 1e-7);
+    assert!(certified.passes());
+
+    let perturbed = problem
+        .kkt_residuals(&primal, &Mat { data: [[3.0]] })
+        .unwrap();
+    assert!(perturbed.primal_violation < 1e-7);
+    assert!(perturbed.stationarity >= 1e-7);
+    assert!(!perturbed.passes());
+    assert!((primal_objective(1.0) - dual_value(3.0)).abs() > 1e-7);
+}
