@@ -131,3 +131,50 @@ fn recycled_slots_reset_multipliers_and_keep_continuing_duals() {
     assert_eq!(table.slot(1).unwrap().multiplier, 1.5);
     assert_eq!(table.slot_of(2), Some(0));
 }
+
+#[test]
+fn sample_errors_match_assemble_and_leave_apply_unchanged() {
+    let duplicate = [sample(2, 2.0), sample(5, 5.0), sample(2, 9.0)];
+    let dup_err = Err(NeighborDeltaError::Neighbor(
+        NeighborError::DuplicateIdentity { id: 2 },
+    ));
+    assert_eq!(seed::<4>(&duplicate), dup_err);
+    let nan = NeighborSample {
+        id: 3,
+        position: [f64::NAN, 0.0, 0.0],
+        velocity: [f64::NEG_INFINITY, 0.0, 0.0],
+    };
+    let nan_err = Err(NeighborDeltaError::Neighbor(
+        NeighborError::NonFiniteInput { id: 3 },
+    ));
+    assert_eq!(seed::<2>(&[nan]), nan_err);
+    let inf = NeighborSample {
+        id: 4,
+        position: [f64::INFINITY, 0.0, 0.0],
+        velocity: [0.0, 0.0, 0.0],
+    };
+    assert_eq!(
+        seed::<2>(&[inf]),
+        Err(NeighborDeltaError::Neighbor(
+            NeighborError::NonFiniteInput { id: 4 }
+        ))
+    );
+
+    let mut table = seed::<2>(&[sample(2, 2.0), sample(5, 5.0)]).unwrap();
+    table.set_multiplier(0, 1.5).unwrap();
+    let before = table;
+    assert_eq!(
+        apply(&mut table, &duplicate),
+        Err(NeighborDeltaError::Neighbor(
+            NeighborError::CapacityExceeded
+        ))
+    );
+    assert_eq!(table, before);
+    assert_eq!(
+        apply(&mut table, &[nan]),
+        Err(NeighborDeltaError::Neighbor(
+            NeighborError::NonFiniteInput { id: 3 }
+        ))
+    );
+    assert_eq!(table, before);
+}
