@@ -48,3 +48,53 @@ fn maximum_width_lengths_and_near_limit_products_are_input_errors() {
         assert_eq!(output, UNCHANGED);
     }
 }
+
+#[test]
+fn overflow_or_capacity_returns_before_pointer_conversion() {
+    let mut workspace = ShieldWorkspace::default();
+    workspace.active_rows = u64::MAX;
+    let input = blank_input();
+    let mut output = UNCHANGED;
+    let wild = usize::MAX & !(ShieldWorkspace::ALIGN - 1);
+    // SAFETY: The wild pointer and oversized length must fail before conversion.
+    let status = unsafe {
+        aegis_shield_step(
+            core::ptr::without_provenance(wild),
+            usize::MAX,
+            &input,
+            size_of::<ShieldInput>(),
+            output.as_mut_ptr(),
+            size_of::<[f64; 4]>(),
+        )
+    };
+    assert_eq!(status, ShieldStatus::InvalidInput as i32);
+    assert_eq!(output, UNCHANGED);
+
+    // SAFETY: A length above output capacity must leave the buffer untouched.
+    let status = unsafe {
+        aegis_shield_step(
+            &workspace,
+            size_of::<ShieldWorkspace>(),
+            &input,
+            size_of::<ShieldInput>(),
+            output.as_mut_ptr(),
+            size_of::<[f64; 4]>() + 1,
+        )
+    };
+    assert_eq!(status, ShieldStatus::InvalidInput as i32);
+    assert_eq!(output, UNCHANGED);
+
+    // SAFETY: A maximum-width row count must fail without writing output.
+    let status = unsafe {
+        aegis_shield_step(
+            &workspace,
+            size_of::<ShieldWorkspace>(),
+            &input,
+            size_of::<ShieldInput>(),
+            output.as_mut_ptr(),
+            size_of::<[f64; 4]>(),
+        )
+    };
+    assert_eq!(status, ShieldStatus::InvalidInput as i32);
+    assert_eq!(output, UNCHANGED);
+}
