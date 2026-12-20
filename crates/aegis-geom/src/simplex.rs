@@ -1,5 +1,5 @@
 use crate::support::finite_vec;
-use aegis_linalg::ColVec;
+use aegis_linalg::{ColVec, Mat};
 
 /// Failure to reduce a bounded Minkowski simplex.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,4 +48,38 @@ fn require_simplex(simplex: &Simplex) -> Result<(), SimplexError> {
         return Err(SimplexError::NonFiniteInput);
     }
     Ok(())
+}
+
+fn zero_vec() -> ColVec<3> {
+    Mat {
+        data: [[0.0], [0.0], [0.0]],
+    }
+}
+
+fn checked_zip(
+    left: &ColVec<3>,
+    right: &ColVec<3>,
+    op: fn(f64, f64) -> f64,
+) -> Result<ColVec<3>, SimplexError> {
+    let mut result = zero_vec();
+    for (([value], [left_value]), [right_value]) in result
+        .data
+        .iter_mut()
+        .zip(left.data.iter())
+        .zip(right.data.iter())
+    {
+        *value = op(*left_value, *right_value);
+        if !value.is_finite() {
+            return Err(SimplexError::NonFiniteResult);
+        }
+    }
+    Ok(result)
+}
+
+fn sub(left: &ColVec<3>, right: &ColVec<3>) -> Result<ColVec<3>, SimplexError> {
+    checked_zip(left, right, |a, b| a - b)
+}
+
+fn add(left: &ColVec<3>, right: &ColVec<3>) -> Result<ColVec<3>, SimplexError> {
+    checked_zip(left, right, |a, b| a + b)
 }
