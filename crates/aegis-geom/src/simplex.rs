@@ -335,3 +335,29 @@ fn closest_triangle(simplex: &Simplex) -> Result<ClosestFeature, SimplexError> {
     }
     triangle_interior(simplex, &dots)
 }
+
+fn three_point(a: ColVec<3>, b: ColVec<3>, c: ColVec<3>) -> Simplex {
+    Simplex {
+        points: [a, b, c, zero_vec()],
+        count: 3,
+    }
+}
+
+fn lift_face(feature: ClosestFeature, i: usize, j: usize, k: usize) -> [f64; 4] {
+    let mut weights = [0.0; 4];
+    weights[i] = feature.weights[0];
+    weights[j] = feature.weights[1];
+    weights[k] = feature.weights[2];
+    weights
+}
+
+fn closest_face(
+    simplex: &Simplex,
+    i: usize,
+    j: usize,
+    k: usize,
+) -> Result<ClosestFeature, SimplexError> {
+    let face = three_point(simplex.points[i], simplex.points[j], simplex.points[k]);
+    let feature = closest_triangle(&face)?;
+    pack_feature(simplex, lift_face(feature, i, j, k))
+}
