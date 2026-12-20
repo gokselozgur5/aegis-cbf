@@ -184,6 +184,22 @@ fn record_filtered(initial: f64, nominal: f64) -> [f64; STEPS] {
     history
 }
 
+fn persistent_violation(initial: f64, history: &[f64]) -> bool {
+    let mut flags = [false; 3];
+    for (index, nest) in NESTS.into_iter().enumerate() {
+        let sweep = replay_history(initial, history, nest);
+        flags[index] = sweep.min_analytic < MIN_H;
+        assert!(
+            sweep.min_analytic < MIN_H || sweep.min_numeric >= MIN_H,
+            "seed={SEED:#x}, nest={nest}, min numeric={}, min analytic={}",
+            sweep.min_numeric,
+            sweep.min_analytic
+        );
+    }
+    assert!(flags[0] == flags[1] && flags[1] == flags[2]);
+    flags[0]
+}
+
 #[test]
 fn plant_barrier_is_the_scalar_state() {
     let (value, gradient) = Plant.value_and_gradient(&scalar(0.25));
@@ -238,4 +254,20 @@ fn filtered_history_replays_at_three_nested_steps() {
             sweep.max_error
         );
     }
+}
+
+#[test]
+fn persistent_violations_do_not_depend_on_step_size() {
+    let mut seed = SEED;
+    let (initial, nominal) = trial_input(&mut seed);
+    let unfiltered = [nominal; STEPS];
+    let filtered = record_filtered(initial, nominal);
+    assert!(
+        persistent_violation(initial, &unfiltered),
+        "seed={SEED:#x}, initial={initial}, nominal={nominal}, expected a persistent violation"
+    );
+    assert!(
+        !persistent_violation(initial, &filtered),
+        "seed={SEED:#x}, initial={initial}, nominal={nominal}, filtered history stayed safe"
+    );
 }
