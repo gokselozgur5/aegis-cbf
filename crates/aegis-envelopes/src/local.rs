@@ -346,3 +346,40 @@ pub fn decide<const N: usize, const M: usize>(
     Ok(decisions)
 }
 
+/// Advances every body only after every local decision is feasible.
+pub fn advance<const N: usize>(
+    snapshot: &Snapshot<N>,
+    decisions: &DecisionSet<N>,
+    dt: f64,
+) -> Result<Snapshot<N>, LocalError> {
+    if !dt.is_finite() || dt <= 0.0 {
+        return Err(LocalError::InvalidConfig);
+    }
+    if decisions.count != snapshot.count {
+        return Err(LocalError::InvalidOrder);
+    }
+    let mut next = *snapshot;
+    for index in 0..snapshot.count {
+        let body = snapshot.bodies[index].ok_or(LocalError::InvalidOrder)?;
+        let decision = decisions.decisions[index].ok_or(LocalError::InvalidOrder)?;
+        if decision.status == DecisionStatus::Infeasible {
+            return Err(LocalError::InfeasibleDecision { id: body.id });
+        }
+        let position = [
+            body.position[0] + decision.command[0] * dt,
+            body.position[1] + decision.command[1] * dt,
+            body.position[2] + decision.command[2] * dt,
+        ];
+        if !finite3(position) || !finite3(decision.command) {
+            return Err(LocalError::NonFiniteInput { id: body.id });
+        }
+        next.bodies[index] = Some(Body {
+            id: body.id,
+            position,
+            velocity: decision.command,
+            weight: body.weight,
+        });
+    }
+    Ok(next)
+}
+
