@@ -1,9 +1,7 @@
 use aegis_linalg::ColVec;
 use aegis_qp::{AdmmBounds, AdmmIterates, AdmmPrimal, AdmmSolveError, QpProblem};
 
-use crate::{
-    BoxBounds, CondenseError, LinearModel, PredictionError, PredictionMap, TrackingTerm,
-};
+use crate::{BoxBounds, CondenseError, LinearModel, PredictionError, PredictionMap, TrackingTerm};
 
 /// Bounded ADMM settings for one receding-horizon solve.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -116,9 +114,14 @@ impl<const NX: usize, const NU: usize, const H: usize, const N: usize, const M: 
         if horizon > H {
             return Err(RecedingError::CapacityExceeded);
         }
-        if [state_terms.len(), input_terms.len(), state_bounds.len(), input_bounds.len()]
-            .iter()
-            .any(|&len| len != horizon)
+        if [
+            state_terms.len(),
+            input_terms.len(),
+            state_bounds.len(),
+            input_bounds.len(),
+        ]
+        .iter()
+        .any(|&len| len != horizon)
         {
             return Err(RecedingError::StageCountMismatch);
         }
@@ -194,9 +197,7 @@ pub fn shift_controls<const NU: usize, const H: usize>(
     controls: &[ColVec<NU>; H],
     horizon: usize,
 ) -> [ColVec<NU>; H] {
-    let mut shifted = [ColVec {
-        data: [[0.0]; NU],
-    }; H];
+    let mut shifted = [ColVec { data: [[0.0]; NU] }; H];
     if horizon == 0 || horizon > H {
         return shifted;
     }
@@ -211,9 +212,7 @@ fn pack_controls<const NU: usize, const H: usize, const N: usize>(
     controls: &[ColVec<NU>; H],
     horizon: usize,
 ) -> ColVec<N> {
-    let mut packed = ColVec {
-        data: [[0.0]; N],
-    };
+    let mut packed = ColVec { data: [[0.0]; N] };
     for (step, control) in controls[..horizon].iter().enumerate() {
         for (axis, [value]) in control.data.iter().enumerate() {
             packed.data[step * NU + axis] = [*value];
@@ -226,9 +225,7 @@ fn unpack_controls<const NU: usize, const H: usize, const N: usize>(
     packed: &ColVec<N>,
     horizon: usize,
 ) -> [ColVec<NU>; H] {
-    let mut controls = [ColVec {
-        data: [[0.0]; NU],
-    }; H];
+    let mut controls = [ColVec { data: [[0.0]; NU] }; H];
     for (step, control) in controls[..horizon].iter_mut().enumerate() {
         for (axis, value) in control.data.iter_mut().enumerate() {
             *value = packed.data[step * NU + axis];
@@ -280,7 +277,11 @@ impl<const NX: usize, const NU: usize, const H: usize, const N: usize, const M: 
         }
     }
 
-    fn feasible(problem: &QpProblem<N, M>, primal: &ColVec<N>, tolerance: f64) -> Result<(), RecedingError> {
+    fn feasible(
+        problem: &QpProblem<N, M>,
+        primal: &ColVec<N>,
+        tolerance: f64,
+    ) -> Result<(), RecedingError> {
         for (row, coefficients) in problem.a.data[..problem.active_rows].iter().enumerate() {
             let value: f64 = coefficients
                 .iter()
@@ -342,10 +343,7 @@ impl<const NX: usize, const NU: usize, const H: usize, const N: usize, const M: 
     }
 
     /// Solves from a zero ADMM start and stores the resulting plan.
-    pub fn solve_cold(
-        &mut self,
-        state: &ColVec<NX>,
-    ) -> Result<RecedingPlan<NU, H>, RecedingError> {
+    pub fn solve_cold(&mut self, state: &ColVec<NX>) -> Result<RecedingPlan<NU, H>, RecedingError> {
         self.solve_from(state, Self::zero_start())
     }
 
@@ -370,10 +368,7 @@ impl<const NX: usize, const NU: usize, const H: usize, const N: usize, const M: 
     }
 
     /// Advances one step from `state`, using the shifted plan when present.
-    pub fn advance(
-        &mut self,
-        state: &ColVec<NX>,
-    ) -> Result<ColVec<NU>, RecedingError> {
+    pub fn advance(&mut self, state: &ColVec<NX>) -> Result<ColVec<NU>, RecedingError> {
         let initial = self.warm_start();
         Ok(self.solve_from(state, initial)?.first)
     }
