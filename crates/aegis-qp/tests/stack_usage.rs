@@ -410,6 +410,23 @@ fn sums_prologue_stack_allocation_for_each_function() {
 }
 
 #[test]
+fn sums_stack_allocation_after_frame_pointer_setup() {
+    let disasm = "\
+00020638 <solve_active_set_with_trace>:\n\
+   20638:\tpush\t{r4, r5, r6, r7, lr}\n\
+   2063a:\tadd\tr7, sp, #0xc\n\
+   2063c:\tpush.w\t{r8, r9, r10, r11}\n\
+   20640:\tsub\tsp, #0x4\n\
+   20642:\tvpush\t{d8, d9, d10, d11, d12, d13, d14, d15}\n\
+   20646:\tsub.w\tsp, sp, #0x6a8\n\
+   2064a:\tmov\tr4, r0\n";
+    assert_eq!(
+        prologue_frames(disasm),
+        vec![("solve_active_set_with_trace".into(), 1808)]
+    );
+}
+
+#[test]
 fn reads_direct_calls_from_disassembly() {
     let disasm = "\
 000233a0 <probe_solve>:\n\
