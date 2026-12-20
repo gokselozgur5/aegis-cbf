@@ -79,3 +79,39 @@ fn combined_faults_use_isolated_host_fixtures() {
         size_of_val(&UNCHANGED) - 1,
     );
 }
+
+#[test]
+fn rejected_calls_keep_the_documented_first_error() {
+    assert!(include_str!("../src/aegis.h").contains("AEGIS_STATUS_INVALID_INPUT INT32_C(2)"));
+
+    let (mut workspace, mut input) = host_fixture();
+    workspace.h = [[0.; 4]; 4];
+    input.nominal[1] = f64::NAN;
+    rejected(
+        &workspace,
+        size_of_val(&workspace),
+        &input,
+        size_of_val(&input),
+        size_of_val(&UNCHANGED),
+    );
+
+    let (workspace, mut input) = host_fixture();
+    input.braking[2] = f64::INFINITY;
+    rejected(
+        &workspace,
+        size_of_val(&workspace),
+        &input,
+        size_of_val(&input) - 1,
+        size_of_val(&UNCHANGED),
+    );
+
+    let (workspace, mut input) = host_fixture();
+    input.upper[3] = -3.;
+    rejected(
+        &workspace,
+        size_of_val(&workspace),
+        &input,
+        size_of_val(&input),
+        size_of_val(&UNCHANGED) - 1,
+    );
+}
