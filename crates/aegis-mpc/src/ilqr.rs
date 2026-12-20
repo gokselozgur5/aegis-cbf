@@ -189,3 +189,46 @@ fn symmetrize<const N: usize>(matrix: &mut Mat<N, N>) {
         }
     }
 }
+
+fn twice<const R: usize, const C: usize>(matrix: &Mat<R, C>) -> Result<Mat<R, C>, IlqrError> {
+    let mut doubled = *matrix;
+    for value in doubled.data.iter_mut().flatten() {
+        *value *= 2.0;
+        if !value.is_finite() {
+            return Err(IlqrError::NonFinite);
+        }
+    }
+    Ok(doubled)
+}
+
+fn stage_derivatives<const NX: usize, const NU: usize>(
+    cost: &QuadraticCost<NX, NU>,
+    state: &ColVec<NX>,
+    control: &ColVec<NU>,
+) -> Result<(ColVec<NX>, ColVec<NU>, Mat<NX, NX>, Mat<NU, NU>), IlqrError> {
+    let lx = cost
+        .q
+        .matmul(&residual(state, &cost.state_ref)?)
+        .map_err(|_| IlqrError::NonFinite)?;
+    let lu = cost
+        .r
+        .matmul(&residual(control, &cost.control_ref)?)
+        .map_err(|_| IlqrError::NonFinite)?;
+    Ok((
+        scale_vec(&lx, 2.0)?,
+        scale_vec(&lu, 2.0)?,
+        twice(&cost.q)?,
+        twice(&cost.r)?,
+    ))
+}
+
+fn terminal_derivatives<const NX: usize, const NU: usize>(
+    cost: &QuadraticCost<NX, NU>,
+    state: &ColVec<NX>,
+) -> Result<(ColVec<NX>, Mat<NX, NX>), IlqrError> {
+    let vx = cost
+        .terminal
+        .matmul(&residual(state, &cost.state_ref)?)
+        .map_err(|_| IlqrError::NonFinite)?;
+    Ok((scale_vec(&vx, 2.0)?, twice(&cost.terminal)?))
+}
