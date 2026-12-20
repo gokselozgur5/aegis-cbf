@@ -1,7 +1,5 @@
 use aegis_linalg::Mat;
-use aegis_qp::{
-    ActiveSetError, AdmmBounds, AdmmIterates, AdmmPrimal, AdmmSolveError, QpProblem,
-};
+use aegis_qp::{ActiveSetError, AdmmBounds, AdmmIterates, AdmmPrimal, AdmmSolveError, QpProblem};
 
 const SEED: u32 = 0x5041_5231;
 
@@ -70,12 +68,12 @@ fn seeded_problems_agree_with_active_set() {
         let problem = seeded_problem(&mut state);
         let reference = match problem.solve_active_set(0, 16) {
             Ok(solution) => solution,
-            Err(ActiveSetError::FeasibleStart(error)) => panic!(
-                "seed {SEED:#010x}, first failing case {case}: infeasible {error:?}"
-            ),
-            Err(ActiveSetError::IterationLimitReached) => panic!(
-                "seed {SEED:#010x}, first failing case {case}: active-set exhausted"
-            ),
+            Err(ActiveSetError::FeasibleStart(error)) => {
+                panic!("seed {SEED:#010x}, first failing case {case}: infeasible {error:?}")
+            }
+            Err(ActiveSetError::IterationLimitReached) => {
+                panic!("seed {SEED:#010x}, first failing case {case}: active-set exhausted")
+            }
             Err(error) => panic!("seed {SEED:#010x}, first failing case {case}: {error:?}"),
         };
         let solved = AdmmPrimal::default().solve(
@@ -88,16 +86,16 @@ fn seeded_problems_agree_with_active_set() {
         );
         let solution = match solved {
             Ok(solution) => solution,
-            Err(AdmmSolveError::IterationLimitReached { residuals }) => panic!(
-                "seed {SEED:#010x}, first failing case {case}: exhausted {residuals:?}"
-            ),
+            Err(AdmmSolveError::IterationLimitReached { residuals }) => {
+                panic!("seed {SEED:#010x}, first failing case {case}: exhausted {residuals:?}")
+            }
             Err(error) => panic!("seed {SEED:#010x}, first failing case {case}: {error:?}"),
         };
         let dx = solution.iterates.x.data[0][0] - reference.primal.data[0][0];
         let dy = solution.iterates.x.data[1][0] - reference.primal.data[1][0];
         let cost = (objective(&problem, &solution.iterates.x)
             - objective(&problem, &reference.primal))
-            .abs();
+        .abs();
         assert!(
             dx.abs().max(dy.abs()) <= 1e-5 && cost <= 1e-5,
             "seed {SEED:#010x}, first failing case {case}: {problem:?} residuals {:?}",
