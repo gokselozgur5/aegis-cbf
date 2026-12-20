@@ -125,6 +125,22 @@ fn rollout(initial: f64, reference: f64, filter: bool) -> Trace {
     Trace { states, inputs }
 }
 
+fn extrema_through(trace: &Trace, sample: usize) -> (f64, f64, f64, f64) {
+    let mut x_min = trace.states[0];
+    let mut x_max = trace.states[0];
+    let mut u_min = trace.inputs[0];
+    let mut u_max = trace.inputs[0];
+    for seen in 0..=sample {
+        x_min = x_min.min(trace.states[seen]);
+        x_max = x_max.max(trace.states[seen]);
+        u_min = u_min.min(trace.inputs[seen]);
+        u_max = u_max.max(trace.inputs[seen]);
+    }
+    x_min = x_min.min(trace.states[sample + 1]);
+    x_max = x_max.max(trace.states[sample + 1]);
+    (x_min, x_max, u_min, u_max)
+}
+
 fn assert_trace_inside(trace: &Trace) {
     for sample in 0..STEPS {
         if let Some(report) = first_violation(sample, trace.states[sample], trace.inputs[sample]) {
