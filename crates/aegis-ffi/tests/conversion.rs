@@ -16,6 +16,7 @@ fn blank_input() -> ShieldInput {
         iteration_budget: 0,
     }
 }
+
 #[test]
 fn maximum_width_lengths_and_near_limit_products_are_input_errors() {
     let element_bytes = size_of::<f64>();
