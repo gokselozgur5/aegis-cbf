@@ -478,3 +478,40 @@ where
     }
     Ok(None)
 }
+
+fn pack_controls<const NU: usize, const H: usize>(
+    controls: &[ColVec<NU>],
+) -> [ColVec<NU>; H] {
+    let mut packed = [zero_vec(); H];
+    packed[..controls.len()].copy_from_slice(controls);
+    packed
+}
+
+fn validate_inputs<const NX: usize, const NU: usize, const H: usize>(
+    initial: &ColVec<NX>,
+    controls: &[ColVec<NU>],
+    cost: &QuadraticCost<NX, NU>,
+    limits: IlqrLimits,
+) -> Result<(), IlqrError> {
+    if NX == 0 || NU == 0 {
+        return Err(IlqrError::ZeroDimension);
+    }
+    if controls.is_empty() {
+        return Err(IlqrError::EmptyHorizon);
+    }
+    if controls.len() > H {
+        return Err(IlqrError::CapacityExceeded);
+    }
+    if limits.max_backward == 0 || limits.max_line_search == 0 {
+        return Err(IlqrError::InvalidLimit);
+    }
+    finite_mat(initial)?;
+    finite_mat(&cost.state_ref)?;
+    finite_mat(&cost.control_ref)?;
+    for control in controls {
+        finite_mat(control)?;
+    }
+    validate_weight(&cost.q)?;
+    validate_weight(&cost.r)?;
+    validate_weight(&cost.terminal)
+}
