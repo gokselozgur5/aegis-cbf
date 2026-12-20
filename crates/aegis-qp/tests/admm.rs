@@ -36,7 +36,7 @@ fn stops_only_when_both_residuals_meet_tolerance() {
             break;
         }
     }
-    let (iterations, primal, dual, x, z, u) = expected.expect("converges");
+    let (iterations, primal, dual, x, _, _) = expected.expect("converges");
     assert!(saw_one);
     let solution = AdmmPrimal::default()
         .solve(&problem, &bounds, 3.0, 0.5, 1e-6, 32, initial)
