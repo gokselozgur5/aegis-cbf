@@ -3,9 +3,10 @@ use core::mem::size_of;
 
 fn fixture() -> (ShieldWorkspace, ShieldInput) {
     let mut workspace = ShieldWorkspace::default();
-    for i in 0..4 {
-        workspace.h[i][i] = 2.;
-    }
+    workspace.h[0][0] = 2.;
+    workspace.h[1][1] = 2.;
+    workspace.h[2][2] = 2.;
+    workspace.h[3][3] = 2.;
     workspace.a[0][0] = 1.;
     workspace.b[0] = 0.25;
     workspace.active_rows = 1;
