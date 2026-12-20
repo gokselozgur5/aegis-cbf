@@ -91,3 +91,29 @@ fn seeded_problems_agree_with_active_set() {
         );
     }
 }
+
+#[test]
+fn reports_both_admm_residuals_on_converged_runs() {
+    let mut state = SEED;
+    let problem = seeded_problem(&mut state);
+    let solution = AdmmPrimal::default()
+        .solve(
+            &problem,
+            &inequality_bounds(&problem),
+            (1.0, 1.0),
+            1e-6,
+            2_000,
+            zero_start(),
+        )
+        .expect("converged");
+    assert!(
+        solution.residuals.primal.is_finite() && solution.residuals.dual.is_finite(),
+        "residuals {:?}",
+        solution.residuals
+    );
+    assert!(
+        solution.residuals.meets(1e-6),
+        "converged residuals {:?}",
+        solution.residuals
+    );
+}
