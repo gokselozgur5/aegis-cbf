@@ -254,6 +254,38 @@ fn is_feasible(halfspaces: &[HalfSpace]) -> Result<bool, ClipError> {
     }
 }
 
+fn recession_nontrivial(halfspaces: &[HalfSpace]) -> bool {
+    if gram_schmidt(halfspaces).len() < 3 {
+        return true;
+    }
+    let count = halfspaces.len();
+    for i in 0..count {
+        for j in (i + 1)..count {
+            let direction = cross(halfspaces[i].normal, halfspaces[j].normal);
+            let length = norm(direction);
+            if length <= PIVOT_TOL {
+                continue;
+            }
+            let unit = [
+                direction[0] / length,
+                direction[1] / length,
+                direction[2] / length,
+            ];
+            let opposite = [-unit[0], -unit[1], -unit[2]];
+            let forward = halfspaces
+                .iter()
+                .all(|row| dot(row.normal, unit) <= RECESS_TOL);
+            let backward = halfspaces
+                .iter()
+                .all(|row| dot(row.normal, opposite) <= RECESS_TOL);
+            if forward || backward {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 pub fn clip_halfspaces(halfspaces: &[HalfSpace]) -> Result<ClippedVolume, ClipError> {
     if halfspaces.len() > MAX_HALFSPACES {
         return Err(ClipError::CapacityExceeded);
