@@ -6,6 +6,7 @@ const SAMPLE_Y: f64 = 0.25;
 const STEP: f64 = 1e-6;
 const MATCH_TOL: f64 = 1e-8;
 const AXES: [[f64; 2]; 2] = [[1.0, 0.0], [0.0, 1.0]];
+const MIXED: [f64; 2] = [1.0, 1.0];
 
 struct Disk;
 
@@ -72,4 +73,16 @@ fn axis_derivatives_match_independent_probes() {
             "state=({SAMPLE_X}, {SAMPLE_Y}), direction={direction:?}, analytic={actual}, probe={expected}"
         );
     }
+}
+
+#[test]
+fn mixed_derivative_matches_independent_probe() {
+    let origin = sample();
+    let (_, gradient) = evaluate_barrier(&Disk, &origin).unwrap();
+    let expected = probe(&origin, MIXED);
+    let actual = directional(&gradient, MIXED);
+    assert!(
+        (actual - expected).abs() <= MATCH_TOL,
+        "state=({SAMPLE_X}, {SAMPLE_Y}), direction={MIXED:?}, analytic={actual}, probe={expected}"
+    );
 }
