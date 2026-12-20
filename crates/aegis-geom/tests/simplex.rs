@@ -40,3 +40,40 @@ fn assert_feature(body: &Simplex, feature: &ClosestFeature, weights: [f64; 4], p
     assert_point(feature.point, point);
     assert_point(feature.point, reconstruct(body, weights));
 }
+
+#[test]
+fn reduces_vertex_and_edge_regions_to_known_weights() {
+    let vertex = simplex(
+        [
+            vec3(2.0, 0.0, 0.0),
+            vec3(0.0, 0.0, 0.0),
+            vec3(0.0, 0.0, 0.0),
+            vec3(0.0, 0.0, 0.0),
+        ],
+        1,
+    );
+    let vertex_feature = reduce_simplex(&vertex).expect("vertex");
+    assert_feature(
+        &vertex,
+        &vertex_feature,
+        [1.0, 0.0, 0.0, 0.0],
+        vec3(2.0, 0.0, 0.0),
+    );
+
+    let edge = simplex(
+        [
+            vec3(-1.0, 2.0, 0.0),
+            vec3(1.0, 2.0, 0.0),
+            vec3(0.0, 0.0, 0.0),
+            vec3(0.0, 0.0, 0.0),
+        ],
+        2,
+    );
+    let edge_feature = reduce_simplex(&edge).expect("edge");
+    assert_feature(
+        &edge,
+        &edge_feature,
+        [0.5, 0.5, 0.0, 0.0],
+        vec3(0.0, 2.0, 0.0),
+    );
+}
