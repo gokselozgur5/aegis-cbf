@@ -168,3 +168,14 @@ fn transposed_or_sign_reversed_gradient_fails_the_probe_check() {
         assert_eq!(system.calls.get(), 0);
     }
 }
+
+#[test]
+fn matching_gradient_assembles_the_first_order_row() {
+    let origin = sample();
+    let system = CountingPlanar {
+        calls: Cell::new(0),
+    };
+    let assembled = assemble_after_probes(&system, &Disk, &origin);
+    assert!(assembled.unwrap().unwrap().is_some());
+    assert!(system.calls.get() > 0);
+}
