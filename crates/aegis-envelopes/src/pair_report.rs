@@ -83,6 +83,19 @@ fn ordered_pair(left: Body, right: Body) -> (Body, Body) {
     }
 }
 
+fn oriented_commands(
+    left: Body,
+    right: Body,
+    command_left: Option<[f64; 3]>,
+    command_right: Option<[f64; 3]>,
+) -> (Body, Body, Option<[f64; 3]>, Option<[f64; 3]>) {
+    if left.id <= right.id {
+        (left, right, command_left, command_right)
+    } else {
+        (right, left, command_right, command_left)
+    }
+}
+
 fn share_contribution(
     delta: [f64; 3],
     command: [f64; 3],
