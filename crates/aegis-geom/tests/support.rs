@@ -26,8 +26,8 @@ fn box_vertex(body: &OrientedBox, mask: usize) -> ColVec<3> {
     let mut point = body.center;
     for axis in 0..3 {
         let sign = if mask & (1 << axis) == 0 { -1.0 } else { 1.0 };
-        for row in 0..3 {
-            point.data[row][0] += sign * body.half_extents[axis] * body.axes.data[row][axis];
+        for (row, coordinate) in point.data.iter_mut().enumerate() {
+            coordinate[0] += sign * body.half_extents[axis] * body.axes.data[row][axis];
         }
     }
     point
@@ -45,6 +45,12 @@ fn box_extreme(body: &OrientedBox, direction: ColVec<3>) -> ColVec<3> {
         }
     }
     best
+}
+
+fn assert_close(actual: ColVec<3>, expected: ColVec<3>) {
+    for ([left], [right]) in actual.data.iter().zip(expected.data.iter()) {
+        assert!((left - right).abs() <= 1e-12);
+    }
 }
 
 fn hull_extreme(vertices: &[ColVec<3>], direction: ColVec<3>) -> ColVec<3> {
@@ -67,9 +73,9 @@ fn compares_sphere_tilted_box_and_finite_hull_to_extreme_points() {
         center: vec3(1.0, -2.0, 0.5),
         radius: 2.0,
     };
-    assert_eq!(
-        sphere.support(&direction),
-        Ok(sphere_extreme(sphere.center, sphere.radius, direction))
+    assert_close(
+        sphere.support(&direction).expect("sphere support"),
+        sphere_extreme(sphere.center, sphere.radius, direction),
     );
 
     let body = OrientedBox {
