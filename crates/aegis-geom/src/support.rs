@@ -56,3 +56,49 @@ pub(crate) fn column(matrix: &Mat<3, 3>, index: usize) -> ColVec<3> {
         ],
     }
 }
+
+fn positive_sqrt(value: f64) -> f64 {
+    const SCALE: f64 = (1u64 << 54) as f64;
+    let (scaled, correction) = if value < f64::MIN_POSITIVE {
+        (value * SCALE, (1u64 << 27) as f64)
+    } else {
+        (value, 1.0)
+    };
+    let mut root = f64::from_bits((scaled.to_bits() >> 1) + (1023u64 << 51));
+    for _ in 0..6 {
+        root = 0.5 * (root + scaled / root);
+    }
+    root / correction
+}
+
+/// Sphere defined by a finite center and a nonnegative radius.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sphere {
+    pub center: ColVec<3>,
+    pub radius: f64,
+}
+
+impl ConvexShape for Sphere {
+    fn support(&self, direction: &ColVec<3>) -> Result<ColVec<3>, SupportError> {
+        require_direction(direction)?;
+        if !finite_vec(&self.center) || !self.radius.is_finite() {
+            return Err(SupportError::NonFiniteInput);
+        }
+        if self.radius < 0.0 {
+            return Err(SupportError::EmptyShape);
+        }
+        let length_sq = dot(direction, direction)?;
+        let length = positive_sqrt(length_sq);
+        if !length.is_finite() || length == 0.0 {
+            return Err(SupportError::NonFiniteResult);
+        }
+        let mut point = self.center;
+        for ([coordinate], [axis]) in point.data.iter_mut().zip(direction.data.iter()) {
+            *coordinate += self.radius * (*axis / length);
+            if !coordinate.is_finite() {
+                return Err(SupportError::NonFiniteResult);
+            }
+        }
+        Ok(point)
+    }
+}

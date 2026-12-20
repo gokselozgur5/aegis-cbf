@@ -5,4 +5,4 @@
 
 mod support;
 
-pub use support::{ConvexShape, SupportError};
+pub use support::{ConvexShape, Sphere, SupportError};
