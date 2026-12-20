@@ -351,22 +351,15 @@ fn insn(line: &str) -> &str {
 fn prologue_frames(disasm: &str) -> Vec<(String, usize)> {
     let mut frames = Vec::new();
     let mut current = None;
-    let mut open = false;
     for line in disasm.lines() {
         if let Some(name) = function_label(line) {
             if let Some(frame) = current.take() {
                 frames.push(frame);
             }
             current = Some((name, 0usize));
-            open = true;
-        } else if open {
-            let instr = insn(line);
-            if let Some((_, size)) = current.as_mut() {
-                if let Some(bytes) = stack_bytes(instr) {
-                    *size += bytes;
-                } else if instr != "mov\tr7, sp" && !instr.is_empty() {
-                    open = false;
-                }
+        } else if let Some((_, size)) = current.as_mut() {
+            if let Some(bytes) = stack_bytes(insn(line)) {
+                *size += bytes;
             }
         }
     }
