@@ -115,3 +115,29 @@ fn terminal_cost<const NX: usize, const NU: usize>(
 ) -> Result<f64, IlqrError> {
     quadratic(&residual(state, &cost.state_ref)?, &cost.terminal)
 }
+
+fn rollout<M, const NX: usize, const NU: usize, const H: usize>(
+    model: &M,
+    initial: &ColVec<NX>,
+    controls: &[ColVec<NU>],
+    cost: &QuadraticCost<NX, NU>,
+) -> Result<([ColVec<NX>; H], f64), IlqrError>
+where
+    M: DiscreteDynamics<NX, NU>,
+{
+    let mut states = [zero_vec(); H];
+    let mut state = *initial;
+    let mut total = 0.0;
+    for (step, control) in controls.iter().enumerate() {
+        total += stage_cost(cost, &state, control)?;
+        state = model.step(&state, control)?;
+        finite_mat(&state)?;
+        states[step] = state;
+    }
+    total += terminal_cost(cost, &state)?;
+    if total.is_finite() {
+        Ok((states, total))
+    } else {
+        Err(IlqrError::NonFinite)
+    }
+}
