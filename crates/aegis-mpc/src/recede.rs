@@ -348,4 +348,33 @@ impl<const NX: usize, const NU: usize, const H: usize, const N: usize, const M: 
     ) -> Result<RecedingPlan<NU, H>, RecedingError> {
         self.solve_from(state, Self::zero_start())
     }
+
+    fn warm_start(&self) -> AdmmIterates<N, M> {
+        match self.plan {
+            Some(plan) => {
+                let shifted = shift_controls(&plan.controls, self.horizon);
+                AdmmIterates {
+                    x: pack_controls::<NU, H, N>(&shifted, self.horizon),
+                    z: ColVec { data: [[0.0]; M] },
+                    u: ColVec { data: [[0.0]; M] },
+                }
+            }
+            None => Self::zero_start(),
+        }
+    }
+
+    /// Shifted controls used as the next warm start, if a plan is retained.
+    pub fn shifted_warm_start(&self) -> Option<[ColVec<NU>; H]> {
+        self.plan
+            .map(|plan| shift_controls(&plan.controls, self.horizon))
+    }
+
+    /// Advances one step from `state`, using the shifted plan when present.
+    pub fn advance(
+        &mut self,
+        state: &ColVec<NX>,
+    ) -> Result<ColVec<NU>, RecedingError> {
+        let initial = self.warm_start();
+        Ok(self.solve_from(state, initial)?.first)
+    }
 }
