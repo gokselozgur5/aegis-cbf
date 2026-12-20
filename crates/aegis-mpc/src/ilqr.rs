@@ -48,3 +48,44 @@ pub enum IlqrError {
     AsymmetricWeight,
     Numerical(AegisError),
 }
+
+fn finite_mat<const R: usize, const C: usize>(matrix: &Mat<R, C>) -> Result<(), IlqrError> {
+    if matrix.data.iter().flatten().all(|value| value.is_finite()) {
+        Ok(())
+    } else {
+        Err(IlqrError::NonFinite)
+    }
+}
+
+fn validate_weight<const N: usize>(weight: &Mat<N, N>) -> Result<(), IlqrError> {
+    finite_mat(weight)?;
+    let transpose = weight.transpose().map_err(|_| IlqrError::NonFinite)?;
+    if *weight != transpose {
+        return Err(IlqrError::AsymmetricWeight);
+    }
+    Ok(())
+}
+
+fn quadratic<const N: usize>(delta: &ColVec<N>, weight: &Mat<N, N>) -> Result<f64, IlqrError> {
+    let weighted = weight.matmul(delta).map_err(|_| IlqrError::NonFinite)?;
+    let mut value = 0.0;
+    for ([left], [right]) in delta.data.iter().zip(weighted.data) {
+        value += left * right;
+    }
+    if value.is_finite() {
+        Ok(value)
+    } else {
+        Err(IlqrError::NonFinite)
+    }
+}
+
+fn residual<const N: usize>(value: &ColVec<N>, reference: &ColVec<N>) -> Result<ColVec<N>, IlqrError> {
+    let mut delta = *value;
+    for ([entry], [target]) in delta.data.iter_mut().zip(reference.data) {
+        *entry -= target;
+        if !entry.is_finite() {
+            return Err(IlqrError::NonFinite);
+        }
+    }
+    Ok(delta)
+}
