@@ -1,4 +1,4 @@
-use aegis_cli::grid::{Grid, GridError};
+use aegis_cli::grid::{Grid, GridError, MAX_GRID_CELLS};
 
 #[test]
 fn round_trips_indices_on_a_small_analytic_domain() {
@@ -48,5 +48,19 @@ fn refuses_invalid_spacing() {
             expected: 2,
             actual: 1
         }
+    );
+}
+
+#[test]
+fn refuses_dimensions_whose_product_exceeds_the_storage_budget() {
+    assert_eq!(
+        Grid::new(&[0.0, 0.0], &[1000.0, 1000.0], &[1.0, 1.0]).unwrap_err(),
+        GridError::StorageBudgetExceeded
+    );
+    let nodes = MAX_GRID_CELLS + 1;
+    let upper = (nodes - 1) as f64;
+    assert_eq!(
+        Grid::new(&[0.0], &[upper], &[1.0]).unwrap_err(),
+        GridError::StorageBudgetExceeded
     );
 }
