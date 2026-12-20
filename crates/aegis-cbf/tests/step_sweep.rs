@@ -4,6 +4,13 @@ const DT: f64 = 1e-3;
 const STEPS: usize = 1_000;
 const MIN_H: f64 = -1e-5;
 const SEED: u64 = 0x5eed;
+const MATCH_TOL: f64 = 1e-12;
+
+struct Sweep {
+    min_numeric: f64,
+    min_analytic: f64,
+    max_error: f64,
+}
 
 fn sample(seed: &mut u64) -> f64 {
     *seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
@@ -28,6 +35,30 @@ fn rk4_endpoint(state: f64, control: f64, dt: f64) -> f64 {
     let fourth = state + dt * k3;
     let k4 = control - fourth;
     state + dt / 6.0 * (k1 + 2.0 * k2 + 2.0 * k3 + k4)
+}
+
+fn replay_history(initial: f64, history: &[f64], nest: usize) -> Sweep {
+    assert!((1..=4).contains(&nest) && history.len() <= STEPS);
+    let dt = DT / nest as f64;
+    let mut numeric = initial;
+    let mut analytic = initial;
+    let mut sweep = Sweep {
+        min_numeric: initial,
+        min_analytic: initial,
+        max_error: 0.0,
+    };
+    for &control in history {
+        for sub in 0..nest {
+            assert!(sub < 4);
+            numeric = rk4_endpoint(numeric, control, dt);
+            analytic = analytic_step(analytic, control, dt);
+            assert!(numeric.is_finite() && analytic.is_finite());
+            sweep.min_numeric = sweep.min_numeric.min(numeric);
+            sweep.min_analytic = sweep.min_analytic.min(analytic);
+            sweep.max_error = sweep.max_error.max((numeric - analytic).abs());
+        }
+    }
+    sweep
 }
 
 #[test]
@@ -57,5 +88,21 @@ fn rk4_endpoint_matches_analytic_flow_on_one_step() {
     assert!(
         numeric.is_finite() && analytic.is_finite() && error <= 1e-12,
         "seed={SEED:#x}, initial={initial}, nominal={nominal}, numeric={numeric}, analytic={analytic}, error={error}"
+    );
+}
+
+#[test]
+fn unfiltered_history_matches_the_analytic_margin() {
+    let mut seed = SEED;
+    let (initial, nominal) = trial_input(&mut seed);
+    let history = [nominal; STEPS];
+    let sweep = replay_history(initial, &history, 1);
+    let margin_error = (sweep.min_numeric - sweep.min_analytic).abs();
+    assert!(
+        sweep.max_error <= MATCH_TOL && margin_error <= MATCH_TOL,
+        "seed={SEED:#x}, initial={initial}, nominal={nominal}, min numeric={}, min analytic={}, max error={}, margin error={margin_error}",
+        sweep.min_numeric,
+        sweep.min_analytic,
+        sweep.max_error
     );
 }
