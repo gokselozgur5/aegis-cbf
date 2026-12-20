@@ -59,7 +59,11 @@ pub fn axis_nodes(lower: f64, upper: f64, spacing: f64) -> Result<usize, GridErr
     if !span.is_finite() {
         return Err(GridError::NonFinite);
     }
-    let steps = (span / spacing).floor();
+    let mut steps = (span / spacing).floor();
+    let next = lower + (steps + 1.0) * spacing;
+    if next.is_finite() && next <= upper {
+        steps += 1.0;
+    }
     if !steps.is_finite() || steps < 0.0 || steps >= MAX_GRID_CELLS as f64 {
         return Err(GridError::StorageBudgetExceeded);
     }
