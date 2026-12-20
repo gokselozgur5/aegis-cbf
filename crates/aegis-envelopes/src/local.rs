@@ -1,6 +1,9 @@
 //! Independent reciprocal safety decisions on one shared snapshot.
 
+use crate::boxbounds::BoxBounds;
+use crate::compose::{compose, ComposeError, EnvelopeRows, EnvelopeSet};
 use crate::neighbors::{assemble, NeighborSample};
+use crate::share::allocate;
 
 /// Failure to evaluate or advance a local snapshot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -225,4 +228,34 @@ fn neighbor_samples<const N: usize>(
         sample_count += 1;
     }
     assemble::<N>(&samples[..sample_count]).map_err(LocalError::Neighbor)
+}
+
+fn local_rows<const N: usize, const M: usize>(
+    snapshot: &Snapshot<N>,
+    ego_index: usize,
+    config: LocalConfig,
+) -> Result<EnvelopeSet<3, M>, LocalError> {
+    let ego = snapshot.bodies[ego_index].ok_or(LocalError::InvalidOrder)?;
+    let neighbors = neighbor_samples(snapshot, ego_index)?;
+    let bounds = BoxBounds::<3, 6>::new(config.lower, config.upper)
+        .map_err(|_| LocalError::InvalidConfig)?;
+    let mut pair_a = [[0.0; 3]; N];
+    let mut pair_b = [[0.0; 1]; N];
+    for row in 0..neighbors.count() {
+        let sample = neighbors.row(row).ok_or(LocalError::CapacityExceeded)?;
+        let neighbor = (0..snapshot.count)
+            .find_map(|index| snapshot.bodies[index].filter(|body| body.id == sample.id))
+            .ok_or(LocalError::InvalidOrder)?;
+        let share = allocate(ego.weight, neighbor.weight).map_err(LocalError::Share)?;
+        let (coefficients, bound) = pair_row(ego, neighbor, share.gamma_ij, config)?;
+        pair_a[row] = coefficients;
+        pair_b[row] = [bound];
+    }
+    let box_rows = EnvelopeRows::from_box(&bounds).map_err(LocalError::Compose)?;
+    let pair_rows = EnvelopeRows::new(&pair_a[..neighbors.count()], &pair_b[..neighbors.count()])
+        .map_err(LocalError::Compose)?;
+    compose::<3, M>(&[box_rows, pair_rows]).map_err(|error| match error {
+        ComposeError::CapacityExceeded => LocalError::CapacityExceeded,
+        other => LocalError::Compose(other),
+    })
 }
