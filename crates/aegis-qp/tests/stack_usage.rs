@@ -179,6 +179,19 @@ fn fde_range(line: &str) -> Option<(u64, u64)> {
     ))
 }
 
+fn indirect_calls(disasm: &str) -> Vec<(String, String)> {
+    let mut caller = String::new();
+    let mut calls = Vec::new();
+    for line in disasm.lines() {
+        if let Some(name) = function_label(line) {
+            caller = name;
+        } else if line.split_whitespace().any(|token| token == "blx") {
+            calls.push((caller.clone(), line.trim().to_string()));
+        }
+    }
+    calls
+}
+
 fn direct_calls(disasm: &str) -> Vec<(String, String)> {
     let mut caller = String::new();
     let mut calls = Vec::new();
@@ -343,4 +356,19 @@ fn collects_reported_frame_sizes_and_bounds_each_call_path() {
         }
     }
     assert!(path_bound("probe_solve", &frames, &calls).unwrap() > 0);
+}
+
+#[test]
+fn reports_unknown_indirect_calls_separately() {
+    let disasm = "000233a0 <probe_solve>:\n   233c0: blx r3\n";
+    assert_eq!(
+        indirect_calls(disasm),
+        vec![("probe_solve".into(), "233c0: blx r3".into())]
+    );
+    let elf = arm_image();
+    let reported = indirect_calls(&objdump(&["-d", "--demangle", "--no-show-raw-insn"], &elf));
+    eprintln!("unknown indirect calls: {}", reported.len());
+    for (caller, site) in &reported {
+        eprintln!("indirect {caller}: {site}");
+    }
 }
