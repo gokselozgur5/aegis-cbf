@@ -135,6 +135,18 @@ fn records_each_bounded_iteration_trace() {
 }
 
 #[test]
+fn publishes_the_release_audit_manifest() {
+    let meta = host_metadata();
+    assert!(metadata_ready(&meta), "missing build metadata: {meta:?}");
+    let hash = fixture_hash(&fixture());
+    let (steps, bits) = capture_trace(&fixture());
+    println!(
+        "target={} arithmetic={} fixture_hash={hash:#018x} trace={steps:?} primal_bits={bits:?}",
+        meta.target, meta.arithmetic
+    );
+}
+
+#[test]
 fn repeated_runs_on_the_same_target_match() {
     let meta = host_metadata();
     assert!(metadata_ready(&meta), "missing build metadata: {meta:?}");
