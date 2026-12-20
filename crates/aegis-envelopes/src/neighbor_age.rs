@@ -82,3 +82,25 @@ impl<const N: usize> AgeNeighborhood<N> {
         }
     }
 }
+
+fn sample_is_finite(sample: NeighborSample) -> bool {
+    sample
+        .position
+        .iter()
+        .chain(sample.velocity.iter())
+        .all(|value| value.is_finite())
+}
+
+fn classify(timestamp: f64, now: f64, max_age: f64) -> SampleAge {
+    if timestamp > now {
+        SampleAge::Future
+    } else if !(now - timestamp).is_finite() || (now - timestamp) > max_age {
+        SampleAge::Expired
+    } else {
+        SampleAge::Fresh
+    }
+}
+
+fn timed_with_id(samples: &[TimedSample], id: u32) -> Option<TimedSample> {
+    samples.iter().copied().find(|timed| timed.sample.id == id)
+}
