@@ -96,3 +96,26 @@ fn independent_cold(state: f64) -> [f64; 2] {
         solution.iterates.x.data[1][0],
     ]
 }
+
+#[test]
+fn first_input_and_shifted_warm_start_match_repeated_cold_solves() {
+    let mut receding = controller();
+    let mut state = 0.8;
+    let mut previous: Option<[f64; 2]> = None;
+    for _ in 0..4 {
+        let cold = independent_cold(state);
+        if let Some(previous_cold) = previous {
+            let shifted = receding.shifted_warm_start().expect("plan");
+            let expected = shift_controls(&[scalar(previous_cold[0]), scalar(previous_cold[1])], 2);
+            assert!((shifted[0].data[0][0] - expected[0].data[0][0]).abs() < 1e-4);
+            assert!((shifted[1].data[0][0] - expected[1].data[0][0]).abs() < 1e-4);
+        }
+        let first = receding.advance(&scalar(state)).unwrap().data[0][0];
+        assert!((first - cold[0]).abs() < 1e-4);
+        let plan = receding.plan().expect("plan");
+        assert!((plan.controls[0].data[0][0] - cold[0]).abs() < 1e-4);
+        assert!((plan.controls[1].data[0][0] - cold[1]).abs() < 1e-4);
+        state += first;
+        previous = Some(cold);
+    }
+}
