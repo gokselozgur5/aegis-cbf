@@ -141,4 +141,48 @@ impl<const NX: usize, const NU: usize, const H: usize, const N: usize, const M: 
         }
         Ok(horizon)
     }
+
+    /// Builds a controller from one model, cost and bound per horizon step.
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        models: &[LinearModel<NX, NU>],
+        state_terms: &[TrackingTerm<NX>],
+        input_terms: &[TrackingTerm<NU>],
+        terminal: TrackingTerm<NX>,
+        state_bounds: &[BoxBounds<NX>],
+        input_bounds: &[BoxBounds<NU>],
+        settings: RecedingSettings,
+    ) -> Result<Self, RecedingError> {
+        let horizon = Self::validate(
+            models,
+            state_terms,
+            input_terms,
+            state_bounds,
+            input_bounds,
+            settings,
+        )?;
+        let mut stored_models = [models[0]; H];
+        stored_models[..horizon].copy_from_slice(models);
+        let mut stored_state_terms = [state_terms[0]; H];
+        stored_state_terms[..horizon].copy_from_slice(state_terms);
+        let mut stored_input_terms = [input_terms[0]; H];
+        stored_input_terms[..horizon].copy_from_slice(input_terms);
+        let mut stored_state_bounds = [state_bounds[0]; H];
+        stored_state_bounds[..horizon].copy_from_slice(state_bounds);
+        let mut stored_input_bounds = [input_bounds[0]; H];
+        stored_input_bounds[..horizon].copy_from_slice(input_bounds);
+        Ok(Self {
+            models: stored_models,
+            state_terms: stored_state_terms,
+            input_terms: stored_input_terms,
+            terminal,
+            state_bounds: stored_state_bounds,
+            input_bounds: stored_input_bounds,
+            horizon,
+            settings,
+            primal: AdmmPrimal::default(),
+            plan: None,
+            status: RecedingStatus::Idle,
+        })
+    }
 }
