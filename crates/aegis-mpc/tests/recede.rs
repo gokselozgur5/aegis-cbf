@@ -39,3 +39,16 @@ fn settings() -> RecedingSettings {
         max_iter: 400,
     }
 }
+
+fn controller() -> RecedingHorizon<1, 1, 2, 2, 8> {
+    RecedingHorizon::new(
+        &[model(); 2],
+        &[tracking(1.0, 0.0); 2],
+        &[tracking(1.0, 0.0); 2],
+        tracking(1.0, 0.0),
+        &[limits(-2.0, 2.0); 2],
+        &[limits(-1.0, 1.0); 2],
+        settings(),
+    )
+    .unwrap()
+}
