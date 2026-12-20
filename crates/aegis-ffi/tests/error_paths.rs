@@ -58,4 +58,14 @@ fn combined_faults_use_isolated_host_fixtures() {
     let ib = size_of_val(&input);
     let ob = size_of_val(&UNCHANGED);
     rejected(&workspace, wb - 1, &input, ib, ob);
+
+    let (workspace, mut input) = host_fixture();
+    input.iteration_budget = ShieldInput::MAX_BUDGET + 1;
+    rejected(
+        &workspace,
+        size_of_val(&workspace),
+        core::ptr::null(),
+        size_of_val(&input),
+        size_of_val(&UNCHANGED),
+    );
 }
