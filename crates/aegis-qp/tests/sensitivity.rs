@@ -35,3 +35,19 @@ fn cost_slope_matches_signed_multiplier_inside_active_region() {
         "delta {delta}: slope {slope}, lambda {lambda}, primal {z0}"
     );
 }
+
+#[test]
+fn crossing_an_active_set_boundary_breaks_the_nominal_shadow_price() {
+    let (z, lambda) = solve(1.0);
+    let (z_free, lambda_free) = solve(2.5);
+    assert_eq!(z, 1.0);
+    assert!(lambda > 0.0);
+    assert_eq!(z_free, 2.0);
+    assert_eq!(lambda_free, 0.0);
+    let slope = (cost(z_free) - cost(z)) / (2.5 - 1.0);
+    assert!(
+        (slope + lambda).abs() > 0.5,
+        "crossing slope {slope} matched signed multiplier {}",
+        -lambda
+    );
+}
