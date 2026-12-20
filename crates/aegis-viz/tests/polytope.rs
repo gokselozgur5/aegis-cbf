@@ -1,4 +1,4 @@
-use aegis_viz::HalfSpace;
+use aegis_viz::{clip_halfspaces, HalfSpace, VolumeKind};
 
 const VERTEX_TOL: f64 = 1.0e-12;
 const RESIDUAL_TOL: f64 = 1.0e-7;
@@ -54,4 +54,26 @@ fn independent_residuals(vertices: &[[f64; 3]], rows: &[HalfSpace]) {
 
 fn same_vertex(left: [f64; 3], right: [f64; 3]) -> bool {
     (0..3).all(|axis| (left[axis] - right[axis]).abs() <= VERTEX_TOL)
+}
+
+#[test]
+fn unit_cube_matches_known_vertices_and_inequalities() {
+    let cube = unit_cube();
+    let cube_volume = clip_halfspaces(&cube).unwrap();
+    assert_eq!(cube_volume.kind, VolumeKind::Bounded);
+    vertices_match(
+        &cube_volume.vertices,
+        &[
+            [0.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0],
+            [0.0, 1.0, 0.0],
+            [0.0, 1.0, 1.0],
+            [1.0, 0.0, 0.0],
+            [1.0, 0.0, 1.0],
+            [1.0, 1.0, 0.0],
+            [1.0, 1.0, 1.0],
+        ],
+    );
+    independent_residuals(&cube_volume.vertices, &cube);
+    assert_eq!(cube_volume.faces.len(), 6);
 }
