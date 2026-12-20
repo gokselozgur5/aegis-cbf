@@ -118,3 +118,44 @@ impl<const N: usize> DecisionSet<N> {
         }
     }
 }
+
+fn finite3(values: [f64; 3]) -> bool {
+    values.iter().all(|value| value.is_finite())
+}
+
+/// Copies bodies into a snapshot ordered by identity.
+pub fn snapshot<const N: usize>(bodies: &[Body]) -> Result<Snapshot<N>, LocalError> {
+    if bodies.len() > N {
+        return Err(LocalError::CapacityExceeded);
+    }
+    for (index, body) in bodies.iter().enumerate() {
+        if !finite3(body.position) || !finite3(body.velocity) || !body.weight.is_finite() {
+            return Err(LocalError::NonFiniteInput { id: body.id });
+        }
+        if body.weight < 0.0 {
+            return Err(LocalError::InvalidConfig);
+        }
+        if bodies[..index].iter().any(|other| other.id == body.id) {
+            return Err(LocalError::DuplicateIdentity { id: body.id });
+        }
+    }
+    let mut set = Snapshot {
+        bodies: [None; N],
+        count: 0,
+    };
+    for body in bodies {
+        let mut slot = set.count;
+        while slot > 0 {
+            match set.bodies[slot - 1] {
+                Some(previous) if previous.id > body.id => {
+                    set.bodies[slot] = set.bodies[slot - 1];
+                    slot -= 1;
+                }
+                _ => break,
+            }
+        }
+        set.bodies[slot] = Some(*body);
+        set.count += 1;
+    }
+    Ok(set)
+}
