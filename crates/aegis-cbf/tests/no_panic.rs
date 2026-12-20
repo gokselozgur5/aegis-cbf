@@ -18,6 +18,9 @@ enum Category {
     UnrepresentableResult,
     NonFiniteState,
     NoControlAuthority,
+    PrimalInfeasible,
+    IterationLimit,
+    RowCapacityExceeded,
 }
 
 fn gain_category(result: Result<f64, GainError>) -> Category {
@@ -219,13 +222,28 @@ fn filter_category(outcome: FilterOutcome<2>) -> Category {
             reason: FallbackReason::NonFiniteInput,
             ..
         } => Category::NonFiniteInput,
+        FilterOutcome::FallbackBraking {
+            reason: FallbackReason::PrimalInfeasible,
+            ..
+        } => Category::PrimalInfeasible,
+        FilterOutcome::FallbackBraking {
+            reason: FallbackReason::IterationLimit,
+            ..
+        } => Category::IterationLimit,
+        FilterOutcome::FallbackBraking {
+            reason: FallbackReason::RowCapacityExceeded,
+            ..
+        } => Category::RowCapacityExceeded,
         FilterOutcome::FallbackBraking { reason, .. } => panic!("unexpected fallback {reason:?}"),
     }
 }
 
-const FILTER_CASES: [(&str, Category); 2] = [
+const FILTER_CASES: [(&str, Category); 5] = [
     ("filter-optimal", Category::Ok),
     ("filter-nan-state", Category::NonFiniteInput),
+    ("filter-infeasible", Category::PrimalInfeasible),
+    ("filter-iteration-limit", Category::IterationLimit),
+    ("filter-row-capacity", Category::RowCapacityExceeded),
 ];
 
 fn replay_filter(id: &str) -> Category {
@@ -234,6 +252,21 @@ fn replay_filter(id: &str) -> Category {
         "filter-optimal" => filter_category(filter.filter(&vector([0.0]), toy_problem(), 8, 16)),
         "filter-nan-state" => {
             filter_category(filter.filter(&vector([f64::NAN]), toy_problem(), 8, 16))
+        }
+        "filter-infeasible" => {
+            let mut problem = toy_problem();
+            problem.active_rows = 1;
+            problem.a.data[0] = [-1.0, 0.0];
+            problem.b.data[0] = [-3.0];
+            filter_category(filter.filter(&vector([0.0]), problem, 8, 16))
+        }
+        "filter-iteration-limit" => {
+            filter_category(filter.filter(&vector([0.0]), toy_problem(), 8, 1))
+        }
+        "filter-row-capacity" => {
+            let mut problem = toy_problem();
+            problem.active_rows = usize::MAX;
+            filter_category(filter.filter(&vector([0.0]), problem, 8, 16))
         }
         other => panic!("unknown corpus id {other}"),
     }
