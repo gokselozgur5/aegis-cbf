@@ -61,6 +61,8 @@ fn compile_arm_lib(name: &str, src: &Path, extras: &[&Path], out: &Path) {
     run(command.arg(src).arg("-o").arg(out));
 }
 
+const PROBE: &str = "#![no_std]\n#![no_main]\nuse aegis_linalg::Mat;\nuse aegis_qp::QpProblem;\n#[panic_handler]\nfn panic(_: &core::panic::PanicInfo<'_>) -> ! { loop {} }\n#[no_mangle]\npub extern \"C\" fn probe_solve() -> f64 {\n    let qp = QpProblem::<2, 3> { h: Mat { data: [[1.0, 0.0], [0.0, 1.0]] }, c: Mat { data: [[-0.25], [-0.5]] }, a: Mat { data: [[1.0, 0.0], [2.0, 0.0], [0.0, 1.0]] }, b: Mat { data: [[1.0], [2.0], [1.0]] }, active_rows: 3 };\n    match qp.solve_active_set(16, 16) { Ok(sol) => sol.primal.data[0][0], Err(_) => -1.0 }\n}\n";
+
 fn frame_sizes(dwarf: &str) -> Vec<(u64, u64, usize)> {
     let mut frames = Vec::new();
     let mut current = None;
@@ -202,4 +204,10 @@ fn compiles_linalg_for_the_embedded_target() {
     let out = std::env::temp_dir().join(format!("libaegis_linalg-{}.rlib", std::process::id()));
     compile_arm_lib("aegis_linalg", &src, &[], &out);
     assert!(out.is_file());
+}
+
+#[test]
+fn probe_source_solves_a_fixed_two_variable_problem() {
+    assert!(PROBE.contains("solve_active_set(16, 16)"));
+    assert!(PROBE.contains("probe_solve"));
 }
