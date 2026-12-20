@@ -91,3 +91,43 @@ fn removal_and_capacity_keep_remaining_neighbor_slots() {
     assert_eq!(full.slot_of(7), Some(0));
     assert_eq!(full.count(), 2);
 }
+
+#[test]
+fn recycled_slots_reset_multipliers_and_keep_continuing_duals() {
+    let mut pair = seed::<2>(&[sample(2, 2.0), sample(5, 5.0)]).unwrap();
+    pair.set_multiplier(0, 3.0).unwrap();
+    apply(&mut pair, &[sample(5, 5.0)]).unwrap();
+    assert_eq!(pair.slot(0), None);
+    assert_eq!(pair.slot_of(5), Some(1));
+    apply(&mut pair, &[sample(5, 5.0), sample(7, 7.0)]).unwrap();
+    assert_eq!(pair.slot_of(5), Some(1));
+    assert_eq!(pair.slot_of(7), Some(0));
+    assert_eq!(pair.slot(0).unwrap().sample.id, 7);
+    assert_eq!(pair.slot(0).unwrap().multiplier, 0.0);
+    assert_eq!(pair.count(), 2);
+
+    let mut again = seed::<2>(&[sample(2, 2.0), sample(5, 5.0)]).unwrap();
+    again.set_multiplier(0, 3.0).unwrap();
+    apply(&mut again, &[sample(5, 5.0)]).unwrap();
+    apply(&mut again, &[sample(2, 2.0), sample(5, 5.0)]).unwrap();
+    assert_eq!(again.slot_of(2), Some(0));
+    assert_eq!(again.slot(0).unwrap().multiplier, 0.0);
+    assert_eq!(again.slot_of(5), Some(1));
+
+    let mut table = seed::<4>(&[sample(2, 2.0), sample(5, 5.0)]).unwrap();
+    table.set_multiplier(1, 1.5).unwrap();
+    apply(
+        &mut table,
+        &[sample(1, 1.0), sample(2, 2.0), sample(5, 5.0)],
+    )
+    .unwrap();
+    let moved = NeighborSample {
+        id: 5,
+        position: [4.0, 5.0, 6.0],
+        velocity: [0.5, 0.0, 0.0],
+    };
+    apply(&mut table, &[sample(1, 1.0), sample(2, 2.0), moved]).unwrap();
+    assert_eq!(table.slot_of(5), Some(1));
+    assert_eq!(table.slot(1).unwrap().multiplier, 1.5);
+    assert_eq!(table.slot_of(2), Some(0));
+}
