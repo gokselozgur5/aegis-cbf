@@ -1,4 +1,4 @@
-use crate::support::{Sphere, SupportError};
+use crate::support::{OrientedBox, Sphere, SupportError};
 use aegis_linalg::ColVec;
 
 /// Support point together with the source index that produced it.
@@ -33,5 +33,12 @@ impl SupportWitnessMap for Sphere {
             point: self.support_point(direction)?,
             index: 0,
         })
+    }
+}
+
+impl SupportWitnessMap for OrientedBox {
+    fn support_witness(&self, direction: &ColVec<3>) -> Result<SupportWitness, SupportError> {
+        let (point, index) = self.support_vertex(direction)?;
+        Ok(SupportWitness { point, index })
     }
 }
