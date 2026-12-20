@@ -68,10 +68,10 @@ impl<const N: usize, const M: usize> AdmmPrimal<N, M> {
     pub fn resume(
         &mut self,
         problem: &QpProblem<N, M>,
-        _bounds: &AdmmBounds<M>,
+        bounds: &AdmmBounds<M>,
         (rho, sigma): (f64, f64),
         tolerance: f64,
-        _max_iter: usize,
+        max_iter: usize,
         state: AdmmState<N, M>,
     ) -> Result<AdmmSolution<N, M>, AdmmResumeError<N, M>> {
         if state.is_stale(problem, rho, sigma) {
@@ -80,6 +80,31 @@ impl<const N: usize, const M: usize> AdmmPrimal<N, M> {
         if !tolerance.is_finite() || tolerance < 0.0 {
             return Err(AdmmResumeError::InvalidTolerance);
         }
-        Err(AdmmResumeError::IterationLimitReached { state })
+        let mut staged = self.clone();
+        let mut previous = state.iterates;
+        let mut residuals = state.residuals;
+        for step in 1..=max_iter {
+            let current = staged.step_projected(problem, bounds, rho, sigma, &previous)?;
+            residuals = problem.admm_residuals(rho, &previous, &current)?;
+            previous = current;
+            if residuals.meets(tolerance) {
+                *self = staged;
+                return Ok(AdmmSolution {
+                    iterates: previous,
+                    residuals,
+                    iterations: state.iterations + step,
+                });
+            }
+        }
+        Err(AdmmResumeError::IterationLimitReached {
+            state: AdmmState {
+                iterates: previous,
+                residuals,
+                iterations: state.iterations.saturating_add(max_iter),
+                active_rows: state.active_rows,
+                rho,
+                sigma,
+            },
+        })
     }
 }
