@@ -1,5 +1,5 @@
 use aegis_linalg::{AegisError, Mat};
-use aegis_qp::{ActiveSetError, AdmmBounds, AdmmIterates, AdmmPrimal, QpProblem};
+use aegis_qp::{ActiveSetError, AdmmBounds, AdmmIterates, AdmmPrimal, AdmmSolveError, QpProblem};
 
 const SEED: u32 = 0x434e_5431;
 const CASES: usize = 16;
@@ -317,4 +317,39 @@ fn active_set_limits_including_zero_cannot_report_convergence() {
     problem
         .solve_active_set(init, outer)
         .unwrap_or_else(|error| fail(0, &format!("exact active-set budget {error:?}")));
+}
+
+#[test]
+fn admm_limits_including_zero_cannot_report_convergence() {
+    let mut state = SEED;
+    let problem = seeded_problem(&mut state);
+    let Some((admm_outer, _, _)) = independent_admm(&problem, ADMM_CAP) else {
+        fail(0, "independent ADMM exhausted the recording cap");
+    };
+    let bounds = inequality_bounds(&problem);
+    let initial = zero_start();
+    match AdmmPrimal::default().solve(&problem, &bounds, (RHO, SIGMA), TOL, 0, initial) {
+        Err(AdmmSolveError::IterationLimitReached { residuals }) => {
+            assert!(!residuals.meets(TOL));
+        }
+        other => fail(0, &format!("zero ADMM budget {other:?}")),
+    }
+    match AdmmPrimal::default().solve(
+        &problem,
+        &bounds,
+        (RHO, SIGMA),
+        TOL,
+        admm_outer - 1,
+        initial,
+    ) {
+        Err(AdmmSolveError::IterationLimitReached { residuals }) => {
+            assert!(!residuals.meets(TOL));
+        }
+        other => fail(0, &format!("short ADMM budget {other:?}")),
+    }
+    let solution = AdmmPrimal::default()
+        .solve(&problem, &bounds, (RHO, SIGMA), TOL, admm_outer, initial)
+        .unwrap_or_else(|error| fail(0, &format!("exact ADMM budget {error:?}")));
+    assert_eq!(solution.iterations, admm_outer);
+    assert!(solution.residuals.meets(TOL));
 }
