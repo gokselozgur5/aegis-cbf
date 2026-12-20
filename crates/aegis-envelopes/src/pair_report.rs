@@ -51,6 +51,30 @@ fn lie_pair(delta: [f64; 3], command: [f64; 3], sign: f64) -> f64 {
     sign * 2.0 * (delta[0] * command[0] + delta[1] * command[1] + delta[2] * command[2])
 }
 
+const PAIR_TOL: f64 = 1e-7;
+
+fn classify(contribution_i: Option<f64>, contribution_j: Option<f64>, direct: f64) -> PairFlag {
+    match (contribution_i, contribution_j) {
+        (Some(left), Some(right)) => {
+            let sum = left + right;
+            if !sum.is_finite() || (sum - direct).abs() > PAIR_TOL || direct < -PAIR_TOL {
+                PairFlag::Inconsistent
+            } else {
+                PairFlag::Consistent
+            }
+        }
+        _ => PairFlag::Missing,
+    }
+}
+
+fn checked_command(command: [f64; 3], id: u32) -> Result<[f64; 3], PairReportError> {
+    if finite3(command) {
+        Ok(command)
+    } else {
+        Err(PairReportError::NonFiniteInput { id })
+    }
+}
+
 /// Failure to report complementary pair margins.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PairReportError {
