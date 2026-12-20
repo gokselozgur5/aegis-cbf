@@ -229,3 +229,28 @@ fn collapse_triangle(simplex: &Simplex) -> Result<Option<ClosestFeature>, Simple
     }
     Ok(None)
 }
+
+struct TriangleDots {
+    d1: f64,
+    d2: f64,
+    d3: f64,
+    d4: f64,
+    d5: f64,
+    d6: f64,
+}
+
+fn triangle_dots(simplex: &Simplex) -> Result<TriangleDots, SimplexError> {
+    let a = &simplex.points[0];
+    let b = &simplex.points[1];
+    let c = &simplex.points[2];
+    let ab = sub(b, a)?;
+    let ac = sub(c, a)?;
+    Ok(TriangleDots {
+        d1: -dot(&ab, a)?,
+        d2: -dot(&ac, a)?,
+        d3: -dot(&ab, b)?,
+        d4: -dot(&ac, b)?,
+        d5: -dot(&ab, c)?,
+        d6: -dot(&ac, c)?,
+    })
+}
