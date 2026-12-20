@@ -19,6 +19,17 @@ fn analytic_step(state: f64, control: f64, dt: f64) -> f64 {
     control + (state - control) * (-dt).exp()
 }
 
+fn rk4_endpoint(state: f64, control: f64, dt: f64) -> f64 {
+    let k1 = control - state;
+    let second = state + 0.5 * dt * k1;
+    let k2 = control - second;
+    let third = state + 0.5 * dt * k2;
+    let k3 = control - third;
+    let fourth = state + dt * k3;
+    let k4 = control - fourth;
+    state + dt / 6.0 * (k1 + 2.0 * k2 + 2.0 * k3 + k4)
+}
+
 #[test]
 fn analytic_unfiltered_flow_crosses_the_boundary() {
     let mut seed = SEED;
@@ -33,5 +44,18 @@ fn analytic_unfiltered_flow_crosses_the_boundary() {
     assert!(
         minimum < MIN_H,
         "seed={SEED:#x}, initial={initial}, nominal={nominal}, minimum h={minimum}"
+    );
+}
+
+#[test]
+fn rk4_endpoint_matches_analytic_flow_on_one_step() {
+    let mut seed = SEED;
+    let (initial, nominal) = trial_input(&mut seed);
+    let numeric = rk4_endpoint(initial, nominal, DT);
+    let analytic = analytic_step(initial, nominal, DT);
+    let error = (numeric - analytic).abs();
+    assert!(
+        numeric.is_finite() && analytic.is_finite() && error <= 1e-12,
+        "seed={SEED:#x}, initial={initial}, nominal={nominal}, numeric={numeric}, analytic={analytic}, error={error}"
     );
 }
