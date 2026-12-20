@@ -74,3 +74,26 @@ fn processing_order_is_invariant_and_infeasible_decisions_are_exposed() {
         Err(LocalError::InfeasibleDecision { id: 1 })
     );
 }
+
+#[test]
+fn last_iteration_command_is_feasible_when_residuals_are_zero() {
+    let snap = snapshot::<4>(&[body(1, -1.0, 1.0), body(2, 1.0, -1.0), body(3, 0.0, 0.0)]).unwrap();
+    let one = LocalConfig {
+        max_iter: 1,
+        ..config()
+    };
+    let decisions = decide::<4, 12>(&snap, &[0, 1, 2], one).unwrap();
+    assert_eq!(decisions.decision(0).unwrap().command, [0.1875, 0.0, 0.0]);
+    assert_eq!(decisions.decision(1).unwrap().command, [-0.1875, 0.0, 0.0]);
+    assert_eq!(decisions.decision(2).unwrap().command, [0.0, 0.0, 0.0]);
+    for index in 0..3 {
+        assert_eq!(
+            decisions.decision(index).unwrap().status,
+            DecisionStatus::Feasible
+        );
+    }
+    let next = advance(&snap, &decisions, one.dt).unwrap();
+    assert_eq!(next.body(0).unwrap().position[0], -0.98125);
+    assert_eq!(next.body(1).unwrap().position[0], 0.98125);
+    assert_eq!(next.body(2).unwrap().position[0], 0.0);
+}
