@@ -20,3 +20,6 @@ pub use ilqr::{
 pub use lqr::{finite_horizon_lqr, LqrError, LqrSolution, LqrStage};
 pub use model::{LinearModel, PredictionError};
 pub use prediction::predict_states;
+pub use recede::{
+    shift_controls, RecedingError, RecedingHorizon, RecedingPlan, RecedingSettings, RecedingStatus,
+};
