@@ -8,6 +8,15 @@ fn rustc() -> Command {
     Command::new(std::env::var("RUSTC").unwrap_or_else(|_| "rustc".into()))
 }
 
+fn run(command: &mut Command) {
+    let output = command.output().expect("launch tool");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
 fn llvm_bin(tool: &str) -> PathBuf {
     let sysroot = String::from_utf8(
         rustc()
@@ -27,6 +36,29 @@ fn llvm_bin(tool: &str) -> PathBuf {
         .join(host)
         .join("bin")
         .join(tool)
+}
+
+fn compile_arm_lib(name: &str, src: &Path, extras: &[&Path], out: &Path) {
+    let mut command = rustc();
+    command.args(["--edition=2021", "--crate-type=lib", "--target", TARGET]);
+    command.args(["-C", "panic=abort", "-C", "opt-level=3"]);
+    command.args([
+        "-C",
+        "debuginfo=1",
+        "-C",
+        "codegen-units=1",
+        "--crate-name",
+        name,
+    ]);
+    for extra in extras {
+        let crate_name = extra.file_stem().unwrap().to_string_lossy();
+        command.arg("--extern").arg(format!(
+            "{}={}",
+            crate_name.trim_start_matches("lib"),
+            extra.display()
+        ));
+    }
+    run(command.arg(src).arg("-o").arg(out));
 }
 
 fn frame_sizes(dwarf: &str) -> Vec<(u64, u64, usize)> {
@@ -162,4 +194,12 @@ fn locates_llvm_objdump_beside_the_rustc_sysroot() {
     assert!(llvm_bin("llvm-objdump").is_file());
     assert!(FLAGS.contains("opt-level=3"));
     assert_eq!(TARGET, "thumbv7em-none-eabihf");
+}
+
+#[test]
+fn compiles_linalg_for_the_embedded_target() {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../aegis-linalg/src/lib.rs");
+    let out = std::env::temp_dir().join(format!("libaegis_linalg-{}.rlib", std::process::id()));
+    compile_arm_lib("aegis_linalg", &src, &[], &out);
+    assert!(out.is_file());
 }
