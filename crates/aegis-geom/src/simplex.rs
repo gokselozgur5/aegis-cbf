@@ -385,3 +385,23 @@ fn origin_inside_tetra(simplex: &Simplex) -> Result<bool, SimplexError> {
         && origin_same_side(&p[0], &p[2], &p[3], &p[1])?
         && origin_same_side(&p[1], &p[2], &p[3], &p[0])?)
 }
+
+fn tetra_weights(simplex: &Simplex) -> Result<Option<[f64; 4]>, SimplexError> {
+    let a = &simplex.points[0];
+    let v0 = sub(&simplex.points[1], a)?;
+    let v1 = sub(&simplex.points[2], a)?;
+    let v2 = sub(&simplex.points[3], a)?;
+    let rhs = scale(a, -1.0)?;
+    let denom = dot(&v0, &cross(&v1, &v2)?)?;
+    if !(denom.abs() > 0.0) {
+        return Ok(None);
+    }
+    let u = dot(&rhs, &cross(&v1, &v2)?)? / denom;
+    let v = dot(&v0, &cross(&rhs, &v2)?)? / denom;
+    let w = dot(&v0, &cross(&v1, &rhs)?)? / denom;
+    let t = 1.0 - u - v - w;
+    if ![t, u, v, w].iter().all(|weight| weight.is_finite()) {
+        return Err(SimplexError::NonFiniteResult);
+    }
+    Ok(Some([t, u, v, w]))
+}
