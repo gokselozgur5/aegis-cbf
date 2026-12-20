@@ -223,8 +223,23 @@ fn filter_category(outcome: FilterOutcome<2>) -> Category {
     }
 }
 
+const FILTER_CASES: [(&str, Category); 2] = [
+    ("filter-optimal", Category::Ok),
+    ("filter-nan-state", Category::NonFiniteInput),
+];
+
+fn replay_filter(id: &str) -> Category {
+    let filter = braking_filter();
+    match id {
+        "filter-optimal" => filter_category(filter.filter(&vector([0.0]), toy_problem(), 8, 16)),
+        "filter-nan-state" => {
+            filter_category(filter.filter(&vector([f64::NAN]), toy_problem(), 8, 16))
+        }
+        other => panic!("unknown corpus id {other}"),
+    }
+}
+
 #[test]
-fn filter_helpers_construct_a_finite_fixture() {
-    let outcome = braking_filter().filter(&vector([0.0]), toy_problem(), 8, 16);
-    assert_eq!(filter_category(outcome), Category::Ok);
+fn replays_filter_corpus_without_unwind() {
+    replay_corpus(&FILTER_CASES, replay_filter);
 }
