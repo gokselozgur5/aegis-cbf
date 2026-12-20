@@ -1,6 +1,6 @@
 //! Persistent neighbor slots that survive membership changes.
 
-use crate::neighbors::{NeighborError, NeighborSample};
+use crate::neighbors::{assemble, NeighborError, NeighborSample};
 
 /// One occupied neighbor slot with its stored inequality dual.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -57,4 +57,21 @@ impl<const N: usize> NeighborTable<N> {
             None => false,
         })
     }
+}
+
+/// Builds a persistent table from the first neighbor snapshot.
+pub fn seed<const N: usize>(
+    samples: &[NeighborSample],
+) -> Result<NeighborTable<N>, NeighborDeltaError> {
+    let set = assemble::<N>(samples).map_err(NeighborDeltaError::Neighbor)?;
+    let mut table = NeighborTable { slots: [None; N] };
+    for index in 0..set.count() {
+        if let Some(sample) = set.row(index) {
+            table.slots[index] = Some(NeighborRow {
+                sample,
+                multiplier: 0.0,
+            });
+        }
+    }
+    Ok(table)
 }
