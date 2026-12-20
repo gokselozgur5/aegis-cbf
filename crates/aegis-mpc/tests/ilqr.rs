@@ -123,3 +123,24 @@ fn stops_at_the_backward_pass_limit_with_a_valid_trajectory() {
     ];
     assert!((solution.cost - rollout_cost(1.0, &improved)).abs() < 1e-12);
 }
+
+#[test]
+fn stops_at_the_line_search_limit_and_keeps_the_best_trajectory() {
+    let controls = [scalar(0.0), scalar(0.0)];
+    let solution = iterative_lqr::<_, 1, 1, 2>(
+        &Cubic,
+        &scalar(0.0),
+        &controls,
+        &tracking(),
+        IlqrLimits {
+            max_backward: 4,
+            max_line_search: 3,
+        },
+    )
+    .unwrap();
+    assert_eq!(solution.status, IlqrStatus::LineSearchLimit);
+    assert_eq!(solution.cost, 0.0);
+    assert_eq!(solution.controls, [scalar(0.0), scalar(0.0)]);
+    assert_eq!(solution.states, [scalar(0.0), scalar(0.0)]);
+    assert!(solution.iterations >= 1);
+}
