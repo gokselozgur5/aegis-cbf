@@ -119,3 +119,20 @@ fn first_input_and_shifted_warm_start_match_repeated_cold_solves() {
         previous = Some(cold);
     }
 }
+
+#[test]
+fn infeasible_update_invalidates_the_plan_and_exposes_status() {
+    let mut receding = controller();
+    receding.advance(&scalar(0.8)).unwrap();
+    assert!(receding.plan().is_some());
+    let error = receding.advance(&scalar(5.0)).unwrap_err();
+    match error {
+        RecedingError::Solver(AdmmSolveError::IterationLimitReached { residuals }) => {
+            assert!(residuals.primal > 1e-6);
+        }
+        other => panic!("expected iteration-limit status, got {other:?}"),
+    }
+    assert!(receding.plan().is_none());
+    assert!(receding.shifted_warm_start().is_none());
+    assert_eq!(receding.status(), RecedingStatus::Failed(error));
+}
