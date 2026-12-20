@@ -4,6 +4,7 @@ const DT: f64 = 1e-3;
 const STEPS: usize = 1_000;
 const MIN_H: f64 = -1e-5;
 const SEED: u64 = 0x5eed;
+const NESTS: [usize; 3] = [1, 2, 4];
 const MATCH_TOL: f64 = 1e-12;
 
 struct Sweep {
@@ -96,13 +97,19 @@ fn unfiltered_history_matches_the_analytic_margin() {
     let mut seed = SEED;
     let (initial, nominal) = trial_input(&mut seed);
     let history = [nominal; STEPS];
-    let sweep = replay_history(initial, &history, 1);
-    let margin_error = (sweep.min_numeric - sweep.min_analytic).abs();
-    assert!(
-        sweep.max_error <= MATCH_TOL && margin_error <= MATCH_TOL,
-        "seed={SEED:#x}, initial={initial}, nominal={nominal}, min numeric={}, min analytic={}, max error={}, margin error={margin_error}",
-        sweep.min_numeric,
-        sweep.min_analytic,
-        sweep.max_error
-    );
+    for nest in NESTS {
+        let sweep = replay_history(initial, &history, nest);
+        let margin_error = (sweep.min_numeric - sweep.min_analytic).abs();
+        eprintln!(
+            "seed={SEED:#x}, nest={nest}, min analytic margin={}, max discretization error={}",
+            sweep.min_analytic, sweep.max_error
+        );
+        assert!(
+            sweep.max_error <= MATCH_TOL && margin_error <= MATCH_TOL,
+            "seed={SEED:#x}, initial={initial}, nominal={nominal}, nest={nest}, min numeric={}, min analytic={}, max error={}, margin error={margin_error}",
+            sweep.min_numeric,
+            sweep.min_analytic,
+            sweep.max_error
+        );
+    }
 }
