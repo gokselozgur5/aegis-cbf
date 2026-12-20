@@ -4,6 +4,7 @@
 mod bounds;
 mod condense;
 mod cost;
+mod ilqr;
 mod lqr;
 mod model;
 mod prediction;
@@ -12,6 +13,7 @@ mod riccati;
 pub use bounds::{BoxBounds, CondensedBounds};
 pub use condense::{AffineState, CondenseError, PredictionMap};
 pub use cost::{CondensedCost, TrackingTerm};
+pub use ilqr::{IlqrError, IlqrLimits, IlqrStatus, QuadraticCost};
 pub use lqr::{finite_horizon_lqr, LqrError, LqrSolution, LqrStage};
 pub use model::{LinearModel, PredictionError};
 pub use prediction::predict_states;
