@@ -1,6 +1,6 @@
 //! Timed neighbor samples classified against simulated time.
 
-use crate::neighbors::NeighborSample;
+use crate::neighbors::{NeighborError, NeighborSample};
 
 /// One neighbor sample with a finite simulated timestamp.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -29,4 +29,28 @@ pub enum Proximity {
     Known,
     /// At least one occupied row is expired or future.
     Unknown,
+}
+
+/// One occupied neighborhood row with its timestamp and age class.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AgedNeighbor {
+    /// Last supplied neighbor sample.
+    pub sample: NeighborSample,
+    /// Supplied simulated timestamp in seconds.
+    pub timestamp: f64,
+    /// Classification against the caller clock.
+    pub age: SampleAge,
+}
+
+/// Failure to classify a timed neighbor snapshot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NeighborAgeError {
+    /// Sample geometry, identity, or length failed neighbor checks.
+    Neighbor(NeighborError),
+    /// The caller clock is NaN or infinite.
+    NonFiniteNow,
+    /// The age window is NaN, infinite, or negative.
+    InvalidMaxAge,
+    /// A sample timestamp is NaN or infinite.
+    NonFiniteTimestamp { id: u32 },
 }
