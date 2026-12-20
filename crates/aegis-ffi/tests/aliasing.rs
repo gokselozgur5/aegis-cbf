@@ -26,6 +26,13 @@ fn fixture() -> (ShieldWorkspace, ShieldInput) {
 #[repr(C, align(8))]
 struct Arena([u8; 1008]);
 
+fn first_mismatch(before: &[u8; 1008], after: &[u8; 1008]) -> Option<usize> {
+    before
+        .iter()
+        .zip(after)
+        .position(|(left, right)| left != right)
+}
+
 #[test]
 fn overlapping_input_and_output_are_rejected() {
     let (workspace, input) = fixture();
@@ -49,10 +56,7 @@ fn overlapping_input_and_output_are_rejected() {
         )
     };
     assert_eq!(status, 2, "input@{input_at} output@{output_at}");
-    let mutated = before
-        .iter()
-        .zip(arena.0)
-        .position(|(left, right)| *left != right);
+    let mutated = first_mismatch(&before, &arena.0);
     assert_eq!(arena.0, before, "overlap 8 mutated byte {mutated:?}");
 }
 
@@ -79,10 +83,7 @@ fn overlapping_workspace_and_input_are_rejected() {
         )
     };
     assert_eq!(status, 2, "workspace@0 input@{input_at}");
-    let mutated = before
-        .iter()
-        .zip(arena.0)
-        .position(|(left, right)| *left != right);
+    let mutated = first_mismatch(&before, &arena.0);
     assert_eq!(arena.0, before, "overlap 8 mutated byte {mutated:?}");
 }
 
@@ -109,10 +110,7 @@ fn overlapping_workspace_and_output_are_rejected() {
         )
     };
     assert_eq!(status, 2, "workspace@0 output@{output_at}");
-    let mutated = before
-        .iter()
-        .zip(arena.0)
-        .position(|(left, right)| *left != right);
+    let mutated = first_mismatch(&before, &arena.0);
     assert_eq!(arena.0, before, "overlap 8 mutated byte {mutated:?}");
 }
 
