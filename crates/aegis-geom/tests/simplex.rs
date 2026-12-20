@@ -165,3 +165,27 @@ fn handles_repeated_vertices_and_collinear_features_without_nan_weights() {
         vec3(0.0, 1.0, 0.0),
     );
 }
+
+#[test]
+fn rejects_invalid_simplices_and_reduces_an_exterior_tetra_face() {
+    let empty = simplex([vec3(0.0, 0.0, 0.0); 4], 0);
+    assert_eq!(reduce_simplex(&empty), Err(SimplexError::EmptySimplex));
+    let oversized = simplex([vec3(1.0, 0.0, 0.0); 4], 5);
+    assert_eq!(
+        reduce_simplex(&oversized),
+        Err(SimplexError::CapacityExceeded)
+    );
+    let nonfinite = simplex(
+        [
+            vec3(f64::NAN, 0.0, 0.0),
+            vec3(0.0, 0.0, 0.0),
+            vec3(0.0, 0.0, 0.0),
+            vec3(0.0, 0.0, 0.0),
+        ],
+        1,
+    );
+    assert_eq!(
+        reduce_simplex(&nonfinite),
+        Err(SimplexError::NonFiniteInput)
+    );
+}
