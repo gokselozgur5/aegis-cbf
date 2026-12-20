@@ -282,3 +282,25 @@ fn triangle_vertex_or_edge(
     }
     Ok(None)
 }
+
+fn squared_distance(point: &ColVec<3>) -> Result<f64, SimplexError> {
+    dot(point, point)
+}
+
+fn closer_feature(
+    best: ClosestFeature,
+    candidate: ClosestFeature,
+) -> Result<ClosestFeature, SimplexError> {
+    if squared_distance(&candidate.point)? < squared_distance(&best.point)? {
+        Ok(candidate)
+    } else {
+        Ok(best)
+    }
+}
+
+fn closest_triangle_edges(simplex: &Simplex) -> Result<ClosestFeature, SimplexError> {
+    let ab = closest_pair(simplex, 0, 1)?;
+    let ac = closest_pair(simplex, 0, 2)?;
+    let bc = closest_pair(simplex, 1, 2)?;
+    closer_feature(closer_feature(ab, ac)?, bc)
+}
