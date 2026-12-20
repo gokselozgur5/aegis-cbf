@@ -169,7 +169,13 @@ fn rejects_invalid_horizons_limits_and_nonfinite_inputs() {
         Err(IlqrError::InvalidLimit)
     );
     assert_eq!(
-        iterative_lqr::<_, 1, 1, 1>(&Cubic, &scalar(f64::NAN), &[scalar(0.0)], &tracking(), limits),
+        iterative_lqr::<_, 1, 1, 1>(
+            &Cubic,
+            &scalar(f64::NAN),
+            &[scalar(0.0)],
+            &tracking(),
+            limits
+        ),
         Err(IlqrError::NonFinite)
     );
 }
