@@ -170,9 +170,14 @@ fn tracking_linearizes_after_the_operating_point_moves() {
     let count = *probe.count.borrow();
     let seen = probe.samples.borrow();
     assert!((2..=8).contains(&count));
-    assert!(seen[..count]
-        .iter()
-        .any(|sample| (sample.state - 1.0).abs() > 1e-9));
+    let controls = [0.4, -0.3];
+    let states = independent_rollout(1.0, controls);
+    assert!(seen[..count].iter().any(|sample| {
+        (sample.state - states[0]).abs() < 1e-12 && (sample.control - controls[0]).abs() < 1e-12
+    }));
+    assert!(seen[..count].iter().any(|sample| {
+        (sample.state - states[1]).abs() < 1e-12 && (sample.control - controls[1]).abs() < 1e-12
+    }));
     for sample in &seen[..count] {
         let dx = central_state(sample.state, sample.control);
         let du = central_input(sample.state, sample.control);
