@@ -287,3 +287,34 @@ fn decision_for<const N: usize>(
     }
     Err(PairReportError::MissingDecision { id })
 }
+
+/// Reports every complementary pair from one shared pre-step snapshot.
+pub fn report<const N: usize, const P: usize>(
+    snapshot: &Snapshot<N>,
+    decisions: &DecisionSet<N>,
+    config: LocalConfig,
+) -> Result<PairReport<P>, PairReportError> {
+    validate_config(config)?;
+    if decisions.count() != snapshot.count() {
+        return Err(PairReportError::CapacityExceeded);
+    }
+    let n = snapshot.count();
+    if n.saturating_mul(n.saturating_sub(1)) / 2 > P {
+        return Err(PairReportError::CapacityExceeded);
+    }
+    let mut out = PairReport {
+        pairs: [None; P],
+        count: 0,
+    };
+    for i in 0..n {
+        let ego = snapshot.body(i).ok_or(PairReportError::CapacityExceeded)?;
+        let ui = accepted_command(decision_for(decisions, ego.id)?)?;
+        for j in (i + 1)..n {
+            let other = snapshot.body(j).ok_or(PairReportError::CapacityExceeded)?;
+            let uj = accepted_command(decision_for(decisions, other.id)?)?;
+            out.pairs[out.count] = Some(evaluate_pair(ego, other, Some(ui), Some(uj), config)?);
+            out.count += 1;
+        }
+    }
+    Ok(out)
+}
