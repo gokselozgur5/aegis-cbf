@@ -2,8 +2,10 @@
 
 use aegis_cbf::affine::{BarrierConstraint, ControlAffineSystem, EvaluationError};
 use aegis_cbf::alpha::{BarrierGain, GainError};
+use aegis_cbf::fallback::{BrakingFilter, FallbackReason, FilterOutcome};
 use aegis_cbf::lie::{first_order_row, LieError};
 use aegis_linalg::{ColVec, Mat};
+use aegis_qp::QpProblem;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
 const CORPUS_VERSION: u32 = 1;
@@ -179,4 +181,50 @@ fn replay_lie(id: &str) -> Category {
 #[test]
 fn replays_lie_corpus_without_unwind() {
     replay_corpus(&LIE_CASES, replay_lie);
+}
+
+fn vector<const N: usize>(values: [f64; N]) -> ColVec<N> {
+    Mat {
+        data: values.map(|value| [value]),
+    }
+}
+
+fn braking_filter() -> BrakingFilter<2> {
+    BrakingFilter::new(
+        vector([-1.0, -3.0]),
+        vector([2.0, 0.5]),
+        vector([-0.75, 0.25]),
+    )
+    .unwrap()
+}
+
+fn toy_problem() -> QpProblem<2, 6> {
+    QpProblem {
+        h: Mat {
+            data: [[1.0, 0.0], [0.0, 1.0]],
+        },
+        c: vector([4.0, -4.0]),
+        a: Mat {
+            data: [[0.0; 2]; 6],
+        },
+        b: vector([0.0; 6]),
+        active_rows: 0,
+    }
+}
+
+fn filter_category(outcome: FilterOutcome<2>) -> Category {
+    match outcome {
+        FilterOutcome::Optimal(_) => Category::Ok,
+        FilterOutcome::FallbackBraking {
+            reason: FallbackReason::NonFiniteInput,
+            ..
+        } => Category::NonFiniteInput,
+        FilterOutcome::FallbackBraking { reason, .. } => panic!("unexpected fallback {reason:?}"),
+    }
+}
+
+#[test]
+fn filter_helpers_construct_a_finite_fixture() {
+    let outcome = braking_filter().filter(&vector([0.0]), toy_problem(), 8, 16);
+    assert_eq!(filter_category(outcome), Category::Ok);
 }
