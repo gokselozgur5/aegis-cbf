@@ -412,6 +412,18 @@ fn collects_reported_frame_sizes_and_bounds_each_call_path() {
 }
 
 #[test]
+fn path_bound_covers_probe_and_solver_stack_allocations() {
+    let elf = arm_image();
+    let disasm = objdump(&["-d", "--demangle", "--no-show-raw-insn"], &elf);
+    assert!(disasm.contains("sub\tsp, #0xd0"));
+    assert!(disasm.contains("sub.w\tsp, sp, #0x6a8"));
+    let frames = named_frames(&elf);
+    let calls = direct_calls(&disasm);
+    let bound = path_bound("probe_solve", &frames, &calls).unwrap();
+    assert!(bound >= 0xd0 + 0x6a8);
+}
+
+#[test]
 fn reports_unknown_indirect_calls_separately() {
     let disasm = "000233a0 <probe_solve>:\n   233c0: blx r3\n";
     assert_eq!(
