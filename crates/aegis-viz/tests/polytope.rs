@@ -1,4 +1,4 @@
-use aegis_viz::{clip_halfspaces, HalfSpace, VolumeKind};
+use aegis_viz::{clip_halfspaces, ClipError, HalfSpace, VolumeKind, MAX_HALFSPACES};
 
 const VERTEX_TOL: f64 = 1.0e-12;
 const RESIDUAL_TOL: f64 = 1.0e-7;
@@ -220,4 +220,49 @@ fn acceptance_empty_degenerate_and_unbounded_emit_no_faces() {
     assert_eq!(empty_input.kind, VolumeKind::Unbounded);
     assert!(empty_input.vertices.is_empty());
     assert!(empty_input.faces.is_empty());
+}
+
+#[test]
+fn guard_errors_and_redundant_rows() {
+    let nan_row = [HalfSpace {
+        normal: [1.0, 0.0, 0.0],
+        offset: f64::NAN,
+    }];
+    assert_eq!(clip_halfspaces(&nan_row), Err(ClipError::NonFiniteInput));
+
+    let zero_normal = [HalfSpace {
+        normal: [0.0, 0.0, 0.0],
+        offset: 1.0,
+    }];
+    assert_eq!(clip_halfspaces(&zero_normal), Err(ClipError::ZeroNormal));
+
+    let signed_zero = [HalfSpace {
+        normal: [-0.0, 0.0, -0.0],
+        offset: 1.0,
+    }];
+    assert_eq!(clip_halfspaces(&signed_zero), Err(ClipError::ZeroNormal));
+
+    let mixed = [HalfSpace {
+        normal: [0.0, f64::INFINITY, 0.0],
+        offset: 1.0,
+    }];
+    assert_eq!(clip_halfspaces(&mixed), Err(ClipError::NonFiniteInput));
+
+    let overflow = vec![
+        HalfSpace {
+            normal: [1.0, 0.0, 0.0],
+            offset: 1.0,
+        };
+        MAX_HALFSPACES + 1
+    ];
+    assert_eq!(clip_halfspaces(&overflow), Err(ClipError::CapacityExceeded));
+
+    let mut redundant = unit_cube().to_vec();
+    redundant.push(HalfSpace {
+        normal: [1.0, 0.0, 0.0],
+        offset: 1.0,
+    });
+    let volume = clip_halfspaces(&redundant).unwrap();
+    assert_eq!(volume.kind, VolumeKind::Bounded);
+    assert_eq!(volume.vertices.len(), 8);
 }
