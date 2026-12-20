@@ -1,6 +1,7 @@
-use aegis_qp::AdmmSolveError;
+use aegis_linalg::ColVec;
+use aegis_qp::{AdmmPrimal, AdmmSolveError};
 
-use crate::{CondenseError, PredictionError};
+use crate::{BoxBounds, CondenseError, LinearModel, PredictionError, TrackingTerm};
 
 /// Bounded ADMM settings for one receding-horizon solve.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -42,4 +43,42 @@ impl From<AdmmSolveError> for RecedingError {
     fn from(error: AdmmSolveError) -> Self {
         Self::Solver(error)
     }
+}
+
+/// Last solver outcome retained by the controller.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum RecedingStatus {
+    Idle,
+    Solved { iterations: usize },
+    Failed(RecedingError),
+}
+
+/// Open-loop controls retained after a successful solve.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RecedingPlan<const NU: usize, const H: usize> {
+    pub controls: [ColVec<NU>; H],
+    pub first: ColVec<NU>,
+    pub iterations: usize,
+}
+
+/// Bounded receding-horizon controller over a condensed linear model.
+#[derive(Clone)]
+pub struct RecedingHorizon<
+    const NX: usize,
+    const NU: usize,
+    const H: usize,
+    const N: usize,
+    const M: usize,
+> {
+    models: [LinearModel<NX, NU>; H],
+    state_terms: [TrackingTerm<NX>; H],
+    input_terms: [TrackingTerm<NU>; H],
+    terminal: TrackingTerm<NX>,
+    state_bounds: [BoxBounds<NX>; H],
+    input_bounds: [BoxBounds<NU>; H],
+    horizon: usize,
+    settings: RecedingSettings,
+    primal: AdmmPrimal<N, M>,
+    plan: Option<RecedingPlan<NU, H>>,
+    status: RecedingStatus,
 }
