@@ -136,3 +136,32 @@ fn combine(points: &[ColVec<3>], weights: &[f64]) -> Result<ColVec<3>, SimplexEr
     }
     Ok(point)
 }
+
+fn pack_feature(simplex: &Simplex, weights: [f64; 4]) -> Result<ClosestFeature, SimplexError> {
+    let mut reduced = Simplex {
+        points: [zero_vec(); 4],
+        count: 0,
+    };
+    let mut cleaned = [0.0; 4];
+    for index in 0..simplex.count {
+        let weight = if weights[index] > 0.0 {
+            weights[index]
+        } else {
+            0.0
+        };
+        cleaned[index] = weight;
+        if weight > 0.0 {
+            reduced.points[reduced.count] = simplex.points[index];
+            reduced.count += 1;
+        }
+    }
+    Ok(ClosestFeature {
+        point: combine(&simplex.points[..simplex.count], &cleaned[..simplex.count])?,
+        weights: cleaned,
+        reduced,
+    })
+}
+
+fn closest_vertex(simplex: &Simplex) -> Result<ClosestFeature, SimplexError> {
+    pack_feature(simplex, [1.0, 0.0, 0.0, 0.0])
+}
