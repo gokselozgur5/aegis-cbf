@@ -1,6 +1,9 @@
 //! Replay a versioned numerical corpus and compare typed outcome categories.
 
+use aegis_cbf::affine::{BarrierConstraint, ControlAffineSystem};
 use aegis_cbf::alpha::{BarrierGain, GainError};
+use aegis_cbf::lie::first_order_row;
+use aegis_linalg::{ColVec, Mat};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
 const CORPUS_VERSION: u32 = 1;
@@ -96,4 +99,51 @@ fn replay_corpus(cases: &[(&str, Category)], replay: fn(&str) -> Category) {
 #[test]
 fn replays_gain_corpus_without_unwind() {
     replay_corpus(&GAIN_CASES, replay_gain);
+}
+
+struct Scalar {
+    drift: f64,
+    control: f64,
+}
+
+impl ControlAffineSystem<1, 1> for Scalar {
+    fn drift(&self, _: &ColVec<1>) -> ColVec<1> {
+        Mat {
+            data: [[self.drift]],
+        }
+    }
+    fn actuation(&self, _: &ColVec<1>) -> Mat<1, 1> {
+        Mat {
+            data: [[self.control]],
+        }
+    }
+}
+
+impl BarrierConstraint<1> for Scalar {
+    fn value_and_gradient(&self, state: &ColVec<1>) -> (f64, ColVec<1>) {
+        (state.data[0][0], Mat { data: [[1.0]] })
+    }
+}
+
+const LIE_CASES: [(&str, Category); 1] = [("lie-finite-row", Category::Ok)];
+
+fn replay_lie(id: &str) -> Category {
+    let model = Scalar {
+        drift: -7.0,
+        control: 2.0,
+    };
+    match id {
+        "lie-finite-row" => {
+            match first_order_row(&model, &model, &Mat { data: [[1.0]] }, |h| 3.0 * h) {
+                Ok(_) => Category::Ok,
+                Err(_) => Category::NonFiniteInput,
+            }
+        }
+        other => panic!("unknown corpus id {other}"),
+    }
+}
+
+#[test]
+fn replays_lie_corpus_without_unwind() {
+    replay_corpus(&LIE_CASES, replay_lie);
 }
