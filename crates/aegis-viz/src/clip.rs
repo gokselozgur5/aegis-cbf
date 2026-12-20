@@ -176,7 +176,7 @@ fn gram_schmidt(halfspaces: &[HalfSpace]) -> Vec<[f64; 3]> {
             vector[2] -= projection * axis[2];
         }
         let length = norm(vector);
-        let scale = norm(row.normal).max(1.0);
+        let scale = norm(row.normal);
         if length > RANK_TOL * scale {
             basis.push([vector[0] / length, vector[1] / length, vector[2] / length]);
         }
