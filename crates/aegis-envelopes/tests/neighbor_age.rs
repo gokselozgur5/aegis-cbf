@@ -140,3 +140,35 @@ fn track_rejects_duplicate_and_nonfinite_neighbor_samples() {
         Err(NeighborAgeError::Neighbor(NeighborError::CapacityExceeded))
     );
 }
+
+#[test]
+fn track_rejects_nonfinite_clocks_and_timestamps() {
+    let one = [timed(2, 2.0, 10.0)];
+    for now in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert_eq!(
+            track::<2>(&one, now, 2.0),
+            Err(NeighborAgeError::NonFiniteNow)
+        );
+    }
+    for max_age in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -1.0] {
+        assert_eq!(
+            track::<2>(&one, 10.0, max_age),
+            Err(NeighborAgeError::InvalidMaxAge)
+        );
+    }
+    for timestamp in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert_eq!(
+            track::<2>(&[timed(2, 2.0, timestamp)], 10.0, 2.0),
+            Err(NeighborAgeError::NonFiniteTimestamp { id: 2 })
+        );
+    }
+    let overflow = [
+        timed(2, 2.0, 10.0),
+        timed(5, 5.0, 10.0),
+        timed(7, 7.0, 10.0),
+    ];
+    assert_eq!(
+        track::<2>(&overflow, f64::NAN, 2.0),
+        Err(NeighborAgeError::NonFiniteNow)
+    );
+}
