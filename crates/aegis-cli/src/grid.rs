@@ -65,3 +65,46 @@ pub fn axis_nodes(lower: f64, upper: f64, spacing: f64) -> Result<usize, GridErr
     }
     Ok(steps as usize + 1)
 }
+
+/// Inclusive axis-aligned samples of a bounded domain.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Grid {
+    lower: Vec<f64>,
+    spacing: Vec<f64>,
+    counts: Vec<usize>,
+    cells: usize,
+}
+
+impl Grid {
+    /// Builds a regular grid whose node product stays within [`MAX_GRID_CELLS`].
+    pub fn new(lower: &[f64], upper: &[f64], spacing: &[f64]) -> Result<Self, GridError> {
+        let dim = lower.len();
+        if !(1..=MAX_DIMENSION).contains(&dim) {
+            return Err(GridError::DimensionOutOfRange);
+        }
+        for values in [upper, spacing] {
+            if values.len() != dim {
+                return Err(GridError::Length {
+                    expected: dim,
+                    actual: values.len(),
+                });
+            }
+        }
+        let mut counts = Vec::with_capacity(dim);
+        let mut cells = 1usize;
+        for axis in 0..dim {
+            let nodes = axis_nodes(lower[axis], upper[axis], spacing[axis])?;
+            cells = cells
+                .checked_mul(nodes)
+                .filter(|&product| product <= MAX_GRID_CELLS)
+                .ok_or(GridError::StorageBudgetExceeded)?;
+            counts.push(nodes);
+        }
+        Ok(Self {
+            lower: lower.to_vec(),
+            spacing: spacing.to_vec(),
+            counts,
+            cells,
+        })
+    }
+}
