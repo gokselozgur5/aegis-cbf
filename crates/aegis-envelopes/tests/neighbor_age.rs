@@ -1,5 +1,7 @@
-use aegis_envelopes::neighbor_age::{track, AgedNeighbor, Proximity, SampleAge, TimedSample};
-use aegis_envelopes::neighbors::NeighborSample;
+use aegis_envelopes::neighbor_age::{
+    track, AgedNeighbor, NeighborAgeError, Proximity, SampleAge, TimedSample,
+};
+use aegis_envelopes::neighbors::{NeighborError, NeighborSample};
 
 fn sample(id: u32, x: f64) -> NeighborSample {
     NeighborSample {
@@ -68,4 +70,35 @@ fn fresh_expired_and_future_timestamps_fill_a_fixed_neighborhood() {
     assert_eq!(empty.count(), 0);
     assert_eq!(empty.proximity(), Proximity::Known);
     assert!(empty.clear_space());
+}
+
+#[test]
+fn capacity_counts_every_supplied_timed_sample() {
+    let stale_mix = [timed(2, 2.0, 7.0), timed(5, 5.0, 11.0), timed(7, 7.0, 10.0)];
+    assert_eq!(
+        track::<2>(&stale_mix, 10.0, 2.0),
+        Err(NeighborAgeError::Neighbor(NeighborError::CapacityExceeded))
+    );
+    assert_eq!(
+        track::<0>(&[timed(2, 2.0, 10.0)], 10.0, 2.0),
+        Err(NeighborAgeError::Neighbor(NeighborError::CapacityExceeded))
+    );
+    let four = [
+        timed(1, 1.0, 10.0),
+        timed(2, 2.0, 7.0),
+        timed(3, 3.0, 11.0),
+        timed(4, 4.0, 8.0),
+    ];
+    assert_eq!(track::<4>(&four, 10.0, 2.0).unwrap().count(), 4);
+    let five = [
+        timed(1, 1.0, 10.0),
+        timed(2, 2.0, 7.0),
+        timed(3, 3.0, 11.0),
+        timed(4, 4.0, 8.0),
+        timed(5, 5.0, 10.0),
+    ];
+    assert_eq!(
+        track::<4>(&five, 10.0, 2.0),
+        Err(NeighborAgeError::Neighbor(NeighborError::CapacityExceeded))
+    );
 }
