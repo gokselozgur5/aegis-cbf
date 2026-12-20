@@ -86,6 +86,28 @@ fn independent_admm_step(
     (next_x, next_z, next_u)
 }
 
+fn independent_admm_residuals(
+    problem: &QpProblem<2, 3>,
+    x: [f64; 2],
+    z: [f64; 3],
+    z_prev: [f64; 3],
+) -> (f64, f64) {
+    let mut primal: f64 = 0.0;
+    for row in 0..problem.active_rows {
+        let ax = problem.a.data[row][0] * x[0] + problem.a.data[row][1] * x[1];
+        primal = primal.max((ax - z[row]).abs());
+    }
+    let mut dual: f64 = 0.0;
+    for col in 0..2 {
+        let mut value = 0.0;
+        for row in 0..problem.active_rows {
+            value += problem.a.data[row][col] * (z[row] - z_prev[row]);
+        }
+        dual = dual.max((RHO * value).abs());
+    }
+    (primal, dual)
+}
+
 fn sample(state: &mut u32) -> f64 {
     *state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
     (f64::from(*state >> 28) - 8.0) / 4.0
@@ -171,4 +193,6 @@ fn independent_admm_step_stays_finite() {
         .chain(z.iter())
         .chain(u.iter())
         .all(|value| value.is_finite()));
+    let (primal, dual) = independent_admm_residuals(&problem, x, z, [0.0; 3]);
+    assert!(primal.is_finite() && dual.is_finite());
 }
