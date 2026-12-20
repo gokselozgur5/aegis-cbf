@@ -479,10 +479,9 @@ where
             let horizon = search.controls.len();
             if let Ok((next_states, next_cost)) =
                 rollout(model, search.initial, &candidate[..horizon], search.cost)
+                && next_cost < current
             {
-                if next_cost < current {
-                    return Ok(Some((candidate, next_states, next_cost)));
-                }
+                return Ok(Some((candidate, next_states, next_cost)));
             }
         }
         alpha *= 0.5;
