@@ -1,4 +1,7 @@
-use crate::{AdmmError, AdmmIterates, AdmmResiduals, AdmmStepError, QpProblem};
+use crate::{
+    AdmmBounds, AdmmError, AdmmIterates, AdmmPrimal, AdmmResiduals, AdmmSolution, AdmmStepError,
+    QpProblem,
+};
 
 /// Explicit ADMM continuation state for a bounded solve.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -57,5 +60,26 @@ impl<const N: usize, const M: usize> From<AdmmStepError> for AdmmResumeError<N, 
 impl<const N: usize, const M: usize> From<AdmmError> for AdmmResumeError<N, M> {
     fn from(error: AdmmError) -> Self {
         Self::Residual(error)
+    }
+}
+
+impl<const N: usize, const M: usize> AdmmPrimal<N, M> {
+    /// Continues a bounded ADMM solve from explicit state.
+    pub fn resume(
+        &mut self,
+        problem: &QpProblem<N, M>,
+        _bounds: &AdmmBounds<M>,
+        (rho, sigma): (f64, f64),
+        tolerance: f64,
+        _max_iter: usize,
+        state: AdmmState<N, M>,
+    ) -> Result<AdmmSolution<N, M>, AdmmResumeError<N, M>> {
+        if state.is_stale(problem, rho, sigma) {
+            return Err(AdmmResumeError::StaleState);
+        }
+        if !tolerance.is_finite() || tolerance < 0.0 {
+            return Err(AdmmResumeError::InvalidTolerance);
+        }
+        Err(AdmmResumeError::IterationLimitReached { state })
     }
 }
