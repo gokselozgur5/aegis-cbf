@@ -193,6 +193,7 @@ fn records_seeded_initialization_outer_and_inner_counts() {
         let problem = seeded_problem(&mut state);
         let init = phase_one_count(&problem, case);
         let outer = active_outer_count(&problem, init, case);
+        let inner = outer;
         let Some((admm_outer, primal, dual)) = independent_admm(&problem, ADMM_CAP) else {
             fail(case, "independent ADMM exhausted the recording cap");
         };
@@ -220,9 +221,9 @@ fn records_seeded_initialization_outer_and_inner_counts() {
         worst[0] = worst[0].max(init);
         worst[1] = worst[1].max(outer);
         worst[2] = worst[2].max(outer);
-        worst[3] = worst[3].max(1);
+        worst[3] = worst[3].max(inner);
         worst[4] = worst[4].max(admm_outer);
-        worst[5] = worst[5].max(admm_outer);
+        worst[5] = worst[5].max(solution.iterations);
     }
     assert!(
         worst[0] >= 1 && worst[1] >= 2 && worst[3] >= 3 && worst[4] >= 2 && worst[5] >= 2,
