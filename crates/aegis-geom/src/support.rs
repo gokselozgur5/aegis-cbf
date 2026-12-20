@@ -102,3 +102,29 @@ impl ConvexShape for Sphere {
         Ok(point)
     }
 }
+
+/// Oriented box with a finite center, axis columns and nonnegative half-extents.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OrientedBox {
+    pub center: ColVec<3>,
+    pub axes: Mat<3, 3>,
+    pub half_extents: [f64; 3],
+}
+
+impl OrientedBox {
+    fn vertex(&self, mask: usize) -> Result<ColVec<3>, SupportError> {
+        let mut point = self.center;
+        for axis in 0..3 {
+            let sign = if mask & (1 << axis) == 0 { -1.0 } else { 1.0 };
+            let scale = sign * self.half_extents[axis];
+            let column = column(&self.axes, axis);
+            for ([coordinate], [component]) in point.data.iter_mut().zip(column.data.iter()) {
+                *coordinate += scale * component;
+                if !coordinate.is_finite() {
+                    return Err(SupportError::NonFiniteResult);
+                }
+            }
+        }
+        Ok(point)
+    }
+}
