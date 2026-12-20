@@ -135,6 +135,36 @@ fn write_frozen_header(scratch: &Scratch) -> io::Result<PathBuf> {
     Ok(frozen)
 }
 
+fn rustc(scratch: &Scratch) -> Command {
+    let mut rustc = Command::new(option_env!("RUSTC").unwrap_or("rustc"));
+    rustc
+        .current_dir(&scratch.0)
+        .args(["--edition=2021", "-L", "dependency=."])
+        .env("TMPDIR", &scratch.0);
+    rustc
+}
+
+fn compile_candidate_libraries(scratch: &Scratch) -> Result<(), ConsumerError> {
+    let crates = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+    for (name, dependencies) in [
+        ("aegis-linalg", &[][..]),
+        ("aegis-qp", &["aegis_linalg"][..]),
+        ("aegis-cbf", &["aegis_linalg", "aegis_qp"][..]),
+        ("aegis-ffi", &["aegis_linalg", "aegis_qp", "aegis_cbf"][..]),
+    ] {
+        let mut rustc = rustc(scratch);
+        rustc
+            .args(["--crate-type=rlib", "--crate-name"])
+            .arg(name.replace('-', "_"))
+            .arg(crates.join(name).join("src/lib.rs"));
+        for dependency in dependencies {
+            rustc.args(["--extern", &format!("{dependency}=lib{dependency}.rlib")]);
+        }
+        run(name, &mut rustc)?;
+    }
+    Ok(())
+}
+
 #[test]
 fn consumer_errors_preserve_the_failing_stage() {
     let error = ConsumerError::Launch {
@@ -183,5 +213,13 @@ fn frozen_header_compiles_an_independent_consumer_object() -> Result<(), Consume
             .args(["-c", "consumer.c", "-o", "consumer.o"]),
     )?;
     assert!(scratch.0.join("consumer.o").is_file());
+    Ok(())
+}
+
+#[test]
+fn candidate_libraries_compile_from_current_sources() -> Result<(), ConsumerError> {
+    let scratch = Scratch::new()?;
+    compile_candidate_libraries(&scratch)?;
+    assert!(scratch.0.join("libaegis_ffi.rlib").is_file());
     Ok(())
 }
