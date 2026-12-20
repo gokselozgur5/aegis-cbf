@@ -124,3 +124,29 @@ fn rollout(initial: f64, reference: f64, filter: bool) -> Trace {
     }
     Trace { states, inputs }
 }
+
+fn assert_trace_inside(trace: &Trace) {
+    for sample in 0..STEPS {
+        if let Some(report) = first_violation(sample, trace.states[sample], trace.inputs[sample]) {
+            panic!("{report}");
+        }
+        let next = trace.states[sample + 1];
+        if next.abs() > X_MAX + TOL {
+            panic!(
+                "sample {sample} state {} input {} next {next} exceeds |x| <= {X_MAX}",
+                trace.states[sample], trace.inputs[sample]
+            );
+        }
+    }
+}
+
+#[test]
+fn reachable_unstable_plant_stays_inside_recorded_envelope() {
+    for initial in [0.4_f64, -0.3, 0.7] {
+        assert!(
+            initial.abs() <= X_MAX,
+            "initial {initial} is outside the reachable keep-in set"
+        );
+        assert_trace_inside(&rollout(initial, 0.0, true));
+    }
+}
