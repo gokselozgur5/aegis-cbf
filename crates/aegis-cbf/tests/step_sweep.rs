@@ -1,7 +1,10 @@
 #![forbid(unsafe_code)]
 
 use aegis_cbf::affine::{BarrierConstraint, ControlAffineSystem};
+use aegis_cbf::fallback::{BrakingFilter, FilterOutcome};
+use aegis_cbf::lie::{first_order_row, LieError};
 use aegis_linalg::{ColVec, Mat};
+use aegis_qp::QpProblem;
 
 const DT: f64 = 1e-3;
 const STEPS: usize = 1_000;
@@ -139,6 +142,33 @@ fn scalar(value: f64) -> ColVec<1> {
     Mat { data: [[value]] }
 }
 
+fn filter_step(
+    filter: &BrakingFilter<1>,
+    state: f64,
+    nominal: f64,
+) -> Result<Option<FilterOutcome<1>>, LieError> {
+    let state = scalar(state);
+    let Some(row) = first_order_row(&Plant, &Plant, &state, |h| 2.0 * h)? else {
+        return Ok(None);
+    };
+    let problem = QpProblem {
+        h: scalar(1.0),
+        c: scalar(-nominal),
+        a: Mat {
+            data: [row.a.data[0], [0.0], [0.0]],
+        },
+        b: Mat {
+            data: [[row.b], [0.0], [0.0]],
+        },
+        active_rows: 1,
+    };
+    Ok(Some(filter.filter(&state, problem, 8, 16)))
+}
+
+fn braking_filter() -> BrakingFilter<1> {
+    BrakingFilter::new(scalar(-3.0), scalar(3.0), scalar(0.0)).unwrap()
+}
+
 #[test]
 fn plant_barrier_is_the_scalar_state() {
     let (value, gradient) = Plant.value_and_gradient(&scalar(0.25));
@@ -146,4 +176,13 @@ fn plant_barrier_is_the_scalar_state() {
     assert_eq!(gradient.data, [[1.0]]);
     assert_eq!(Plant.drift(&scalar(0.25)).data, [[-0.25]]);
     assert_eq!(Plant.actuation(&scalar(0.25)).data, [[1.0]]);
+}
+
+#[test]
+fn filter_stops_motion_at_the_boundary() {
+    let outcome = filter_step(&braking_filter(), 0.0, -1.5);
+    let Ok(Some(FilterOutcome::Optimal(control))) = outcome else {
+        panic!("initial=0, nominal=-1.5, expected an optimum, got {outcome:?}");
+    };
+    assert!(control.data[0][0].abs() <= 1e-7, "control={control:?}");
 }
