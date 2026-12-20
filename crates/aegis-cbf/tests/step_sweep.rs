@@ -1,5 +1,8 @@
 #![forbid(unsafe_code)]
 
+use aegis_cbf::affine::{BarrierConstraint, ControlAffineSystem};
+use aegis_linalg::{ColVec, Mat};
+
 const DT: f64 = 1e-3;
 const STEPS: usize = 1_000;
 const MIN_H: f64 = -1e-5;
@@ -112,4 +115,35 @@ fn unfiltered_history_matches_the_analytic_margin() {
             sweep.max_error
         );
     }
+}
+
+struct Plant;
+
+impl ControlAffineSystem<1, 1> for Plant {
+    fn drift(&self, state: &ColVec<1>) -> ColVec<1> {
+        scalar(-state.data[0][0])
+    }
+
+    fn actuation(&self, _: &ColVec<1>) -> Mat<1, 1> {
+        scalar(1.0)
+    }
+}
+
+impl BarrierConstraint<1> for Plant {
+    fn value_and_gradient(&self, state: &ColVec<1>) -> (f64, ColVec<1>) {
+        (state.data[0][0], scalar(1.0))
+    }
+}
+
+fn scalar(value: f64) -> ColVec<1> {
+    Mat { data: [[value]] }
+}
+
+#[test]
+fn plant_barrier_is_the_scalar_state() {
+    let (value, gradient) = Plant.value_and_gradient(&scalar(0.25));
+    assert_eq!(value, 0.25);
+    assert_eq!(gradient.data, [[1.0]]);
+    assert_eq!(Plant.drift(&scalar(0.25)).data, [[-0.25]]);
+    assert_eq!(Plant.actuation(&scalar(0.25)).data, [[1.0]]);
 }
