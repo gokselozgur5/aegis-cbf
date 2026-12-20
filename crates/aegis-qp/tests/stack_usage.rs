@@ -63,6 +63,36 @@ fn compile_arm_lib(name: &str, src: &Path, extras: &[&Path], out: &Path) {
 
 const PROBE: &str = "#![no_std]\n#![no_main]\nuse aegis_linalg::Mat;\nuse aegis_qp::QpProblem;\n#[panic_handler]\nfn panic(_: &core::panic::PanicInfo<'_>) -> ! { loop {} }\n#[no_mangle]\npub extern \"C\" fn probe_solve() -> f64 {\n    let qp = QpProblem::<2, 3> { h: Mat { data: [[1.0, 0.0], [0.0, 1.0]] }, c: Mat { data: [[-0.25], [-0.5]] }, a: Mat { data: [[1.0, 0.0], [2.0, 0.0], [0.0, 1.0]] }, b: Mat { data: [[1.0], [2.0], [1.0]] }, active_rows: 3 };\n    match qp.solve_active_set(16, 16) { Ok(sol) => sol.primal.data[0][0], Err(_) => -1.0 }\n}\n";
 
+fn link_arm_probe(dir: &Path) -> PathBuf {
+    let src = dir.join("probe.rs");
+    std::fs::write(&src, PROBE).unwrap();
+    let elf = dir.join("probe.elf");
+    let mut command = rustc();
+    command.args(["--edition=2021", "--crate-type=bin", "--target", TARGET]);
+    command.args([
+        "-C",
+        "panic=abort",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "debuginfo=1",
+    ]);
+    command.args([
+        "-C",
+        "codegen-units=1",
+        "-C",
+        "link-arg=--entry=probe_solve",
+    ]);
+    for name in ["aegis_qp", "aegis_linalg"] {
+        command.arg("--extern").arg(format!(
+            "{name}={}",
+            dir.join(format!("lib{name}.rlib")).display()
+        ));
+    }
+    run(command.arg(&src).arg("-o").arg(&elf));
+    elf
+}
+
 fn frame_sizes(dwarf: &str) -> Vec<(u64, u64, usize)> {
     let mut frames = Vec::new();
     let mut current = None;
