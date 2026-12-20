@@ -7,6 +7,8 @@ const PHASE_ONE_CAP: usize = 32;
 const ACTIVE_CAP: usize = 64;
 const RHO: f64 = 1.0;
 const SIGMA: f64 = 1.0;
+const ADMM_CAP: usize = 2_000;
+const TOL: f64 = 1e-6;
 
 fn fail(case: usize, detail: &str) -> ! {
     panic!("seed {SEED:#010x}, first failing case {case}: {detail}");
@@ -108,6 +110,22 @@ fn independent_admm_residuals(
     (primal, dual)
 }
 
+fn independent_admm(problem: &QpProblem<2, 3>, max_iter: usize) -> Option<(usize, f64, f64)> {
+    let k = admm_system(problem);
+    let mut x = [0.0; 2];
+    let mut z = [0.0; 3];
+    let mut u = [0.0; 3];
+    for iterations in 1..=max_iter {
+        let z_prev = z;
+        (x, z, u) = independent_admm_step(problem, &k, x, z, u);
+        let (primal, dual) = independent_admm_residuals(problem, x, z, z_prev);
+        if primal.is_finite() && dual.is_finite() && primal <= TOL && dual <= TOL {
+            return Some((iterations, primal, dual));
+        }
+    }
+    None
+}
+
 fn sample(state: &mut u32) -> f64 {
     *state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
     (f64::from(*state >> 28) - 8.0) / 4.0
@@ -195,4 +213,17 @@ fn independent_admm_step_stays_finite() {
         .all(|value| value.is_finite()));
     let (primal, dual) = independent_admm_residuals(&problem, x, z, [0.0; 3]);
     assert!(primal.is_finite() && dual.is_finite());
+}
+
+#[test]
+fn independent_admm_records_seeded_outer_counts() {
+    let mut state = SEED;
+    let mut worst = 0;
+    for case in 0..CASES {
+        let Some((count, _, _)) = independent_admm(&seeded_problem(&mut state), ADMM_CAP) else {
+            fail(case, "independent ADMM exhausted the recording cap");
+        };
+        worst = worst.max(count);
+    }
+    assert!(worst >= 2 && worst <= ADMM_CAP, "worst ADMM {worst}");
 }
