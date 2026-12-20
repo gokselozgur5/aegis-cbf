@@ -1,4 +1,4 @@
-use crate::{AdmmIterates, AdmmResiduals};
+use crate::{AdmmError, AdmmIterates, AdmmResiduals, AdmmStepError};
 
 /// Explicit ADMM continuation state for a bounded solve.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -30,5 +30,27 @@ impl<const N: usize, const M: usize> AdmmState<N, M> {
             rho,
             sigma,
         }
+    }
+}
+
+/// Failure to continue a bounded ADMM solve from explicit state.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum AdmmResumeError<const N: usize, const M: usize> {
+    StaleState,
+    InvalidTolerance,
+    Step(AdmmStepError),
+    Residual(AdmmError),
+    IterationLimitReached { state: AdmmState<N, M> },
+}
+
+impl<const N: usize, const M: usize> From<AdmmStepError> for AdmmResumeError<N, M> {
+    fn from(error: AdmmStepError) -> Self {
+        Self::Step(error)
+    }
+}
+
+impl<const N: usize, const M: usize> From<AdmmError> for AdmmResumeError<N, M> {
+    fn from(error: AdmmError) -> Self {
+        Self::Residual(error)
     }
 }

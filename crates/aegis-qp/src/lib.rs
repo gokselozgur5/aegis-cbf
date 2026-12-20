@@ -29,7 +29,7 @@ pub use problem::QpProblem;
 pub use projection::{AdmmBounds, AdmmStepError};
 pub use release::ReleaseError;
 pub use residuals::AdmmResiduals;
-pub use resume::AdmmState;
+pub use resume::{AdmmResumeError, AdmmState};
 pub use solve::{AdmmSolution, AdmmSolveError};
 pub use split::AdmmIterates;
 pub use warm::WarmStartError;
