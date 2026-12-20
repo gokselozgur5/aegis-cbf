@@ -1,4 +1,4 @@
-use aegis_cli::grid::{Grid, GridError, MAX_GRID_CELLS};
+use aegis_cli::grid::{axis_nodes, Grid, GridError, MAX_GRID_CELLS};
 
 #[test]
 fn round_trips_indices_on_a_small_analytic_domain() {
@@ -31,6 +31,21 @@ fn enumerates_admissible_controls_inside_the_actuator_box() {
         }
         grid.index_of(&sample).unwrap();
     }
+}
+
+#[test]
+fn keeps_inclusive_decimal_lattice_endpoints() {
+    assert_eq!(axis_nodes(0.0, 4.3, 0.1).unwrap(), 44);
+    let axis = Grid::new(&[0.0], &[4.3], &[0.1]).unwrap();
+    assert_eq!(axis.cell_count(), 44);
+    assert_eq!(axis.point(43).unwrap(), vec![4.3]);
+    assert_eq!(axis.index_of(&[4.3]).unwrap(), 43);
+
+    assert_eq!(axis_nodes(-4.3, 4.3, 0.1).unwrap(), 87);
+    let box_axis = Grid::new(&[-4.3], &[4.3], &[0.1]).unwrap();
+    assert_eq!(box_axis.cell_count(), 87);
+    assert_eq!(box_axis.point(86).unwrap(), vec![4.3]);
+    assert_eq!(box_axis.index_of(&[4.3]).unwrap(), 86);
 }
 
 #[test]
