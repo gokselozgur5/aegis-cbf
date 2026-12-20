@@ -405,3 +405,32 @@ fn tetra_weights(simplex: &Simplex) -> Result<Option<[f64; 4]>, SimplexError> {
     }
     Ok(Some([t, u, v, w]))
 }
+
+fn closest_tetra_faces(simplex: &Simplex) -> Result<ClosestFeature, SimplexError> {
+    let abc = closest_face(simplex, 0, 1, 2)?;
+    let abd = closest_face(simplex, 0, 1, 3)?;
+    let acd = closest_face(simplex, 0, 2, 3)?;
+    let bcd = closest_face(simplex, 1, 2, 3)?;
+    closer_feature(closer_feature(closer_feature(abc, abd)?, acd)?, bcd)
+}
+
+fn closest_tetra(simplex: &Simplex) -> Result<ClosestFeature, SimplexError> {
+    if origin_inside_tetra(simplex)? {
+        if let Some(weights) = tetra_weights(simplex)? {
+            return pack_feature(simplex, weights);
+        }
+    }
+    closest_tetra_faces(simplex)
+}
+
+/// Reduces a bounded Minkowski simplex to the feature closest to the origin.
+pub fn reduce_simplex(simplex: &Simplex) -> Result<ClosestFeature, SimplexError> {
+    require_simplex(simplex)?;
+    match simplex.count {
+        1 => closest_vertex(simplex),
+        2 => closest_edge(simplex),
+        3 => closest_triangle(simplex),
+        4 => closest_tetra(simplex),
+        _ => Err(SimplexError::CapacityExceeded),
+    }
+}
