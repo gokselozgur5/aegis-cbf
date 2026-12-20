@@ -154,3 +154,36 @@ impl ConvexShape for OrientedBox {
         Ok(best)
     }
 }
+
+/// Finite vertex hull with a live count bounded by the array capacity.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Hull<const N: usize> {
+    pub vertices: [ColVec<3>; N],
+    pub count: usize,
+}
+
+impl<const N: usize> ConvexShape for Hull<N> {
+    fn support(&self, direction: &ColVec<3>) -> Result<ColVec<3>, SupportError> {
+        require_direction(direction)?;
+        if self.count == 0 {
+            return Err(SupportError::EmptyShape);
+        }
+        if self.count > N {
+            return Err(SupportError::CapacityExceeded);
+        }
+        let live = &self.vertices[..self.count];
+        if live.iter().any(|vertex| !finite_vec(vertex)) {
+            return Err(SupportError::NonFiniteInput);
+        }
+        let mut best = live[0];
+        let mut best_dot = dot(&best, direction)?;
+        for vertex in live.iter().skip(1) {
+            let candidate_dot = dot(vertex, direction)?;
+            if candidate_dot > best_dot {
+                best = *vertex;
+                best_dot = candidate_dot;
+            }
+        }
+        Ok(best)
+    }
+}
