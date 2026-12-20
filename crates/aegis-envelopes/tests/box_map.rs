@@ -72,3 +72,18 @@ fn mapping_survives_disabled_axes_removed_from_the_input() {
         BoundSide::Upper
     );
 }
+
+#[test]
+fn asymmetric_box_rows_keep_independent_directions() {
+    let bounds = BoxBounds::<2, 4>::new([-3.0, 2.0], [-1.0, 7.0]).unwrap();
+    let expected = [
+        (0, BoundSide::Lower),
+        (0, BoundSide::Upper),
+        (1, BoundSide::Lower),
+        (1, BoundSide::Upper),
+    ];
+    for (row, (axis, side)) in expected.into_iter().enumerate() {
+        let mapped = map_row(&bounds, row).unwrap();
+        assert_eq!((mapped.axis, mapped.side), (axis, side));
+    }
+}
