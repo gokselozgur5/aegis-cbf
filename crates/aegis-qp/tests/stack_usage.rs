@@ -1,3 +1,34 @@
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+const TARGET: &str = "thumbv7em-none-eabihf";
+const FLAGS: &str = "-C panic=abort -C opt-level=3 -C debuginfo=1 -C codegen-units=1";
+
+fn rustc() -> Command {
+    Command::new(std::env::var("RUSTC").unwrap_or_else(|_| "rustc".into()))
+}
+
+fn llvm_bin(tool: &str) -> PathBuf {
+    let sysroot = String::from_utf8(
+        rustc()
+            .args(["--print", "sysroot"])
+            .output()
+            .unwrap()
+            .stdout,
+    )
+    .unwrap();
+    let version = String::from_utf8(rustc().arg("-vV").output().unwrap().stdout).unwrap();
+    let host = version
+        .lines()
+        .find_map(|line| line.strip_prefix("host: "))
+        .unwrap();
+    Path::new(sysroot.trim())
+        .join("lib/rustlib")
+        .join(host)
+        .join("bin")
+        .join(tool)
+}
+
 fn frame_sizes(dwarf: &str) -> Vec<(u64, u64, usize)> {
     let mut frames = Vec::new();
     let mut current = None;
@@ -124,4 +155,11 @@ fn sums_reported_frames_along_a_nested_call_path() {
         ("search_direction".into(), "ldlt_solve".into()),
     ];
     assert_eq!(path_bound("probe_solve", &frames, &calls), Some(256));
+}
+
+#[test]
+fn locates_llvm_objdump_beside_the_rustc_sysroot() {
+    assert!(llvm_bin("llvm-objdump").is_file());
+    assert!(FLAGS.contains("opt-level=3"));
+    assert_eq!(TARGET, "thumbv7em-none-eabihf");
 }
