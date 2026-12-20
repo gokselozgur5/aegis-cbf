@@ -23,6 +23,8 @@ jobs:
           cargo +stable test --workspace
           cargo +stable test --workspace --release
           cargo +stable check --target thumbv7em-none-eabihf -p aegis-linalg -p aegis-qp
+      - name: Publish QP reproducibility traces
+        run: cargo +stable test -p aegis-qp --test repro_manifest -- --nocapture
       - name: Check ARM FFI archive and linked image symbols
         run: |
           cargo +stable build -p aegis-ffi --release --target thumbv7em-none-eabihf --lib --target-dir target
