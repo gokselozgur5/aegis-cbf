@@ -1,5 +1,5 @@
 use aegis_linalg::Mat;
-use aegis_mpc::{finite_horizon_lqr, LqrStage};
+use aegis_mpc::{finite_horizon_lqr, finite_horizon_lqr_into, LqrError, LqrStage};
 
 fn scalar(value: f64) -> Mat<1, 1> {
     Mat { data: [[value]] }
@@ -49,4 +49,37 @@ fn assert_match(terminal: f64) {
 fn matches_zero_and_nonzero_terminal_weights() {
     assert_match(0.0);
     assert_match(2.0);
+}
+
+fn planar_stage() -> LqrStage<2, 1> {
+    LqrStage {
+        a: Mat {
+            data: [[1.0, 0.1], [0.0, 1.0]],
+        },
+        b: Mat {
+            data: [[0.0], [0.1]],
+        },
+        q: Mat {
+            data: [[1.0, 0.0], [0.0, 1.0]],
+        },
+        r: scalar(1.0),
+    }
+}
+
+#[test]
+fn rejects_nonsymmetric_terminal_before_overwriting_prior_gains() {
+    let stage = planar_stage();
+    let valid = Mat {
+        data: [[2.0, 0.0], [0.0, 2.0]],
+    };
+    let mut solution = finite_horizon_lqr::<2, 1, 1>(&[stage], &valid).unwrap();
+    let prior = solution;
+    let terminal = Mat {
+        data: [[1.0, 2.0], [0.0, 1.0]],
+    };
+    assert_eq!(
+        finite_horizon_lqr_into::<2, 1, 1>(&[stage], &terminal, &mut solution),
+        Err(LqrError::AsymmetricWeight)
+    );
+    assert_eq!(solution, prior);
 }
