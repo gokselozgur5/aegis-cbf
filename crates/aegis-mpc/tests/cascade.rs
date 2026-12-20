@@ -1,5 +1,5 @@
 use aegis_linalg::Mat;
-use aegis_mpc::{BoxBounds, LinearModel, TrackingTerm};
+use aegis_mpc::{BoxBounds, LinearModel, RecedingHorizon, RecedingSettings, TrackingTerm};
 
 const A: f64 = 1.2;
 const B: f64 = 1.0;
@@ -32,4 +32,26 @@ fn limits(lower: f64, upper: f64) -> BoxBounds<1> {
         lower: scalar(lower),
         upper: scalar(upper),
     }
+}
+
+fn settings() -> RecedingSettings {
+    RecedingSettings {
+        rho: 1.0,
+        sigma: 1.0,
+        tolerance: 1e-6,
+        max_iter: 400,
+    }
+}
+
+fn controller(reference: f64) -> RecedingHorizon<1, 1, 2, 2, 8> {
+    RecedingHorizon::new(
+        &[plant(); 2],
+        &[tracking(reference); 2],
+        &[tracking(0.0); 2],
+        tracking(reference),
+        &[limits(-8.0, 8.0); 2],
+        &[limits(-U_MAX, U_MAX); 2],
+        settings(),
+    )
+    .unwrap()
 }
