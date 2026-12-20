@@ -1,5 +1,5 @@
 use crate::support::{Hull, OrientedBox, Sphere, SupportError};
-use aegis_linalg::ColVec;
+use aegis_linalg::{ColVec, Mat};
 
 fn vertex_precedes(left: &ColVec<3>, right: &ColVec<3>) -> bool {
     for ([left_value], [right_value]) in left.data.iter().zip(right.data.iter()) {
@@ -79,4 +79,32 @@ impl<const N: usize> SupportWitnessMap for Hull<N> {
         let (point, index) = self.support_vertex(direction)?;
         Ok(SupportWitness { point, index })
     }
+}
+
+fn opposite(direction: &ColVec<3>) -> ColVec<3> {
+    Mat {
+        data: [
+            [-direction.data[0][0]],
+            [-direction.data[1][0]],
+            [-direction.data[2][0]],
+        ],
+    }
+}
+
+fn subtract(left: &ColVec<3>, right: &ColVec<3>) -> Result<ColVec<3>, SupportError> {
+    let mut difference = Mat {
+        data: [[0.0], [0.0], [0.0]],
+    };
+    for (([value], [left_value]), [right_value]) in difference
+        .data
+        .iter_mut()
+        .zip(left.data.iter())
+        .zip(right.data.iter())
+    {
+        *value = left_value - right_value;
+        if !value.is_finite() {
+            return Err(SupportError::NonFiniteResult);
+        }
+    }
+    Ok(difference)
 }
