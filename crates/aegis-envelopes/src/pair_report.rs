@@ -75,6 +75,32 @@ fn checked_command(command: [f64; 3], id: u32) -> Result<[f64; 3], PairReportErr
     }
 }
 
+fn ordered_pair(left: Body, right: Body) -> (Body, Body) {
+    if left.id <= right.id {
+        (left, right)
+    } else {
+        (right, left)
+    }
+}
+
+fn share_contribution(
+    delta: [f64; 3],
+    command: [f64; 3],
+    sign: f64,
+    gamma: f64,
+    alpha: f64,
+    barrier: f64,
+    id: u32,
+) -> Result<f64, PairReportError> {
+    let command = checked_command(command, id)?;
+    let value = lie_pair(delta, command, sign) + gamma * alpha * barrier;
+    if value.is_finite() {
+        Ok(value)
+    } else {
+        Err(PairReportError::NonFiniteInput { id })
+    }
+}
+
 /// Failure to report complementary pair margins.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PairReportError {
