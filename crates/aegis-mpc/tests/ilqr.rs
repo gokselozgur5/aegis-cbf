@@ -49,3 +49,49 @@ fn cubic_jacobians_match_central_differences() {
     assert!((a.data[0][0] - dx).abs() < 1e-8, "{} != {dx}", a.data[0][0]);
     assert!((b.data[0][0] - du).abs() < 1e-8, "{} != {du}", b.data[0][0]);
 }
+
+fn tracking() -> QuadraticCost<1, 1> {
+    QuadraticCost {
+        q: Mat { data: [[1.0]] },
+        r: Mat { data: [[0.1]] },
+        terminal: Mat { data: [[1.0]] },
+        state_ref: scalar(0.0),
+        control_ref: scalar(0.0),
+    }
+}
+
+fn rollout_cost(initial: f64, controls: &[f64]) -> f64 {
+    let model = Cubic;
+    let mut state = scalar(initial);
+    let mut cost = 0.0;
+    for &control in controls {
+        let u = scalar(control);
+        cost += state.data[0][0] * state.data[0][0] + 0.1 * control * control;
+        state = model.step(&state, &u).unwrap();
+    }
+    cost + state.data[0][0] * state.data[0][0]
+}
+
+#[test]
+fn iterative_lqr_decreases_cubic_rollout_cost() {
+    let controls = [scalar(0.0), scalar(0.0), scalar(0.0)];
+    let initial_cost = rollout_cost(1.0, &[0.0, 0.0, 0.0]);
+    let solution = iterative_lqr::<_, 1, 1, 3>(
+        &Cubic,
+        &scalar(1.0),
+        &controls,
+        &tracking(),
+        IlqrLimits {
+            max_backward: 8,
+            max_line_search: 8,
+        },
+    )
+    .unwrap();
+    let improved = [
+        solution.controls[0].data[0][0],
+        solution.controls[1].data[0][0],
+        solution.controls[2].data[0][0],
+    ];
+    assert!(solution.cost < initial_cost);
+    assert!((solution.cost - rollout_cost(1.0, &improved)).abs() < 1e-12);
+}
