@@ -1,0 +1,50 @@
+use aegis_geom::{minkowski_support, Hull};
+use aegis_linalg::{ColVec, Mat};
+
+fn vec3(x: f64, y: f64, z: f64) -> ColVec<3> {
+    Mat {
+        data: [[x], [y], [z]],
+    }
+}
+
+fn subtract(left: ColVec<3>, right: ColVec<3>) -> ColVec<3> {
+    vec3(
+        left.data[0][0] - right.data[0][0],
+        left.data[1][0] - right.data[1][0],
+        left.data[2][0] - right.data[2][0],
+    )
+}
+
+fn recover(hull: &Hull<4>, index: usize) -> ColVec<3> {
+    hull.vertices[index]
+}
+
+#[test]
+fn recovers_both_source_vertices_from_duplicated_extrema() {
+    let direction = vec3(1.0, 0.0, 0.0);
+    let left = Hull {
+        vertices: [
+            vec3(1.0, 0.0, 0.0),
+            vec3(1.0, 0.0, 0.0),
+            vec3(0.0, 1.0, 0.0),
+            vec3(0.0, 0.0, 0.0),
+        ],
+        count: 3,
+    };
+    let right = Hull {
+        vertices: [
+            vec3(-1.0, 0.0, 0.0),
+            vec3(-1.0, 0.0, 0.0),
+            vec3(0.0, -1.0, 0.0),
+            vec3(0.0, 0.0, 0.0),
+        ],
+        count: 3,
+    };
+    let pair = minkowski_support(&left, &right, &direction).expect("minkowski support");
+    let left_vertex = recover(&left, pair.left.index);
+    let right_vertex = recover(&right, pair.right.index);
+    assert_eq!(left_vertex, pair.left.point);
+    assert_eq!(right_vertex, pair.right.point);
+    assert_eq!(pair.difference, subtract(left_vertex, right_vertex));
+    assert_eq!(left_vertex, vec3(1.0, 0.0, 0.0));
+}
