@@ -225,10 +225,16 @@ fn records_seeded_initialization_outer_and_inner_counts() {
         worst[5] = worst[5].max(admm_outer);
     }
     assert!(
-        worst[0] >= 1 && worst[1] >= 2 && worst[4] >= 2,
+        worst[0] >= 1 && worst[1] >= 2 && worst[3] >= 3 && worst[4] >= 2 && worst[5] >= 2,
         "worst counts {worst:?}"
     );
-    assert!(worst[0] <= PHASE_ONE_CAP && worst[1] <= ACTIVE_CAP && worst[4] <= ADMM_CAP);
+    assert!(
+        worst[0] <= PHASE_ONE_CAP
+            && worst[1] <= ACTIVE_CAP
+            && worst[3] <= ACTIVE_CAP
+            && worst[4] <= ADMM_CAP
+            && worst[5] <= ADMM_CAP
+    );
 }
 
 #[test]
