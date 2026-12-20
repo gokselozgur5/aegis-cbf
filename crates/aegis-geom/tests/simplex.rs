@@ -147,4 +147,21 @@ fn handles_repeated_vertices_and_collinear_features_without_nan_weights() {
         [1.0, 0.0, 0.0, 0.0],
         vec3(0.0, 1.0, 0.0),
     );
+
+    let collinear = simplex(
+        [
+            vec3(-2.0, 1.0, 0.0),
+            vec3(0.0, 1.0, 0.0),
+            vec3(2.0, 1.0, 0.0),
+            vec3(0.0, 0.0, 0.0),
+        ],
+        3,
+    );
+    let collinear_feature = reduce_simplex(&collinear).expect("collinear");
+    assert_feature(
+        &collinear,
+        &collinear_feature,
+        [0.0, 1.0, 0.0, 0.0],
+        vec3(0.0, 1.0, 0.0),
+    );
 }
