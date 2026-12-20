@@ -1,4 +1,4 @@
-use crate::support::{Hull, OrientedBox, Sphere, SupportError};
+use crate::support::{require_direction, Hull, OrientedBox, Sphere, SupportError};
 use aegis_linalg::{ColVec, Mat};
 
 fn vertex_precedes(left: &ColVec<3>, right: &ColVec<3>) -> bool {
@@ -107,4 +107,24 @@ fn subtract(left: &ColVec<3>, right: &ColVec<3>) -> Result<ColVec<3>, SupportErr
         }
     }
     Ok(difference)
+}
+
+/// Returns the Minkowski support pair for `left` and `right` in `direction`.
+pub fn minkowski_support<L, R>(
+    left: &L,
+    right: &R,
+    direction: &ColVec<3>,
+) -> Result<MinkowskiSupport, SupportError>
+where
+    L: SupportWitnessMap,
+    R: SupportWitnessMap,
+{
+    require_direction(direction)?;
+    let left_witness = left.support_witness(direction)?;
+    let right_witness = right.support_witness(&opposite(direction))?;
+    Ok(MinkowskiSupport {
+        difference: subtract(&left_witness.point, &right_witness.point)?,
+        left: left_witness,
+        right: right_witness,
+    })
 }

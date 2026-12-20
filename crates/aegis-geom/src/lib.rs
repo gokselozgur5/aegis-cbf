@@ -7,4 +7,4 @@ mod support;
 mod witness;
 
 pub use support::{ConvexShape, Hull, OrientedBox, Sphere, SupportError};
-pub use witness::{MinkowskiSupport, SupportWitness, SupportWitnessMap};
+pub use witness::{minkowski_support, MinkowskiSupport, SupportWitness, SupportWitnessMap};
