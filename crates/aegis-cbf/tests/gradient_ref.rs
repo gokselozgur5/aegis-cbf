@@ -1,5 +1,7 @@
-use aegis_cbf::affine::{evaluate_barrier, BarrierConstraint};
+use aegis_cbf::affine::{evaluate_barrier, BarrierConstraint, ControlAffineSystem};
+use aegis_cbf::lie::{first_order_row, BarrierRow, LieError};
 use aegis_linalg::{ColVec, Mat};
+use std::cell::Cell;
 
 const SAMPLE_X: f64 = 0.5;
 const SAMPLE_Y: f64 = 0.25;
@@ -83,6 +85,38 @@ impl BarrierConstraint<2> for WrongDisk {
     }
 }
 
+struct CountingPlanar {
+    calls: Cell<usize>,
+}
+
+impl ControlAffineSystem<2, 2> for CountingPlanar {
+    fn drift(&self, _: &ColVec<2>) -> ColVec<2> {
+        self.calls.set(self.calls.get() + 1);
+        Mat {
+            data: [[0.0], [0.0]],
+        }
+    }
+
+    fn actuation(&self, _: &ColVec<2>) -> Mat<2, 2> {
+        self.calls.set(self.calls.get() + 1);
+        Mat {
+            data: [[1.0, 0.0], [0.0, 1.0]],
+        }
+    }
+}
+
+fn assemble_after_probes(
+    system: &CountingPlanar,
+    barrier: &impl BarrierConstraint<2>,
+    origin: &ColVec<2>,
+) -> Option<Result<Option<BarrierRow<2>>, LieError>> {
+    let (_, gradient) = evaluate_barrier(barrier, origin).ok()?;
+    if !matches_probes(origin, &gradient) {
+        return None;
+    }
+    Some(first_order_row(system, barrier, origin, |h| h))
+}
+
 #[test]
 fn curved_disk_matches_the_independent_value() {
     let origin = sample();
@@ -127,5 +161,10 @@ fn transposed_or_sign_reversed_gradient_fails_the_probe_check() {
             !matches_probes(&origin, &gradient),
             "state=({SAMPLE_X}, {SAMPLE_Y}), transpose={transpose}, gradient={gradient:?}"
         );
+        let system = CountingPlanar {
+            calls: Cell::new(0),
+        };
+        assert!(assemble_after_probes(&system, &barrier, &origin).is_none());
+        assert_eq!(system.calls.get(), 0);
     }
 }
