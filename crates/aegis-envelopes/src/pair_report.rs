@@ -219,3 +219,50 @@ impl<const P: usize> PairReport<P> {
         }
     }
 }
+
+/// Evaluates both commands against one shared pre-step pair snapshot.
+pub fn evaluate_pair(
+    left: Body,
+    right: Body,
+    command_left: Option<[f64; 3]>,
+    command_right: Option<[f64; 3]>,
+    config: LocalConfig,
+) -> Result<PairMargin, PairReportError> {
+    validate_config(config)?;
+    let (ego, other, ui, uj) = oriented_commands(left, right, command_left, command_right);
+    if ego.id == other.id {
+        return Err(PairReportError::CapacityExceeded);
+    }
+    if !other.weight.is_finite() {
+        return Err(PairReportError::NonFiniteInput { id: other.id });
+    }
+    let share = allocate(ego.weight, other.weight).map_err(PairReportError::Share)?;
+    let (delta, barrier) = pair_barrier(ego, other, config.radius)?;
+    let contribution_i = optional_contribution(
+        delta,
+        ui,
+        1.0,
+        share.gamma_ij,
+        config.alpha,
+        barrier,
+        ego.id,
+    )?;
+    let contribution_j = optional_contribution(
+        delta,
+        uj,
+        -1.0,
+        share.gamma_ji,
+        config.alpha,
+        barrier,
+        other.id,
+    )?;
+    let direct = pair_direct(delta, ui, uj, config.alpha, barrier, ego.id, other.id)?;
+    Ok(PairMargin {
+        i: ego.id,
+        j: other.id,
+        contribution_i,
+        contribution_j,
+        direct,
+        flag: classify(contribution_i, contribution_j, direct),
+    })
+}
