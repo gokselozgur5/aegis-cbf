@@ -201,9 +201,8 @@ pub fn shift_controls<const NU: usize, const H: usize>(
     if horizon == 0 || horizon > H {
         return shifted;
     }
-    for step in 0..horizon.saturating_sub(1) {
-        shifted[step] = controls[step + 1];
-    }
+    let last = horizon.saturating_sub(1);
+    shifted[..last].copy_from_slice(&controls[1..horizon]);
     shifted[horizon - 1] = controls[horizon - 1];
     shifted
 }
