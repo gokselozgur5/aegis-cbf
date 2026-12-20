@@ -286,6 +286,54 @@ fn recession_nontrivial(halfspaces: &[HalfSpace]) -> bool {
     false
 }
 
+fn affine_rank(vertices: &[[f64; 3]]) -> usize {
+    if vertices.len() <= 1 {
+        return 0;
+    }
+    let origin = vertices[0];
+    let mut basis: Vec<[f64; 3]> = Vec::new();
+    for vertex in vertices.iter().skip(1) {
+        let mut vector = [
+            vertex[0] - origin[0],
+            vertex[1] - origin[1],
+            vertex[2] - origin[2],
+        ];
+        for axis in &basis {
+            let projection = dot(vector, *axis);
+            vector[0] -= projection * axis[0];
+            vector[1] -= projection * axis[1];
+            vector[2] -= projection * axis[2];
+        }
+        let length = norm(vector);
+        if length > PLANE_TOL {
+            basis.push([vector[0] / length, vector[1] / length, vector[2] / length]);
+        }
+        if basis.len() == 3 {
+            break;
+        }
+    }
+    basis.len()
+}
+
+fn supporting_faces(halfspaces: &[HalfSpace], vertices: &[[f64; 3]]) -> Vec<Face> {
+    let mut faces = Vec::new();
+    for (halfspace_index, row) in halfspaces.iter().enumerate() {
+        let mut vertex_indices = Vec::new();
+        for (index, vertex) in vertices.iter().enumerate() {
+            if (dot(row.normal, *vertex) - row.offset).abs() <= PLANE_TOL {
+                vertex_indices.push(index);
+            }
+        }
+        if vertex_indices.len() >= 3 {
+            faces.push(Face {
+                halfspace_index,
+                vertex_indices,
+            });
+        }
+    }
+    faces
+}
+
 pub fn clip_halfspaces(halfspaces: &[HalfSpace]) -> Result<ClippedVolume, ClipError> {
     if halfspaces.len() > MAX_HALFSPACES {
         return Err(ClipError::CapacityExceeded);
