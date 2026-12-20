@@ -144,3 +144,32 @@ fn stops_at_the_line_search_limit_and_keeps_the_best_trajectory() {
     assert_eq!(solution.states, [scalar(0.0), scalar(0.0)]);
     assert!(solution.iterations >= 1);
 }
+
+#[test]
+fn rejects_invalid_horizons_limits_and_nonfinite_inputs() {
+    let limits = IlqrLimits {
+        max_backward: 1,
+        max_line_search: 1,
+    };
+    assert_eq!(
+        iterative_lqr::<_, 1, 1, 1>(&Cubic, &scalar(0.0), &[], &tracking(), limits),
+        Err(IlqrError::EmptyHorizon)
+    );
+    assert_eq!(
+        iterative_lqr::<_, 1, 1, 1>(
+            &Cubic,
+            &scalar(0.0),
+            &[scalar(0.0)],
+            &tracking(),
+            IlqrLimits {
+                max_backward: 0,
+                max_line_search: 1,
+            },
+        ),
+        Err(IlqrError::InvalidLimit)
+    );
+    assert_eq!(
+        iterative_lqr::<_, 1, 1, 1>(&Cubic, &scalar(f64::NAN), &[scalar(0.0)], &tracking(), limits),
+        Err(IlqrError::NonFinite)
+    );
+}
