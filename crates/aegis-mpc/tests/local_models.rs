@@ -34,8 +34,16 @@ impl DiscreteDynamics<1, 1> for Cubic {
     }
 }
 
+#[derive(Clone, Copy)]
+struct Sample {
+    state: f64,
+    control: f64,
+    a: f64,
+    b: f64,
+}
+
 struct Probe {
-    states: RefCell<[f64; 8]>,
+    samples: RefCell<[Sample; 8]>,
     count: RefCell<usize>,
 }
 
@@ -49,10 +57,17 @@ impl DiscreteDynamics<1, 1> for Probe {
         state: &ColVec<1>,
         control: &ColVec<1>,
     ) -> Result<(Mat<1, 1>, Mat<1, 1>), IlqrError> {
+        let (a, b) = Cubic.jacobian(state, control)?;
         let mut count = self.count.borrow_mut();
-        self.states.borrow_mut()[*count] = state.data[0][0];
+        assert!(*count < 8);
+        self.samples.borrow_mut()[*count] = Sample {
+            state: state.data[0][0],
+            control: control.data[0][0],
+            a: a.data[0][0],
+            b: b.data[0][0],
+        };
         *count += 1;
-        Cubic.jacobian(state, control)
+        Ok((a, b))
     }
 }
 
@@ -131,7 +146,14 @@ fn initial_linearization_misses_late_stage_differences() {
 #[test]
 fn tracking_linearizes_after_the_operating_point_moves() {
     let probe = Probe {
-        states: RefCell::new([0.0; 8]),
+        samples: RefCell::new(
+            [Sample {
+                state: 0.0,
+                control: 0.0,
+                a: 0.0,
+                b: 0.0,
+            }; 8],
+        ),
         count: RefCell::new(0),
     };
     iterative_lqr::<_, 1, 1, 2>(
@@ -146,9 +168,15 @@ fn tracking_linearizes_after_the_operating_point_moves() {
     )
     .unwrap();
     let count = *probe.count.borrow();
-    let seen = probe.states.borrow();
+    let seen = probe.samples.borrow();
     assert!((2..=8).contains(&count));
     assert!(seen[..count]
         .iter()
-        .any(|state| (*state - 1.0).abs() > 1e-9));
+        .any(|sample| (sample.state - 1.0).abs() > 1e-9));
+    for sample in &seen[..count] {
+        let dx = central_state(sample.state, sample.control);
+        let du = central_input(sample.state, sample.control);
+        assert!((sample.a - dx).abs() < 1e-8, "{} != {dx}", sample.a);
+        assert!((sample.b - du).abs() < 1e-8, "{} != {du}", sample.b);
+    }
 }
