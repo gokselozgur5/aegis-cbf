@@ -217,3 +217,25 @@ fn records_the_filtered_input_history() {
         history[0]
     );
 }
+
+#[test]
+fn filtered_history_replays_at_three_nested_steps() {
+    let mut seed = SEED;
+    let (initial, nominal) = trial_input(&mut seed);
+    let history = record_filtered(initial, nominal);
+    for nest in NESTS {
+        let sweep = replay_history(initial, &history, nest);
+        let margin_error = (sweep.min_numeric - sweep.min_analytic).abs();
+        eprintln!(
+            "seed={SEED:#x}, filtered nest={nest}, min analytic margin={}, max discretization error={}",
+            sweep.min_analytic, sweep.max_error
+        );
+        assert!(
+            sweep.min_analytic >= MIN_H && sweep.max_error <= MATCH_TOL && margin_error <= MATCH_TOL,
+            "seed={SEED:#x}, initial={initial}, nominal={nominal}, nest={nest}, min numeric={}, min analytic={}, max error={}, margin error={margin_error}",
+            sweep.min_numeric,
+            sweep.min_analytic,
+            sweep.max_error
+        );
+    }
+}
