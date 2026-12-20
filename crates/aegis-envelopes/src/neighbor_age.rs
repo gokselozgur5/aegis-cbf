@@ -54,3 +54,31 @@ pub enum NeighborAgeError {
     /// A sample timestamp is NaN or infinite.
     NonFiniteTimestamp { id: u32 },
 }
+
+/// Fixed-capacity aged neighbor rows ordered by identity.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AgeNeighborhood<const N: usize> {
+    rows: [Option<AgedNeighbor>; N],
+    count: usize,
+}
+
+impl<const N: usize> AgeNeighborhood<N> {
+    /// Returns the fixed neighborhood capacity.
+    pub fn capacity(&self) -> usize {
+        N
+    }
+
+    /// Returns the number of occupied aged rows.
+    pub fn count(&self) -> usize {
+        self.count
+    }
+
+    /// Returns the aged neighbor stored at `index`, if that row is occupied.
+    pub fn row(&self, index: usize) -> Option<AgedNeighbor> {
+        if index < self.count {
+            self.rows[index]
+        } else {
+            None
+        }
+    }
+}
