@@ -1,5 +1,7 @@
 //! Maps actuator box rows back to the original axis and bound side.
 
+use crate::boxbounds::BoxBoundsError;
+
 /// Inclusive actuator bound selected by a row or an active component.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BoundSide {
@@ -29,4 +31,23 @@ pub enum ActiveBound {
     Upper,
     /// Both limits are active because the axis is fixed.
     Fixed,
+}
+
+/// Failure to map a box row or identify an active bound.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BoxMapError {
+    /// An actuator limit pair is invalid.
+    ActuatorBounds(BoxBoundsError),
+    /// The box declares more active rows than its storage holds.
+    InvalidActiveRows { active_rows: usize, capacity: usize },
+    /// The requested row is outside the leading active block.
+    RowOutOfRange { row: usize, active_rows: usize },
+    /// The row is not a single signed unit actuator bound.
+    UnmappedRow { row: usize },
+    /// The command is NaN or infinite on this axis.
+    NonFiniteCommand { axis: usize },
+    /// A reduced column names an axis outside the original dimension.
+    AxisOutOfRange { axis: usize, dimension: usize },
+    /// Two reduced columns name the same original axis.
+    DuplicateAxis { axis: usize },
 }
