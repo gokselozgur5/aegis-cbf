@@ -1,5 +1,5 @@
-use aegis_envelopes::box_map::{active_bounds, ActiveBound};
-use aegis_envelopes::boxbounds::BoxBoundsError;
+use aegis_envelopes::box_map::{active_bounds, map_reduced_row, map_row, ActiveBound, BoundSide};
+use aegis_envelopes::boxbounds::{BoxBounds, BoxBoundsError};
 
 #[test]
 fn asymmetric_limits_identify_each_active_side() {
@@ -39,5 +39,36 @@ fn rejects_invalid_limits_and_nonfinite_commands() {
     assert_eq!(
         active_bounds([f64::NAN], [-1.0], [1.0]),
         Err(aegis_envelopes::box_map::BoxMapError::NonFiniteCommand { axis: 0 })
+    );
+}
+
+#[test]
+fn mapping_survives_disabled_axes_removed_from_the_input() {
+    let bounds = BoxBounds::<3, 2>::new([2.0, -4.0, -0.0], [2.0, 5.0, 0.0]).unwrap();
+    assert_eq!(map_row(&bounds, 0).unwrap().axis, 1);
+    assert_eq!(map_row(&bounds, 0).unwrap().side, BoundSide::Lower);
+    assert_eq!(map_row(&bounds, 1).unwrap().axis, 1);
+    assert_eq!(map_row(&bounds, 1).unwrap().side, BoundSide::Upper);
+
+    let axes = [0, 2];
+    assert_eq!(
+        map_reduced_row::<3, 2>(&[-1.0, 0.0], &axes, 0)
+            .unwrap()
+            .axis,
+        0
+    );
+    assert_eq!(
+        map_reduced_row::<3, 2>(&[-1.0, 0.0], &axes, 0)
+            .unwrap()
+            .side,
+        BoundSide::Lower
+    );
+    assert_eq!(
+        map_reduced_row::<3, 2>(&[0.0, 1.0], &axes, 1).unwrap().axis,
+        2
+    );
+    assert_eq!(
+        map_reduced_row::<3, 2>(&[0.0, 1.0], &axes, 1).unwrap().side,
+        BoundSide::Upper
     );
 }
