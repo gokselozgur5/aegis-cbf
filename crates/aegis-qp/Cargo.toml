@@ -5,3 +5,7 @@ edition = "2021"
 
 [dependencies]
 aegis-linalg = { path = "../aegis-linalg" }
+
+[[bench]]
+name = "stack_usage"
+harness = false
