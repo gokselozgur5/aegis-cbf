@@ -54,6 +54,38 @@ fn admm_system(problem: &QpProblem<2, 3>) -> [[f64; 2]; 2] {
     k
 }
 
+fn independent_admm_step(
+    problem: &QpProblem<2, 3>,
+    k: &[[f64; 2]; 2],
+    x: [f64; 2],
+    z: [f64; 3],
+    u: [f64; 3],
+) -> ([f64; 2], [f64; 3], [f64; 3]) {
+    let det = k[0][0] * k[1][1] - k[0][1] * k[1][0];
+    let mut rhs = [
+        SIGMA * x[0] - problem.c.data[0][0],
+        SIGMA * x[1] - problem.c.data[1][0],
+    ];
+    for row in 0..problem.active_rows {
+        let weight = RHO * (z[row] - u[row]);
+        rhs[0] += problem.a.data[row][0] * weight;
+        rhs[1] += problem.a.data[row][1] * weight;
+    }
+    let next_x = [
+        (k[1][1] * rhs[0] - k[0][1] * rhs[1]) / det,
+        (k[0][0] * rhs[1] - k[1][0] * rhs[0]) / det,
+    ];
+    let mut next_z = z;
+    let mut next_u = u;
+    for row in 0..problem.active_rows {
+        let ax = problem.a.data[row][0] * next_x[0] + problem.a.data[row][1] * next_x[1];
+        let shifted = ax + u[row];
+        next_z[row] = shifted.min(problem.b.data[row][0]);
+        next_u[row] = shifted - next_z[row];
+    }
+    (next_x, next_z, next_u)
+}
+
 fn sample(state: &mut u32) -> f64 {
     *state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
     (f64::from(*state >> 28) - 8.0) / 4.0
@@ -125,4 +157,18 @@ fn independent_admm_systems_are_nonsingular() {
             "seed {SEED:#010x}, first failing case {case}: det {det}"
         );
     }
+}
+
+#[test]
+fn independent_admm_step_stays_finite() {
+    let mut state = SEED;
+    let problem = seeded_problem(&mut state);
+    let start = ([0.0; 2], [0.0; 3], [0.0; 3]);
+    let (x, z, u) =
+        independent_admm_step(&problem, &admm_system(&problem), start.0, start.1, start.2);
+    assert!(x
+        .iter()
+        .chain(z.iter())
+        .chain(u.iter())
+        .all(|value| value.is_finite()));
 }
