@@ -82,3 +82,17 @@ pub struct RecedingHorizon<
     plan: Option<RecedingPlan<NU, H>>,
     status: RecedingStatus,
 }
+
+impl<const NX: usize, const NU: usize, const H: usize, const N: usize, const M: usize>
+    RecedingHorizon<NX, NU, H, N, M>
+{
+    /// Last successful open-loop plan, if the latest update solved.
+    pub fn plan(&self) -> Option<&RecedingPlan<NU, H>> {
+        self.plan.as_ref()
+    }
+
+    /// Solver status from the latest update.
+    pub fn status(&self) -> RecedingStatus {
+        self.status
+    }
+}
