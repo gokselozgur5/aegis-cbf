@@ -51,3 +51,32 @@ pub enum BoxMapError {
     /// Two reduced columns name the same original axis.
     DuplicateAxis { axis: usize },
 }
+
+fn map_coefficients<const K: usize>(
+    coefficients: &[f64; K],
+    axes: &[usize; K],
+    row: usize,
+) -> Result<RowBound, BoxMapError> {
+    let mut found = None;
+    for (column, &value) in coefficients.iter().enumerate() {
+        if !value.is_finite() {
+            return Err(BoxMapError::UnmappedRow { row });
+        }
+        if value == 0.0 {
+            continue;
+        }
+        if found.is_some() || (value != 1.0 && value != -1.0) {
+            return Err(BoxMapError::UnmappedRow { row });
+        }
+        let side = if value < 0.0 {
+            BoundSide::Lower
+        } else {
+            BoundSide::Upper
+        };
+        found = Some(RowBound {
+            axis: axes[column],
+            side,
+        });
+    }
+    found.ok_or(BoxMapError::UnmappedRow { row })
+}
