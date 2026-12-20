@@ -1,0 +1,42 @@
+use aegis_geom::{reduce_simplex, ClosestFeature, Simplex, SimplexError};
+use aegis_linalg::{ColVec, Mat};
+
+fn vec3(x: f64, y: f64, z: f64) -> ColVec<3> {
+    Mat {
+        data: [[x], [y], [z]],
+    }
+}
+
+fn simplex(points: [ColVec<3>; 4], count: usize) -> Simplex {
+    Simplex { points, count }
+}
+
+fn reconstruct(body: &Simplex, weights: [f64; 4]) -> ColVec<3> {
+    let mut point = vec3(0.0, 0.0, 0.0);
+    for index in 0..body.count {
+        for axis in 0..3 {
+            point.data[axis][0] += weights[index] * body.points[index].data[axis][0];
+        }
+    }
+    point
+}
+
+fn assert_weights(actual: [f64; 4], expected: [f64; 4]) {
+    for (left, right) in actual.iter().zip(expected.iter()) {
+        assert!((left - right).abs() <= 1e-12);
+        assert!(left.is_finite());
+    }
+}
+
+fn assert_point(actual: ColVec<3>, expected: ColVec<3>) {
+    for ([left], [right]) in actual.data.iter().zip(expected.data.iter()) {
+        assert!((left - right).abs() <= 1e-12);
+        assert!(left.is_finite());
+    }
+}
+
+fn assert_feature(body: &Simplex, feature: &ClosestFeature, weights: [f64; 4], point: ColVec<3>) {
+    assert_weights(feature.weights, weights);
+    assert_point(feature.point, point);
+    assert_point(feature.point, reconstruct(body, weights));
+}
