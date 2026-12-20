@@ -116,3 +116,23 @@ fn same_point(left: &ColVec<3>, right: &ColVec<3>) -> bool {
         .zip(right.data.iter())
         .all(|([left_value], [right_value])| left_value == right_value)
 }
+
+fn cross(left: &ColVec<3>, right: &ColVec<3>) -> Result<ColVec<3>, SimplexError> {
+    let mut product = zero_vec();
+    product.data[0][0] = left.data[1][0] * right.data[2][0] - left.data[2][0] * right.data[1][0];
+    product.data[1][0] = left.data[2][0] * right.data[0][0] - left.data[0][0] * right.data[2][0];
+    product.data[2][0] = left.data[0][0] * right.data[1][0] - left.data[1][0] * right.data[0][0];
+    if product.data.iter().all(|[value]| value.is_finite()) {
+        Ok(product)
+    } else {
+        Err(SimplexError::NonFiniteResult)
+    }
+}
+
+fn combine(points: &[ColVec<3>], weights: &[f64]) -> Result<ColVec<3>, SimplexError> {
+    let mut point = zero_vec();
+    for (vertex, weight) in points.iter().zip(weights.iter()) {
+        point = add(&point, &scale(vertex, *weight)?)?;
+    }
+    Ok(point)
+}
