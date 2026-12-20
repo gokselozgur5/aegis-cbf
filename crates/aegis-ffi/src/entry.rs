@@ -1,3 +1,4 @@
+use crate::conversion::foreign_slice_extent;
 use crate::validation::{disjoint, range, BufferError};
 use crate::{shield, ShieldInput, ShieldStatus, ShieldWorkspace};
 
@@ -23,6 +24,10 @@ pub unsafe extern "C" fn aegis_shield_step(
     output: *mut f64,
     output_bytes: usize,
 ) -> i32 {
+    let output_extent = foreign_slice_extent(4, core::mem::size_of::<f64>(), output_bytes);
+    if output_extent.ok() != Some(output_bytes) {
+        return ShieldStatus::InvalidInput as i32;
+    }
     let output = output.cast::<[f64; 4]>();
     let buffers = || -> Result<(), BufferError> {
         disjoint([
