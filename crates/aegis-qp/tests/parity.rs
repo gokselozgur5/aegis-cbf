@@ -1,5 +1,5 @@
 use aegis_linalg::Mat;
-use aegis_qp::{AdmmBounds, AdmmIterates, AdmmPrimal, QpProblem};
+use aegis_qp::{AdmmBounds, AdmmIterates, AdmmPrimal, AdmmSolveError, QpProblem};
 
 const SEED: u32 = 0x5041_5231;
 
@@ -116,4 +116,32 @@ fn reports_both_admm_residuals_on_converged_runs() {
         "converged residuals {:?}",
         solution.residuals
     );
+}
+
+#[test]
+fn separates_infeasible_and_exhausted_runs() {
+    let slow = QpProblem {
+        h: Mat { data: [[2.0]] },
+        c: Mat { data: [[-3.0]] },
+        a: Mat { data: [[2.0]] },
+        b: Mat { data: [[1.0]] },
+        active_rows: 1,
+    };
+    let bounds = AdmmBounds {
+        lower: Mat {
+            data: [[f64::NEG_INFINITY]],
+        },
+        upper: slow.b,
+    };
+    let initial = AdmmIterates {
+        x: Mat { data: [[0.0]] },
+        z: Mat { data: [[0.0]] },
+        u: Mat { data: [[0.0]] },
+    };
+    match AdmmPrimal::default().solve(&slow, &bounds, (3.0, 0.5), 1e-6, 1, initial) {
+        Err(AdmmSolveError::IterationLimitReached { residuals }) => {
+            assert!(residuals.primal.is_finite() && residuals.dual.is_finite());
+        }
+        other => panic!("expected exhausted run, got {other:?}"),
+    }
 }
