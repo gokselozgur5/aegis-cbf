@@ -72,3 +72,49 @@ pub struct LocalDecision {
     /// Whether the command satisfied the local rows.
     pub status: DecisionStatus,
 }
+
+/// Fixed-capacity snapshot of bodies ordered by identity.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Snapshot<const N: usize> {
+    bodies: [Option<Body>; N],
+    count: usize,
+}
+
+impl<const N: usize> Snapshot<N> {
+    /// Returns the number of bodies in the snapshot.
+    pub fn count(&self) -> usize {
+        self.count
+    }
+
+    /// Returns the body stored at `index`, if that slot is occupied.
+    pub fn body(&self, index: usize) -> Option<Body> {
+        if index < self.count {
+            self.bodies[index]
+        } else {
+            None
+        }
+    }
+}
+
+/// Independent decisions stored in snapshot identity order.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DecisionSet<const N: usize> {
+    decisions: [Option<LocalDecision>; N],
+    count: usize,
+}
+
+impl<const N: usize> DecisionSet<N> {
+    /// Returns the number of stored decisions.
+    pub fn count(&self) -> usize {
+        self.count
+    }
+
+    /// Returns the decision stored at `index`, if that slot is occupied.
+    pub fn decision(&self, index: usize) -> Option<LocalDecision> {
+        if index < self.count {
+            self.decisions[index]
+        } else {
+            None
+        }
+    }
+}
