@@ -83,3 +83,36 @@ fn sub(left: &ColVec<3>, right: &ColVec<3>) -> Result<ColVec<3>, SimplexError> {
 fn add(left: &ColVec<3>, right: &ColVec<3>) -> Result<ColVec<3>, SimplexError> {
     checked_zip(left, right, |a, b| a + b)
 }
+
+fn scale(vector: &ColVec<3>, factor: f64) -> Result<ColVec<3>, SimplexError> {
+    if !factor.is_finite() {
+        return Err(SimplexError::NonFiniteResult);
+    }
+    let mut scaled = zero_vec();
+    for ([value], [component]) in scaled.data.iter_mut().zip(vector.data.iter()) {
+        *value = component * factor;
+        if !value.is_finite() {
+            return Err(SimplexError::NonFiniteResult);
+        }
+    }
+    Ok(scaled)
+}
+
+fn dot(left: &ColVec<3>, right: &ColVec<3>) -> Result<f64, SimplexError> {
+    let mut sum = 0.0;
+    for ([a], [b]) in left.data.iter().zip(right.data.iter()) {
+        sum += a * b;
+    }
+    if sum.is_finite() {
+        Ok(sum)
+    } else {
+        Err(SimplexError::NonFiniteResult)
+    }
+}
+
+fn same_point(left: &ColVec<3>, right: &ColVec<3>) -> bool {
+    left.data
+        .iter()
+        .zip(right.data.iter())
+        .all(|([left_value], [right_value])| left_value == right_value)
+}
