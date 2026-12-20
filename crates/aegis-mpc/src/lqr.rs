@@ -68,8 +68,22 @@ pub fn finite_horizon_lqr<const NX: usize, const NU: usize, const H: usize>(
     stages: &[LqrStage<NX, NU>],
     terminal: &Mat<NX, NX>,
 ) -> Result<LqrSolution<NX, NU, H>, LqrError> {
+    let mut solution = empty_solution();
+    finite_horizon_lqr_into(stages, terminal, &mut solution)?;
+    Ok(solution)
+}
+
+/// Writes gains and cost-to-go into `solution` only after a successful solve.
+///
+/// A nonsymmetric or otherwise invalid terminal cost leaves `solution` unchanged.
+pub fn finite_horizon_lqr_into<const NX: usize, const NU: usize, const H: usize>(
+    stages: &[LqrStage<NX, NU>],
+    terminal: &Mat<NX, NX>,
+    solution: &mut LqrSolution<NX, NU, H>,
+) -> Result<(), LqrError> {
     validate_problem::<NX, NU, H>(stages, terminal)?;
-    fill_solution(stages, terminal)
+    *solution = fill_solution(stages, terminal)?;
+    Ok(())
 }
 
 fn fill_solution<const NX: usize, const NU: usize, const H: usize>(
