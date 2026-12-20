@@ -159,3 +159,43 @@ pub fn snapshot<const N: usize>(bodies: &[Body]) -> Result<Snapshot<N>, LocalErr
     }
     Ok(set)
 }
+
+fn validate_config(config: LocalConfig) -> Result<(), LocalError> {
+    if !config.radius.is_finite()
+        || !config.alpha.is_finite()
+        || !config.dt.is_finite()
+        || !finite3(config.lower)
+        || !finite3(config.upper)
+    {
+        return Err(LocalError::InvalidConfig);
+    }
+    if config.radius < 0.0 || config.alpha <= 0.0 || config.dt <= 0.0 || config.max_iter == 0 {
+        return Err(LocalError::InvalidConfig);
+    }
+    if config
+        .lower
+        .iter()
+        .zip(config.upper)
+        .any(|(lower, upper)| *lower > upper)
+    {
+        return Err(LocalError::InvalidConfig);
+    }
+    Ok(())
+}
+
+fn pair_row(ego: Body, other: Body, gamma: f64, config: LocalConfig) -> Result<([f64; 3], f64), LocalError> {
+    let delta = [
+        ego.position[0] - other.position[0],
+        ego.position[1] - other.position[1],
+        ego.position[2] - other.position[2],
+    ];
+    let separation = delta.iter().map(|value| value * value).sum::<f64>();
+    let radius_squared = config.radius * config.radius;
+    let barrier = separation - radius_squared;
+    let coefficients = [-2.0 * delta[0], -2.0 * delta[1], -2.0 * delta[2]];
+    let bound = gamma * config.alpha * barrier;
+    if !finite3(delta) || !barrier.is_finite() || !finite3(coefficients) || !bound.is_finite() {
+        return Err(LocalError::NonFiniteInput { id: ego.id });
+    }
+    Ok((coefficients, bound))
+}
