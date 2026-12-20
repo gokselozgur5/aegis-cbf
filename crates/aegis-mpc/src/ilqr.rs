@@ -446,14 +446,18 @@ where
     Ok(next_controls)
 }
 
+struct Search<'a, const NX: usize, const NU: usize, const H: usize> {
+    initial: &'a ColVec<NX>,
+    states: &'a [ColVec<NX>; H],
+    controls: &'a [ColVec<NU>],
+    cost: &'a QuadraticCost<NX, NU>,
+}
+
 fn line_search<M, const NX: usize, const NU: usize, const H: usize>(
     model: &M,
-    initial: &ColVec<NX>,
-    states: &[ColVec<NX>; H],
-    controls: &[ColVec<NU>],
+    search: &Search<'_, NX, NU, H>,
     feedforward: &[ColVec<NU>; H],
     gains: &[Mat<NU, NX>; H],
-    cost: &QuadraticCost<NX, NU>,
     current: f64,
     trials: usize,
 ) -> Result<Option<([ColVec<NU>; H], [ColVec<NX>; H], f64)>, IlqrError>
@@ -462,12 +466,19 @@ where
 {
     let mut alpha = 1.0;
     for _ in 0..trials {
-        if let Ok(candidate) =
-            forward_pass(model, initial, states, controls, feedforward, gains, alpha)
-        {
-            let horizon = controls.len();
+        let candidate = forward_pass(
+            model,
+            search.initial,
+            search.states,
+            search.controls,
+            feedforward,
+            gains,
+            alpha,
+        );
+        if let Ok(candidate) = candidate {
+            let horizon = search.controls.len();
             if let Ok((next_states, next_cost)) =
-                rollout(model, initial, &candidate[..horizon], cost)
+                rollout(model, search.initial, &candidate[..horizon], search.cost)
             {
                 if next_cost < current {
                     return Ok(Some((candidate, next_states, next_cost)));
@@ -521,8 +532,7 @@ fn improve_once<M, const NX: usize, const NU: usize, const H: usize>(
     model: &M,
     initial: &ColVec<NX>,
     states: &[ColVec<NX>; H],
-    controls: &[ColVec<NU>; H],
-    horizon: usize,
+    controls: &[ColVec<NU>],
     cost: &QuadraticCost<NX, NU>,
     current: f64,
     trials: usize,
@@ -530,18 +540,14 @@ fn improve_once<M, const NX: usize, const NU: usize, const H: usize>(
 where
     M: DiscreteDynamics<NX, NU>,
 {
-    let (feedforward, gains) = backward_pass(model, initial, states, &controls[..horizon], cost)?;
-    line_search(
-        model,
+    let (feedforward, gains) = backward_pass(model, initial, states, controls, cost)?;
+    let search = Search {
         initial,
         states,
-        &controls[..horizon],
-        &feedforward,
-        &gains,
+        controls,
         cost,
-        current,
-        trials,
-    )
+    };
+    line_search(model, &search, &feedforward, &gains, current, trials)
 }
 
 pub fn iterative_lqr<M, const NX: usize, const NU: usize, const H: usize>(
@@ -566,8 +572,7 @@ where
             model,
             initial,
             &states,
-            &packed,
-            horizon,
+            &packed[..horizon],
             cost,
             current,
             limits.max_line_search,
