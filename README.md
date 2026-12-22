@@ -16,7 +16,9 @@ At every high-rate control tick (100 Hz to 2 kHz), the shield projects `u_nom` o
 
 ## Offline mower challenge
 
-Run the [offline mower demo](examples/mower_challenge/README.md) to compare a cached approval path with a commit-time sensor check in a synthetic scenario.
+Run the [mobile browser replay or command-line demo](examples/mower_challenge/README.md) to compare cached approval with a commit-time guard when a person enters a simulated mower's path.
+
+The [submission and verification record](examples/mower_challenge/SUBMISSION.md) contains the event trace, audit reasons and scope.
 
 ## Planned Workspace Crates
 
