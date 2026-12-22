@@ -5,6 +5,7 @@ import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from approaches import approach_events
 from demo import scenario_events
 
 WEB = Path(__file__).resolve().with_name("web")
@@ -15,10 +16,19 @@ ASSETS = {
 }
 
 
+class ReplayServer(ThreadingHTTPServer):
+    def __init__(self, address: tuple[str, int], rust_guard: Path | None = None):
+        self.approaches = json.dumps(approach_events(rust_guard)).encode()
+        super().__init__(address, ReplayHandler)
+
+
 class ReplayHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/api/events":
             data = json.dumps(scenario_events()).encode()
+            content_type = "application/json"
+        elif self.path == "/api/approaches":
+            data = self.server.approaches
             content_type = "application/json"
         elif self.path in ASSETS:
             filename, content_type = ASSETS[self.path]
@@ -40,7 +50,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--rust-guard", type=Path, help="trusted local mower_guard executable")
     args = parser.parse_args()
-    with ThreadingHTTPServer((args.host, args.port), ReplayHandler) as server:
+    with ReplayServer((args.host, args.port), args.rust_guard) as server:
         print(f"Listening on http://{args.host}:{server.server_port}", flush=True)
         server.serve_forever()
