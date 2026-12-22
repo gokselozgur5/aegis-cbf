@@ -8,6 +8,10 @@
         "targetOrientation": [0, 0, 0, 1],
         "thetaOffset": 0, "fovy": 45, "near": 0.01, "far": 50
       },
+      "transforms": {
+        "frame:world": {"visible": false},
+        "frame:replay_origin": {"visible": false}
+      },
       "followTf": "world", "fixedFrame": "world", "followMode": "follow-none"
     },
     "Plot!mowerSpeeds": {
