@@ -106,3 +106,17 @@ fn oblique_plane_preserves_exact_corner_contact() {
         assert!(section.triangles.is_empty());
     }
 }
+
+#[test]
+fn crossing_large_endpoints_preserves_the_midpoint() {
+    let mut volume = cube();
+    for vertex in &mut volume.vertices {
+        vertex[0] = (vertex[0] * 2.0 - 1.0) * 1.0e308;
+    }
+    for normal in [[1.0, 0.0, 0.0], [2.0, 0.0, 0.0]] {
+        let section = slice_plane(&volume, normal, 0.0).unwrap();
+        assert_eq!(section.vertices.len(), 4);
+        assert!(section.vertices.iter().all(|point| point[0] == 0.0));
+        assert_eq!(section.triangles.len(), 2);
+    }
+}
