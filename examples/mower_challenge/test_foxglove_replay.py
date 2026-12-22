@@ -1,4 +1,6 @@
+import argparse
 import json
+import sys
 import tempfile
 import unittest
 from importlib.util import find_spec
@@ -91,5 +93,26 @@ def load_tests(loader, tests, pattern):
     return tests
 
 
+def verify_rust_capture(binary):
+    check = FoxgloveReplayTests()
+    logs = check.record(binary)
+    audit = [(msg.log_time, json.loads(msg.data))
+             for _, ch, msg in logs if ch.topic == "/mower/audit"]
+    (solver_time, row), = [(msg.log_time, json.loads(msg.data))
+                           for _, ch, msg in logs if ch.topic == "/mower/solver"]
+    check.assertEqual([event for _, event in audit], scenario_events())
+    check.assertGreater(solver_time, max(time for time, _ in audit))
+    check.assertEqual((row["id"], row["distance_mm"], row["sampled_at_ms"]), ("near", 700, 20))
+    check.assertEqual((row["backend"], row["allowed"], row["reason"]), ("rust", False, "rust_veto"))
+    check.assertEqual((row["status"], row["requested_mps"]), ("optimal", 0.5))
+    check.assertAlmostEqual(row["filtered_mps"], 0.2, delta=1e-9)
+    print("Rust solver MCAP evidence verified")
+
+
 if __name__ == "__main__":
-    unittest.main()
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument("--rust-guard", type=Path)
+    args, unittest_args = parser.parse_known_args()
+    if args.rust_guard is not None:
+        verify_rust_capture(args.rust_guard)
+    unittest.main(argv=[sys.argv[0], *unittest_args])
