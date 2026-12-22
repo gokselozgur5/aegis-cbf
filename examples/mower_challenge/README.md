@@ -67,3 +67,37 @@ To reproduce the same comparison from the terminal, pass the same `--rust-guard`
 Use only an executable you trust. The server computes the four results once before listening. A missing or invalid Rust guard denies any case delegated to it.
 
 See the [submission and verification record](SUBMISSION.md) for the exact event trace, audit reasons, permission boundaries and known limitations.
+
+## Optional Foxglove 3D replay
+
+Create a local MCAP file using the [Foxglove Python SDK](https://docs.foxglove.dev/docs/sdk). Use a new output filename for each run.
+
+```sh
+python3 -m venv /tmp/aegis-mower-foxglove
+/tmp/aegis-mower-foxglove/bin/python -m pip install -r examples/mower_challenge/requirements-foxglove.txt
+/tmp/aegis-mower-foxglove/bin/python -B examples/mower_challenge/foxglove_replay.py /tmp/mower-replay.mcap
+```
+
+In Foxglove, select **Open local file(s)** and choose the MCAP. Import [foxglove-layout.json](foxglove-layout.json) through **Layouts → Import from file…**, then play at 1×. If the desktop app is unavailable, use the [Foxglove web app](https://app.foxglove.dev/) with local file playback. If layout import is unavailable, add these panels manually.
+
+| Panel | Setting |
+| --- | --- |
+| 3D | Enable `/mower/scene`, use `world` as the display and fixed frame, and center the view on both lanes. |
+| Raw Messages | Subscribe to `/mower/audit` to see the original `at_ms`, stages and decisions. |
+| Plot | In a Rust recording, add `/mower/solver.requested_mps` and `/mower/solver.filtered_mps` as points. The vertical axis is in m/s. The default recording has no solver series. |
+
+The synthetic person appears at audit time 20 ms. At 21 ms the cached mower advances in the illustration and the guarded lane stays still with **STOP**. The separate sensor alert arrives at 30 ms. The MCAP spaces distinct audit times two playback seconds apart.
+
+To add the independent 700 mm Rust result, build the example above and record to another file.
+
+```sh
+/tmp/aegis-mower-foxglove/bin/python -B examples/mower_challenge/foxglove_replay.py /tmp/mower-replay-rust.mcap --rust-guard target/debug/examples/mower_guard
+```
+
+The final playback marker adds the verified 0.50 m/s request and approximately 0.20 m/s filtered speed. This illustrative veto is separate from the 200 mm person-in-path decision. An unavailable solver records a denial without speeds. Recording uses local files and an optional trusted executable.
+
+Run the optional MCAP decode tests in the same environment.
+
+```sh
+/tmp/aegis-mower-foxglove/bin/python -B examples/mower_challenge/test_foxglove_replay.py
+```
