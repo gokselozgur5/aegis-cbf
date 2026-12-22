@@ -1,10 +1,18 @@
 import unittest
 
 from demo import scenario_events, tools_for
-from guard import Decision, commit
+from guard import Decision, commit, preview
 
 
 class SensorGuardTests(unittest.TestCase):
+    def test_commit_denies_frozen_clear_preview_reading(self):
+        initial = tools_for(1800, 0)
+        self.assertEqual(preview(initial, 0), Decision(True, "distance_clear"))
+        self.assertEqual(
+            commit(initial, 21, approved=True),
+            Decision(False, "reading_not_after_approval"),
+        )
+
     def test_inattentive_approval_cannot_allow_person_in_path(self):
         self.assertEqual(
             commit(tools_for(200, 20), 20, approved=True),
