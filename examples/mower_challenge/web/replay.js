@@ -87,20 +87,6 @@ function validApproach(row) {
     && Number.isFinite(row.filtered_mps) && ["optimal", "fallback"].includes(row.status);
 }
 
-const loadApproaches = () => fetch("/api/approaches").then(response => {
-  if (!response.ok) throw new Error("Approach request failed");
-  return response.json();
-}).then(rows => {
-  if (!Array.isArray(rows) || rows.length !== approachIds.length || !rows.every(validApproach)
-    || !approachIds.every(id => rows.some(row => row.id === id))) {
-    throw new Error("Invalid approach evidence");
-  }
-  for (const row of rows) approaches.set(row.id, row);
-  for (const control of [approach, hold, evaluate, resetRehearsal]) control.disabled = false;
-  rehearsalStatus.textContent = "Ready. No decision evaluated.";
-}).catch(() => {
-  rehearsalStatus.textContent = "Approach evidence unavailable. Evaluation disabled.";
-});
 let holdLatched = false;
 
 hold.addEventListener("click", () => {
@@ -108,11 +94,26 @@ hold.addEventListener("click", () => {
   rehearsalStatus.textContent = "Hold latched. Evaluate the approach to see its effect.";
 });
 
-evaluate.addEventListener("click", () => {
-  hold.disabled = true;
+approach.addEventListener("change", () => {
+  hold.disabled = holdLatched;
   rehearsalStatus.textContent = holdLatched
-    ? "Simulated approach inhibited by operator Hold. The path was clear and the approach was authorized."
-    : "The simulated decision would allow the approach. The path was clear and the approach was authorized.";
+    ? "Hold latched. No decision evaluated for this scenario."
+    : "Scenario selected. No decision evaluated.";
+});
+
+evaluate.addEventListener("click", () => {
+  const row = approaches.get(approach.value);
+  if (!row) return;
+  hold.disabled = true;
+  const outcome = holdLatched
+    ? "Simulated approach inhibited by operator Hold."
+    : row.allowed ? "The simulated decision would allow the approach." : "STOP. Simulated approach denied.";
+  const backend = row.backend === "python" ? "Python" : "Rust";
+  const sample = `${row.distance_mm} mm sampled at ${row.sampled_at_ms} ms.`;
+  const solver = "status" in row
+    ? ` Requested ${row.requested_mps.toFixed(2)} m/s, filtered ${row.filtered_mps.toFixed(2)} m/s (${row.status}).`
+    : "";
+  rehearsalStatus.textContent = `${outcome} ${backend} ${row.allowed ? "allowed" : "denied"} (${row.reason}). ${sample}${solver}`;
 });
 
 resetRehearsal.addEventListener("click", () => {
@@ -131,4 +132,17 @@ fetch("/api/events").then(response => {
   clearReplay();
 }).catch(() => { phase.textContent = "Replay unavailable"; });
 
-loadApproaches();
+fetch("/api/approaches").then(response => {
+  if (!response.ok) throw new Error("Approach request failed");
+  return response.json();
+}).then(rows => {
+  if (!Array.isArray(rows) || rows.length !== approachIds.length || !rows.every(validApproach)
+    || !approachIds.every(id => rows.some(row => row.id === id))) {
+    throw new Error("Invalid approach evidence");
+  }
+  for (const row of rows) approaches.set(row.id, row);
+  for (const control of [approach, hold, evaluate, resetRehearsal]) control.disabled = false;
+  rehearsalStatus.textContent = "Ready. No decision evaluated.";
+}).catch(() => {
+  rehearsalStatus.textContent = "Approach evidence unavailable. Evaluation disabled.";
+});
