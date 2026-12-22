@@ -77,3 +77,22 @@ fn shallow_tangent_and_nearby_disjoint_plane_keep_their_dimensions() {
     assert!(disjoint.vertices.is_empty());
     assert!(disjoint.triangles.is_empty());
 }
+
+#[test]
+fn wide_slice_keeps_all_corners_when_area_overflows() {
+    let mut volume = cube();
+    for vertex in &mut volume.vertices {
+        *vertex = vertex.map(|coordinate| coordinate * 2.0e160);
+    }
+    let section = slice_plane(&volume, [1.0, 0.0, 0.0], 1.0e160).unwrap();
+    assert_eq!(section.vertices.len(), 4);
+    assert!(section.vertices.iter().all(|point| point[0] == 1.0e160));
+    assert_eq!(section.triangles.len(), 2);
+}
+
+#[test]
+fn narrow_slice_keeps_distinct_corners() {
+    let section = slice_plane(&cube(), [1.0; 3], 5.0e-13).unwrap();
+    assert_eq!(section.vertices.len(), 3);
+    assert_eq!(section.triangles.len(), 1);
+}
