@@ -86,3 +86,10 @@ section[aria-labelledby] { margin-top: 1.4rem; }
 .rehearsal button { flex: 1 1 auto; }
 .rehearsal #hold { background: #8f1630; }
 .audit-title { margin-top: 1.75rem; }
+
+@media (max-width: 30rem) {
+  .comparison { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .comparison article { padding: .65rem; }
+  .controls { margin: .85rem 0; }
+  .audit-title { margin-top: 1rem; }
+}
