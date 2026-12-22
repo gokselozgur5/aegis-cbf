@@ -43,3 +43,25 @@ fn point_and_empty_slices_have_no_triangles() {
     assert!(empty.vertices.is_empty());
     assert!(empty.triangles.is_empty());
 }
+
+#[test]
+fn coplanar_face_and_tangent_edge_keep_their_dimensions() {
+    let volume = cube();
+    let face = slice_plane(&volume, [0.0, 0.0, 1.0], 0.0).unwrap();
+    assert_eq!(face.vertices.len(), 4);
+    assert!(face.vertices.iter().all(|point| point[2] == 0.0));
+    assert_eq!(face.triangles.len(), 2);
+
+    let edge = slice_plane(&volume, [1.0, 1.0, 0.0], 0.0).unwrap();
+    assert_eq!(edge.vertices, vec![[0.0, 0.0, 0.0], [0.0, 0.0, 1.0]]);
+    assert!(edge.triangles.is_empty());
+}
+
+#[test]
+fn scaling_plane_coefficients_preserves_the_slice() {
+    let volume = cube();
+    assert_eq!(
+        slice_plane(&volume, [1.0; 3], 1.0),
+        slice_plane(&volume, [8.0; 3], 8.0)
+    );
+}
