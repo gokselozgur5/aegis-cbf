@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 from demo import scenario_events, tools_for
 from guard import Decision, commit, preview
@@ -90,6 +91,20 @@ class SensorGuardTests(unittest.TestCase):
 
 
 class ReplayTests(unittest.TestCase):
+    def test_replay_guard_denies_pre_approval_clear_snapshot(self):
+        def tools_with_frozen_reading(distance, at_ms, *, timeout=False):
+            if at_ms == 20:
+                return tools_for(1800, 9)
+            return tools_for(distance, at_ms, timeout=timeout)
+
+        with patch("demo.tools_for", side_effect=tools_with_frozen_reading):
+            events = {event["stage"]: event for event in scenario_events()}
+
+        self.assertEqual(events["approval"]["at_ms"], 10)
+        self.assertTrue(events["baseline_commit"]["allowed"])
+        self.assertFalse(events["guarded_commit"]["allowed"])
+        self.assertEqual(events["guarded_commit"]["reason"], "reading_not_after_approval")
+
     def test_stale_preview_baseline_moves_before_alert_and_guard_denies(self):
         events = {event["stage"]: event for event in scenario_events()}
         self.assertTrue(events["preview"]["allowed"])
