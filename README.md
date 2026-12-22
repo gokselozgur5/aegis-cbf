@@ -60,7 +60,8 @@ In this reference control-tick formulation, the shield solves a strictly convex 
 ```text
 min_{u, delta}   1/2 (u - u_nom)^T W (u - u_nom) + p delta^2
 subject to       L_f h_i(x) + L_g h_i(x) u + alpha_i(h_i(x)) >= 0
-                 L_f V_j(x) + L_g V_j(x) u + gamma_j(V_j(x)) + delta_j >= 0
+                 L_f V(x) + L_g V(x) u + gamma(V(x)) <= delta
+                 delta >= 0
                  u_min <= u <= u_max
 ```
 
