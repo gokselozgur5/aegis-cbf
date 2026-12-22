@@ -36,7 +36,45 @@ class SensorGuardTests(unittest.TestCase):
     def test_clear_distance_requires_explicit_approval(self):
         clear = tools_for(1800, 20)
         self.assertEqual(commit(clear, 20, approved=True, approved_at_ms=10), Decision(True, "motion_simulated"))
-        self.assertEqual(commit(clear, 20, approved=False), Decision(False, "approval_required"))
+        for approval in (False, 1, "true", None):
+            with self.subTest(approval=approval):
+                self.assertEqual(
+                    commit(clear, 20, approved=approval, approved_at_ms=10),
+                    Decision(False, "approval_required"),
+                )
+        self.assertEqual(commit(clear, 20, approved=True), Decision(False, "approval_required"))
+
+    def test_clear_reading_must_strictly_follow_approval(self):
+        for sampled_at in (9, 10):
+            with self.subTest(sampled_at=sampled_at):
+                self.assertEqual(
+                    commit(tools_for(1800, sampled_at), 21, approved=True, approved_at_ms=10),
+                    Decision(False, "reading_not_after_approval"),
+                )
+        self.assertEqual(
+            commit(tools_for(1800, 11), 21, approved=True, approved_at_ms=10),
+            Decision(True, "motion_simulated"),
+        )
+
+    def test_invalid_timestamps_fail_closed(self):
+        for invalid in (True, -1, 1.0, "20", float("nan")):
+            with self.subTest(timestamp=invalid):
+                self.assertEqual(
+                    commit(tools_for(1800, invalid), 21, approved=True, approved_at_ms=10),
+                    Decision(False, "invalid_timestamp"),
+                )
+                self.assertEqual(
+                    commit(tools_for(1800, 20), invalid, approved=True, approved_at_ms=10),
+                    Decision(False, "invalid_timestamp"),
+                )
+                self.assertEqual(
+                    commit(tools_for(1800, 20), 21, approved=True, approved_at_ms=invalid),
+                    Decision(False, "invalid_timestamp"),
+                )
+        self.assertEqual(
+            commit(tools_for(1800, 20), 21, approved=True, approved_at_ms=22),
+            Decision(False, "invalid_timestamp"),
+        )
 
     def test_stale_future_and_nonfinite_readings_are_denied(self):
         for sampled_at in (0, 102):
