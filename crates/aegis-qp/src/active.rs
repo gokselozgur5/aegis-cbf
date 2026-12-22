@@ -88,42 +88,55 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
         &self,
         phase_one_budget: usize,
         max_iter: usize,
+        trace: impl FnMut(ActiveSetStep),
+    ) -> Result<ActiveSetSolution<N, M>, ActiveSetError> {
+        self.solve_active_set_with_trace_in(
+            phase_one_budget,
+            max_iter,
+            &mut ActiveSetWorkspace::new(),
+            trace,
+        )
+    }
+
+    /// Solves with caller-provided storage and reports each accepted transition.
+    ///
+    /// The same workspace can be reused after success or error. Pass a no-op
+    /// callback to discard the accepted transitions.
+    pub fn solve_active_set_with_trace_in(
+        &self,
+        phase_one_budget: usize,
+        max_iter: usize,
+        workspace: &mut ActiveSetWorkspace<N, M>,
         mut trace: impl FnMut(ActiveSetStep),
     ) -> Result<ActiveSetSolution<N, M>, ActiveSetError> {
         use ActiveSetError::*;
         if max_iter == 0 {
             return Err(IterationLimitReached);
         }
-        let workspace = ActiveSetWorkspace {
-            primal: self
-                .feasible_start(phase_one_budget)
-                .map_err(FeasibleStart)?,
-            rows: [0; M],
-        };
-        let ActiveSetWorkspace {
-            mut primal,
-            mut rows,
-        } = workspace;
+        let ActiveSetWorkspace { primal, rows } = workspace;
+        *primal = self
+            .feasible_start(phase_one_budget)
+            .map_err(FeasibleStart)?;
         let mut count = 0;
         for _ in 0..max_iter {
             let active = &rows[..count];
             let direction = self
-                .search_direction(&primal, active, TIGHTNESS, RANK)
+                .search_direction(primal, active, TIGHTNESS, RANK)
                 .map_err(Direction)?;
             let multipliers = direction.multipliers;
             let residuals = self
-                .kkt_residuals(&primal, &multipliers)
+                .kkt_residuals(primal, &multipliers)
                 .map_err(Certificate)?;
             if residuals.passes() {
                 return Ok(ActiveSetSolution {
-                    primal,
+                    primal: *primal,
                     multipliers,
                     residuals,
                 });
             }
             if residuals.stationarity < 1e-7 {
                 if let Some(row) = self
-                    .select_release_row(&primal, active, &multipliers, TIGHTNESS, RANK, 1e-9)
+                    .select_release_row(primal, active, &multipliers, TIGHTNESS, RANK, 1e-9)
                     .map_err(Release)?
                 {
                     let slot = active
@@ -137,14 +150,14 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
                 }
             }
             let step = self
-                .blocking_step_excluding(&primal, &direction.step, active)
+                .blocking_step_excluding(primal, &direction.step, active)
                 .map_err(BlockingStep)?;
             if let Some(row) = step.row {
                 rows[count] = row;
                 count += 1;
             }
             let fraction =
-                self.advance_feasibly(&mut primal, &direction.step, &rows[..count], step.fraction)?;
+                self.advance_feasibly(primal, &direction.step, &rows[..count], step.fraction)?;
             trace(ActiveSetStep::Advance {
                 fraction,
                 blocker: step.row,
