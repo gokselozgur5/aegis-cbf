@@ -70,6 +70,30 @@ play.addEventListener("click", () => {
 });
 reset.addEventListener("click", clearReplay);
 
+const hold = document.querySelector("#hold");
+const evaluate = document.querySelector("#evaluate");
+const resetRehearsal = document.querySelector("#reset-rehearsal");
+const rehearsalStatus = document.querySelector("#rehearsal-status");
+let holdLatched = false;
+
+hold.addEventListener("click", () => {
+  holdLatched = true;
+  rehearsalStatus.textContent = "Hold latched. Evaluate the approach to see its effect.";
+});
+
+evaluate.addEventListener("click", () => {
+  hold.disabled = true;
+  rehearsalStatus.textContent = holdLatched
+    ? "Simulated approach inhibited by operator Hold. The path was clear and the approach was authorized."
+    : "The simulated decision would allow the approach. The path was clear and the approach was authorized.";
+});
+
+resetRehearsal.addEventListener("click", () => {
+  holdLatched = false;
+  hold.disabled = false;
+  rehearsalStatus.textContent = "Rehearsal reset. No decision evaluated.";
+});
+
 fetch("/api/events").then(response => {
   if (!response.ok) throw new Error("Replay request failed");
   return response.json();
