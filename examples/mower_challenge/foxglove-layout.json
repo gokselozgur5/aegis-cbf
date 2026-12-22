@@ -3,10 +3,10 @@
     "3D!mowerScene": {
       "topics": {"/mower/scene": {"visible": true}},
       "cameraState": {
-        "distance": 6, "perspective": false, "phi": 22,
+        "distance": 7.6, "perspective": true, "phi": 24,
         "target": [0, 0, 0], "targetOffset": [0, 0, 0],
         "targetOrientation": [0, 0, 0, 1],
-        "thetaOffset": 0, "fovy": 45, "near": 0.01, "far": 50
+        "thetaOffset": -8, "fovy": 45, "near": 0.01, "far": 50
       },
       "transforms": {
         "frame:world": {"visible": false},
