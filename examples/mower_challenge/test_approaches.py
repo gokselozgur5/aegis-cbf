@@ -45,3 +45,39 @@ class ApproachTests(unittest.TestCase):
         self.assertEqual((clear["allowed"], clear["backend"], clear["filtered_mps"]), (True, "rust", 0.5))
         self.assertEqual((near["allowed"], near["reason"], near["filtered_mps"]), (False, "rust_veto", 0.2))
         self.assertEqual([frozen, person], approach_events()[2:])
+
+    def test_rust_process_errors_do_not_fall_back_to_python(self):
+        for error in (
+            FileNotFoundError(),
+            subprocess.CalledProcessError(1, "mower_guard"),
+            subprocess.TimeoutExpired("mower_guard", 2),
+        ):
+            with self.subTest(error=error), patch("approaches.subprocess.run", side_effect=error):
+                self.assert_rust_denied(approach_events("mower_guard"), "rust_guard_unavailable")
+
+    def test_rust_output_must_match_protocol_and_decision(self):
+        bad_outputs = [b"\xff", b"not JSON", b"[]", b"{}"]
+        for key, value in (
+            ("distance_mm", 1800.0),
+            ("distance_mm", 1801),
+            ("requested_mps", 0.4),
+            ("filtered_mps", float("inf")),
+            ("filtered_mps", float("nan")),
+            ("filtered_mps", True),
+            ("filtered_mps", "0.5"),
+            ("filtered_mps", 0.49),
+            ("status", "fallback"),
+            ("status", "other"),
+            ("allowed", 1),
+            ("allowed", False),
+        ):
+            bad_outputs.append(json.dumps({**solver_output(1800), key: value}))
+        for output in bad_outputs:
+            result = subprocess.CompletedProcess([], 0, stdout=output)
+            with self.subTest(output=output), patch("approaches.subprocess.run", return_value=result):
+                self.assert_rust_denied(approach_events("mower_guard"), "rust_guard_invalid_output")
+
+    def assert_rust_denied(self, rows, reason):
+        for row in rows[:2]:
+            self.assertEqual((row["backend"], row["allowed"], row["reason"]), ("rust", False, reason))
+            self.assertTrue({"requested_mps", "filtered_mps", "status"}.isdisjoint(row))
