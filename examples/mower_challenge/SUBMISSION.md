@@ -10,6 +10,10 @@ Run the [browser, CLI, and test commands](README.md) from a checkout with Python
 
 The CLI emits eight JSON Lines events. The browser requests the same events as a JSON array from `GET /api/events`.
 
+The [architecture diagrams](ARCHITECTURE.md) show which processes produce the decisions and how replay and Hold display them.
+
+The [Foxglove export](README.md#optional-foxglove-3d-replay) writes the original audit payloads to `/mower/audit` and illustrated lanes to `/mower/scene`. At 21 ms the cached lane moves and the guarded lane shows **STOP**. At 30 ms the delayed alert appears and **STOP** stays visible. The optional Rust recording appends a separate 700 mm veto on `/mower/solver`.
+
 ## Event trace
 
 Every event has `stage` and `at_ms` in simulated milliseconds. Decision events also have `allowed` and `reason`. The approval event has `approved` and `reviewed`.
@@ -34,6 +38,7 @@ Every event has `stage` and `at_ms` in simulated milliseconds. Decision events a
 | Permissions | [`device.py`](device.py) exposes only `read_distance` through the mock tool wrapper. HTTP serves local assets and synthetic evidence through read-only routes. |
 | Automated verification | [`test_demo.py`](test_demo.py) and [`test_web.py`](test_web.py) cover chronology, tool restrictions, HTTP data parity, startup computation and browser-side Hold. `test_approaches.py` checks both guard modes, including the compiled Rust example in CI. |
 | Browser check | Chrome at 390 px and 320 px showed both 21 ms decisions together, persistent **STOP** before the delayed alert, and working reset and replay. The selector and rehearsal can be reached separately below the replay evidence. Those were emulated viewports. |
+| Foxglove export | [`test_foxglove_replay.py`](test_foxglove_replay.py) decodes the MCAP and checks audit parity, lane movement, stationary guarded lane, persistent **STOP**, layout topic mappings and missing-solver behavior. Its optional Rust recording check verifies the near-case veto and solver speeds. |
 
 ## Approach rehearsal
 
