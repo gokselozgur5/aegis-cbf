@@ -39,6 +39,13 @@ jobs:
           cargo +stable test -p aegis-cli --example mower_guard
           cargo +stable build -p aegis-cli --example mower_guard --target-dir target
           python3 -B examples/mower_challenge/test_approaches.py target/debug/examples/mower_guard
+      - name: Verify optional Foxglove MCAP replay
+        run: |
+          python3 -m venv "$RUNNER_TEMP/aegis-foxglove"
+          foxglove_python="$RUNNER_TEMP/aegis-foxglove/bin/python"
+          "$foxglove_python" -m pip install -r examples/mower_challenge/requirements-foxglove.txt
+          "$foxglove_python" -B examples/mower_challenge/test_foxglove_replay.py \
+            --rust-guard target/debug/examples/mower_guard
       - name: Publish QP reproducibility traces
         run: cargo +stable test -p aegis-qp --test repro_manifest -- --nocapture
       - name: Check ARM FFI archive and linked image symbols
