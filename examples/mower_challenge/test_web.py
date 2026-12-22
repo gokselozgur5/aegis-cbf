@@ -87,6 +87,7 @@ const vm = require("node:vm");
 const controls = new Map();
 const requests = [];
 const data = JSON.parse(process.argv[1]);
+const expected = process.argv[2];
 vm.runInNewContext(require("node:fs").readFileSync(0, "utf8"), {
   document: {querySelector(id) {
     const control = {disabled: true, value: "clear", textContent: "", dataset: {},
@@ -107,7 +108,7 @@ const reset = controls.get("#reset-rehearsal");
 const status = controls.get("#rehearsal-status");
 
 setImmediate(() => {
-if (data.length !== 4 || data[0].allowed === "true") {
+if (expected === "unavailable") {
   assert.equal(evaluate.disabled, true);
   evaluate.click();
   assert.match(status.textContent, /unavailable/i);
@@ -128,14 +129,38 @@ assert.match(status.textContent, /no decision/i);
 approach.value = "clear";
 approach.change();
 evaluate.click();
-assert.match(status.textContent, /would allow/i);
-assert.match(status.textContent, /Python.*motion_simulated/i);
+assert.match(status.textContent, data[0].allowed ? /would allow/i : /STOP/);
+assert.match(status.textContent, new RegExp(expected));
 assert.deepEqual(requests, [["/api/events"], ["/api/approaches"]]);
 });
 """
         rows = approach_events()
-        malformed = [{**rows[0], "allowed": "true"}, *rows[1:]]
-        for payload in (rows, [], rows[:-1], malformed):
-            subprocess.run(
-                ["node", "-e", harness, json.dumps(payload)], input=script, check=True, timeout=5
-            )
+        clear, *other = rows
+        rust = {**clear, "backend": "rust", "reason": "rust_permitted"}
+        solver = {"requested_mps": 0.5, "filtered_mps": 0.5, "status": "optimal"}
+        cases = [
+            (rows, "Python.*motion_simulated"),
+            ([{**rust, **solver}, *other], "Rust.*rust_permitted.*0.50"),
+            ([{**rust, "allowed": False, "reason": "rust_guard_unavailable"}, *other],
+             "Rust denied.*rust_guard_unavailable"),
+            ([{**rust, "allowed": False, "reason": "rust_guard_invalid_output"}, *other],
+             "Rust denied.*rust_guard_invalid_output"),
+            ([], "unavailable"),
+            (rows[:-1], "unavailable"),
+            ([{**clear, "allowed": "true"}, *other], "unavailable"),
+            ([rust, *other], "unavailable"),
+            ([{**rust, **solver, "reason": "rust_guard_unavailable",
+               "status": "fallback", "filtered_mps": 0}, *other], "unavailable"),
+            ([{**rust, **solver, "filtered_mps": 0.2}, *other], "unavailable"),
+            ([{**clear, "reason": "person_in_path"}, *other], "unavailable"),
+            ([{**clear, "distance_mm": -1}, *other], "unavailable"),
+            ([{**clear, "sampled_at_ms": 0}, *other], "unavailable"),
+            ([clear, other[0], {**other[1], "allowed": True, "reason": "motion_simulated"},
+              other[2]], "unavailable"),
+        ]
+        for payload, expected in cases:
+            with self.subTest(expected=expected, clear=payload[:1]):
+                subprocess.run(
+                    ["node", "-e", harness, json.dumps(payload), expected],
+                    input=script, check=True, timeout=5,
+                )
