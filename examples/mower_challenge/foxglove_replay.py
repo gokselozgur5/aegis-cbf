@@ -60,7 +60,7 @@ def _lane(stamp: Timestamp, lane_id: str, label: str, y: float, seen: dict) -> S
 def _scene(stamp: Timestamp, at_ms: int, seen: dict) -> SceneUpdate:
     alert = "Sensor alert delivered" if "alert_delivered" in seen else "Waiting for sensor alert"
     caption = SceneEntity(timestamp=stamp, frame_id="world", id="caption", texts=[
-        TextPrimitive(pose=_pose(0, -2.6, 0.2), text=f"Audit {at_ms} ms | {alert}",
+        TextPrimitive(pose=_pose(0, 0, 0.2), text=f"Audit {at_ms} ms | {alert}",
                       billboard=True, font_size=0.23, color=WHITE),
     ])
     return SceneUpdate(entities=[_lane(stamp, *lane, seen) for lane in LANES] + [caption])
