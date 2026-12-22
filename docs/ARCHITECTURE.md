@@ -32,7 +32,7 @@ flowchart LR
 | [`aegis-mpc`](../crates/aegis-mpc/src/lib.rs) | `no_std` | Linear prediction and condensed costs, finite-horizon LQR, iLQR and receding-horizon control. |
 | [`aegis-ffi`](../crates/aegis-ffi/src/lib.rs) | `no_std`, C ABI | C-facing shield entry point, typed workspace, input validation and integer status mapping. |
 | [`aegis-cli`](../crates/aegis-cli/src/lib.rs) | `std` | Host scenario, record and grid tools. |
-| [`aegis-viz`](../crates/aegis-viz/src/lib.rs) | Host and WebAssembly | Convex volume clipping and plane slicing for the viewer. |
+| [`aegis-viz`](../crates/aegis-viz/src/lib.rs) | Host and WebAssembly | Convex volume clipping and plane slicing for offline visualization. |
 
 The mathematical layers have no dependency on I/O layers. Raw C pointers are handled at the FFI entry point.
 
@@ -46,4 +46,4 @@ The mathematical layers have no dependency on I/O layers. Raw C pointers are han
 
 The [offline mower challenge architecture](../examples/mower_challenge/ARCHITECTURE.md) documents the example's simulated device, commit-time guard, optional Rust solver and replay layers.
 
-See the [architecture decision records](adr/README.md) for design decisions and the [roadmap](ROADMAP.md) for milestone targets, including penetration-depth queries and worst-case execution proofs.
+See the [architecture decision records](adr/README.md) for design decisions and the [roadmap](ROADMAP.md) for milestone targets, including penetration-depth queries, a WebGPU viewer and worst-case execution proofs.

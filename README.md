@@ -55,7 +55,7 @@ L_f h(x) + L_g h(x) u + alpha(h(x)) >= 0
 
 For constraints of relative degree `r > 1` (where `L_g L_f^k h(x) = 0` for `k < r - 1`), high-order Exponential Control Barrier Functions (ECBFs) enforce `L_f^r h(x) + L_g L_f^(r-1) h(x) u + K_alpha eta_b(x) >= 0` via Hurwitz pole placement on the transverse barrier vector `eta_b(x)`.
 
-At each control tick, the shield solves a strictly convex, slack-relaxed Quadratic Program minimizing weighted actuator deviation from `u_nom`:
+In this reference control-tick formulation, the shield solves a strictly convex quadratic program that minimizes weighted actuator deviation from `u_nom`. The formulation includes optional slack for a control Lyapunov function (CLF).
 
 ```text
 min_{u, delta}   1/2 (u - u_nom)^T W (u - u_nom) + p delta^2
@@ -64,7 +64,7 @@ subject to       L_f h_i(x) + L_g h_i(x) u + alpha_i(h_i(x)) >= 0
                  u_min <= u <= u_max
 ```
 
-Hard physical barriers (`h_i`) remain unrelaxed wherever feasible, whereas soft stability or secondary objectives (`V_j`) absorb transient conflict via high-penalty slack `delta` (`p >> 1`).
+The physical barrier inequalities remain hard constraints. An optional CLF tracking objective can absorb transient conflict through high-penalty slack `delta` (`p >> 1`). The [Rust mower helper](crates/aegis-cli/examples/mower_guard.rs) uses a one-shot `BrakingFilter` with a distance-based speed cap and omits the CLF slack term.
 
 ## Determinism & Safety Invariants
 
