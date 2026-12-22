@@ -41,3 +41,9 @@ The mathematical layers have no dependency on I/O layers. Raw C pointers are han
 - [`Mat<R, C>` and `ColVec<N>`](../crates/aegis-linalg/src/matrix.rs) store fixed-size `f64` arrays. [`QpProblem<N, M>`](../crates/aegis-qp/src/problem.rs) stores cost and inequality coefficients with row capacity `M` and runtime count `active_rows`.
 - [`ControlAffineSystem<N, M>` and `BarrierConstraint<N>`](../crates/aegis-cbf/src/affine.rs) provide drift and actuation, and barrier value and gradient, respectively. Checked evaluation validates state and callback outputs for finiteness. [Lie derivatives](../crates/aegis-cbf/src/lie.rs) are computed separately.
 - [`AegisError`](../crates/aegis-linalg/src/error.rs), the [fallback interface](../crates/aegis-cbf/src/fallback.rs), and [`ShieldStatus`](../crates/aegis-ffi/src/status.rs) define the numerical, fallback and C ABI outcomes at their respective boundaries.
+
+## Examples and planned work
+
+The [offline mower challenge architecture](../examples/mower_challenge/ARCHITECTURE.md) documents the example's simulated device, commit-time guard, optional Rust solver and replay layers.
+
+See the [architecture decision records](adr/README.md) for design decisions and the [roadmap](ROADMAP.md) for milestone targets, including penetration-depth queries and worst-case execution proofs.
