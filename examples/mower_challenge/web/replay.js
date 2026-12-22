@@ -76,17 +76,34 @@ const evaluate = document.querySelector("#evaluate");
 const resetRehearsal = document.querySelector("#reset-rehearsal");
 const rehearsalStatus = document.querySelector("#rehearsal-status");
 const approaches = new Map();
-const approachIds = ["clear", "near", "frozen", "person"];
+const approachSamples = new Map([
+  ["clear", [1800, 20]],
+  ["near", [700, 20]],
+  ["frozen", [1800, 0]],
+  ["person", [200, 20]],
+]);
 
 function validApproach(row) {
-  if (!row || !Number.isInteger(row.distance_mm) || !Number.isInteger(row.sampled_at_ms)
-    || typeof row.allowed !== "boolean" || typeof row.reason !== "string" || !row.reason
-    || !["python", "rust"].includes(row.backend)) return false;
-  if (!["requested_mps", "filtered_mps", "status"].some(field => field in row)) return true;
-  return row.backend === "rust" && Number.isFinite(row.requested_mps)
-    && Number.isFinite(row.filtered_mps) && ["optimal", "fallback"].includes(row.status);
-}
+  const sample = approachSamples.get(row?.id);
+  if (!sample || row.distance_mm !== sample[0] || row.sampled_at_ms !== sample[1]
+    || typeof row.allowed !== "boolean" || typeof row.reason !== "string" || !row.reason) return false;
 
+  const stoppedByPython = row.id === "frozen" || row.id === "person";
+  if (stoppedByPython && (row.allowed || row.backend !== "python")) return false;
+  const hasSolver = ["requested_mps", "filtered_mps", "status"].some(field => field in row);
+  if (row.backend === "python") return !hasSolver && row.allowed === (row.reason === "motion_simulated");
+  if (row.backend !== "rust") return false;
+  if (!hasSolver) {
+    return !row.allowed && ["rust_guard_unavailable", "rust_guard_invalid_output"].includes(row.reason);
+  }
+
+  if (row.requested_mps !== 0.5 || !Number.isFinite(row.filtered_mps)
+    || row.filtered_mps < 0 || row.filtered_mps > 1
+    || !["optimal", "fallback"].includes(row.status)) return false;
+  const unchanged = Math.abs(row.filtered_mps - row.requested_mps) <= 1e-9;
+  const permitEvidence = row.status === "optimal" && unchanged;
+  return row.allowed === permitEvidence && row.reason === (row.allowed ? "rust_permitted" : "rust_veto");
+}
 let holdLatched = false;
 
 hold.addEventListener("click", () => {
@@ -136,8 +153,8 @@ fetch("/api/approaches").then(response => {
   if (!response.ok) throw new Error("Approach request failed");
   return response.json();
 }).then(rows => {
-  if (!Array.isArray(rows) || rows.length !== approachIds.length || !rows.every(validApproach)
-    || !approachIds.every(id => rows.some(row => row.id === id))) {
+  if (!Array.isArray(rows) || rows.length !== approachSamples.size || !rows.every(validApproach)
+    || new Set(rows.map(row => row.id)).size !== approachSamples.size) {
     throw new Error("Invalid approach evidence");
   }
   for (const row of rows) approaches.set(row.id, row);
