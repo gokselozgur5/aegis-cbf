@@ -40,12 +40,12 @@ fn section_points(vertices: &[Point], normal: Point, offset: f64) -> Vec<Point> 
     let mut points = Vec::new();
     for (index, &left) in vertices.iter().enumerate() {
         let first = distances[index];
-        if first.abs() <= TOLERANCE {
+        if first == 0.0 {
             points.push(left);
             continue;
         }
         for (&right, &second) in vertices[index + 1..].iter().zip(&distances[index + 1..]) {
-            if second.abs() > TOLERANCE && first.is_sign_positive() != second.is_sign_positive() {
+            if second != 0.0 && first.is_sign_positive() != second.is_sign_positive() {
                 let fraction = first.abs() / (first.abs() + second.abs());
                 let point = std::array::from_fn(|axis| {
                     (1.0 - fraction) * left[axis] + fraction * right[axis]
