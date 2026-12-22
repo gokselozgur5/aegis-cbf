@@ -19,6 +19,39 @@ pub enum SupportError {
 pub trait ConvexShape {
     /// Returns a support point maximizing the inner product with `direction`.
     fn support(&self, direction: &ColVec<3>) -> Result<ColVec<3>, SupportError>;
+
+    /// Returns a world-space support point for a world-space search direction.
+    ///
+    /// The caller supplies a world-from-local rigid pose. The rotation must
+    /// be orthonormal. Translation is applied to the selected point only.
+    fn support_world(
+        &self,
+        direction: &ColVec<3>,
+        rotation: &Mat<3, 3>,
+        translation: &ColVec<3>,
+    ) -> Result<ColVec<3>, SupportError> {
+        require_direction(direction)?;
+        if !finite_vec(translation) {
+            return Err(SupportError::NonFiniteInput);
+        }
+        let inverse_rotation = rotation
+            .transpose()
+            .map_err(|_| SupportError::NonFiniteInput)?;
+        let local_direction = inverse_rotation
+            .matmul(direction)
+            .map_err(|_| SupportError::NonFiniteResult)?;
+        let local_point = self.support(&local_direction)?;
+        let mut point = rotation
+            .matmul(&local_point)
+            .map_err(|_| SupportError::NonFiniteResult)?;
+        for ([coordinate], [offset]) in point.data.iter_mut().zip(&translation.data) {
+            *coordinate += offset;
+        }
+        if !finite_vec(&point) {
+            return Err(SupportError::NonFiniteResult);
+        }
+        Ok(point)
+    }
 }
 
 pub(crate) fn finite_vec(vector: &ColVec<3>) -> bool {
