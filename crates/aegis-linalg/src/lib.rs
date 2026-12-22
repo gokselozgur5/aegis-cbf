@@ -8,5 +8,5 @@ mod matrix;
 
 pub use cholesky::{cholesky, cholesky_solve_into, Cholesky, CholeskyError};
 pub use error::AegisError;
-pub use ldlt::{ldlt, ldlt_damped, Ldlt};
+pub use ldlt::{ldlt, ldlt_damped, BatchSolveError, Ldlt};
 pub use matrix::{ColVec, Mat};

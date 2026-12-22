@@ -1,5 +1,14 @@
 use crate::{AegisError, ColVec, Mat};
 
+/// Scalar solve failure at a specific right-hand-side column.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BatchSolveError {
+    /// Zero-based index of the first failing column.
+    pub column: usize,
+    /// Error returned by the scalar solve.
+    pub error: AegisError,
+}
+
 /// Fixed-size factors of a symmetric positive-definite matrix after diagonal damping.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Ldlt<const N: usize> {
@@ -63,6 +72,29 @@ impl<const N: usize> Ldlt<N> {
             }
         }
         Ok(solution)
+    }
+
+    /// Solves for each right-hand-side column in ascending column order.
+    ///
+    /// On error, completed solutions remain in `output`. The failing column
+    /// and all subsequent columns retain their original output values.
+    pub fn solve_batch<const C: usize>(
+        &self,
+        rhs: &Mat<N, C>,
+        output: &mut Mat<N, C>,
+    ) -> Result<(), BatchSolveError> {
+        for column in 0..C {
+            let rhs_column = Mat {
+                data: core::array::from_fn(|row| [rhs.data[row][column]]),
+            };
+            let solution = self
+                .solve(&rhs_column)
+                .map_err(|error| BatchSolveError { column, error })?;
+            for (row, [value]) in output.data.iter_mut().zip(solution.data) {
+                row[column] = value;
+            }
+        }
+        Ok(())
     }
 }
 
