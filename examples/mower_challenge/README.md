@@ -2,6 +2,8 @@
 
 Compare cached approval with a commit-time safety guard when a person enters a simulated mower's path.
 
+[Architecture and diagrams](ARCHITECTURE.md) · [Submission and verification](SUBMISSION.md)
+
 Use Python 3.10 or later from the repository root.
 
 ## Phone or desktop browser

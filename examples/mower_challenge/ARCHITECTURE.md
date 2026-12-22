@@ -54,7 +54,7 @@ sequenceDiagram
 
 The eight-event audit also includes the preview and the malformed input and timeout denials at 31 and 32 ms. The [event table](SUBMISSION.md#event-trace) lists the original payloads.
 
-The browser advances distinct audit times by 650 ms. The MCAP advances them by 2 seconds and preserves `at_ms` in `/mower/audit`. Both replay clocks group the two 21 ms decisions. The optional `/mower/solver` record follows the audit and describes the separate 700 mm approach. Its about 0.20 m/s filtered speed vetoes a 0.50 m/s request.
+The browser advances distinct audit times by 650 ms. The MCAP advances them by 2 seconds and preserves `at_ms` in `/mower/audit`. Both replay clocks group the two 21 ms decisions. The optional `/mower/solver` record follows the audit and describes the separate 700 mm approach. The Rust guard vetoes the 0.50 m/s request after filtering it to approximately 0.20 m/s.
 
 ## Browser operator rehearsal
 
