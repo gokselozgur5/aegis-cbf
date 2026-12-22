@@ -1,4 +1,6 @@
 import json
+import shutil
+import subprocess
 import threading
 import unittest
 from http.client import HTTPConnection
@@ -44,3 +46,43 @@ class ReplayHttpTests(unittest.TestCase):
             self.assertTrue(body)
         self.assertEqual(self.request("GET", "/serve.py")[0], 404)
         self.assertEqual(self.request("POST", "/api/events")[0], 501)
+
+    @unittest.skipUnless(shutil.which("node"), "Node is required to exercise replay JavaScript")
+    def test_hold_inhibits_clear_authorized_approach_until_reset(self):
+        _, _, page = self.request("GET", "/")
+        _, _, script = self.request("GET", "/replay.js")
+        for control in (b"hold", b"evaluate", b"reset-rehearsal"):
+            self.assertIn(b'id="' + control + b'"', page)
+
+        harness = """
+const assert = require("node:assert/strict");
+const vm = require("node:vm");
+const controls = new Map();
+const requests = [];
+vm.runInNewContext(require("node:fs").readFileSync(0, "utf8"), {
+  document: {querySelector(id) {
+    const control = {disabled: false, textContent: "", dataset: {},
+      addEventListener(_, action) { this.click = () => { if (!this.disabled) action(); }; }};
+    controls.set(id, control);
+    return control;
+  }},
+  fetch(...args) { requests.push(args); return new Promise(() => {}); },
+});
+const hold = controls.get("#hold");
+const evaluate = controls.get("#evaluate");
+const reset = controls.get("#reset-rehearsal");
+const status = controls.get("#rehearsal-status");
+
+hold.click();
+assert.match(status.textContent, /hold latched/i);
+evaluate.click();
+assert.match(status.textContent, /inhibited.*operator hold/i);
+evaluate.click();
+assert.match(status.textContent, /inhibited.*operator hold/i);
+reset.click();
+assert.match(status.textContent, /no decision/i);
+evaluate.click();
+assert.match(status.textContent, /would allow.*clear.*authorized/i);
+assert.deepEqual(requests, [["/api/events"]]);
+"""
+        subprocess.run(["node", "-e", harness], input=script, check=True, timeout=5)
