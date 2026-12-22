@@ -96,3 +96,13 @@ fn narrow_slice_keeps_distinct_corners() {
     assert_eq!(section.vertices.len(), 3);
     assert_eq!(section.triangles.len(), 1);
 }
+
+#[test]
+fn oblique_plane_preserves_exact_corner_contact() {
+    let volume = cube();
+    for (normal, offset) in [([1.0, 1.0, 3.0], 5.0), ([1.0, 6.0, 6.0], 13.0)] {
+        let section = slice_plane(&volume, normal, offset).unwrap();
+        assert_eq!(section.vertices, vec![[1.0; 3]]);
+        assert!(section.triangles.is_empty());
+    }
+}
