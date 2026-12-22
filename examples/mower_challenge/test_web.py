@@ -6,6 +6,7 @@ import unittest
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 
+from approaches import approach_events
 from demo import scenario_events
 from serve import ReplayHandler
 
@@ -33,6 +34,15 @@ class ReplayHttpTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(content_type, "application/json")
         self.assertEqual(json.loads(body), scenario_events())
+
+    def test_approaches_are_precomputed_and_read_only(self):
+        expected = approach_events()
+        for _ in range(2):
+            status, content_type, body = self.request("GET", "/api/approaches")
+            self.assertEqual((status, content_type), (200, "application/json"))
+            self.assertEqual(json.loads(body), expected)
+        self.assertEqual(self.request("GET", "/api/approaches?rust-guard=untrusted")[0], 404)
+        self.assertEqual(self.request("POST", "/api/approaches")[0], 501)
 
     def test_only_replay_assets_and_events_are_served(self):
         for route, media_type in (
