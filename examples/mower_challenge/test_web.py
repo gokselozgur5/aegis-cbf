@@ -47,6 +47,12 @@ class ReplayHttpTests(unittest.TestCase):
         self.assertEqual(self.request("GET", "/serve.py")[0], 404)
         self.assertEqual(self.request("POST", "/api/events")[0], 501)
 
+    def test_incident_decisions_precede_operator_rehearsal(self):
+        _, _, page = self.request("GET", "/")
+        hold = page.index(b'id="hold"')
+        for panel in (b"baseline", b"guarded", b"guard-alert"):
+            self.assertLess(page.index(b'id="' + panel + b'"'), hold)
+
     @unittest.skipUnless(shutil.which("node"), "Node is required to exercise replay JavaScript")
     def test_hold_inhibits_clear_authorized_approach_until_reset(self):
         _, _, page = self.request("GET", "/")
