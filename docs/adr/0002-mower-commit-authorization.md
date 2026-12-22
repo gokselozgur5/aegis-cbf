@@ -23,4 +23,4 @@ Reusing the cached preview avoids a second read but allows approval to carry an 
 ## Implementation and verification
 
 - [Python commit guard](../../examples/mower_challenge/guard.py#L48) and [approval, freshness, and timeline tests](../../examples/mower_challenge/test_demo.py).
-- [Approach delegation](../../examples/mower_challenge/approaches.py#L52), [Rust example](../../crates/aegis-cli/examples/mower_guard.rs#L43), and [delegation tests](../../examples/mower_challenge/test_approaches.py).
+- [Approach delegation](../../examples/mower_challenge/approaches.py#L76-L77), [Rust example](../../crates/aegis-cli/examples/mower_guard.rs#L43), and [delegation tests](../../examples/mower_challenge/test_approaches.py).
