@@ -55,3 +55,30 @@ sequenceDiagram
 The eight-event audit also includes the preview and the malformed input and timeout denials at 31 and 32 ms. The [event table](SUBMISSION.md#event-trace) lists the original payloads.
 
 The browser advances distinct audit times by 650 ms. The MCAP advances them by 2 seconds and preserves `at_ms` in `/mower/audit`. Both replay clocks group the two 21 ms decisions. The optional `/mower/solver` record follows the audit and describes the separate 700 mm approach. Its about 0.20 m/s filtered speed vetoes a 0.50 m/s request.
+
+## Browser operator rehearsal
+
+```mermaid
+stateDiagram-v2
+    state "Loading approach evidence" as Loading
+    state "Evaluation disabled" as Unavailable
+    state "Ready with no evaluation" as Ready
+    state "Backend result displayed" as Result
+    state "Hold latched with no evaluation" as Held
+    state "Hold inhibition and backend result displayed" as Inhibited
+    [*] --> Loading
+    Loading --> Unavailable: Missing or invalid evidence
+    Loading --> Ready: Four valid approach records
+    Ready --> Result: Evaluate approach
+    Result --> Ready: Change scenario or reset
+    Ready --> Held: Hold
+    Held --> Held: Change scenario
+    Held --> Inhibited: Evaluate approach
+    Inhibited --> Held: Change scenario
+    Held --> Ready: Reset rehearsal
+    Inhibited --> Ready: Reset rehearsal
+```
+
+Evaluate displays the precomputed backend decision. With Hold latched it also displays operator inhibition. Scenario changes clear the displayed result and retain Hold. Reset releases Hold, leaves the scenario selected and requires a new Evaluate action.
+
+Hold and reset affect browser presentation only. The browser disables evaluation for missing or inconsistent evidence. See [test_web.py](test_web.py) for the HTTP boundaries and state transitions and [test_approaches.py](test_approaches.py) for backend decisions and invalid solver output.
