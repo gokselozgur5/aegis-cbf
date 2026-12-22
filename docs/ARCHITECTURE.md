@@ -1,31 +1,25 @@
-# Workspace Architecture & Interface Contracts
+# Workspace Architecture and Interface Contracts
 
-> **Status:** Architectural Blueprint (`pre-v0.1.0`). Defines the strict acyclic crate graph, module ownership rules, and const-generic `#![no_std]` type contracts.
+## Implemented workspace
 
-## 1. Acyclic Crate Dependency DAG
+The path dependencies below come from the crate manifests in the [Cargo workspace](../Cargo.toml). Each arrow points from a crate to its dependency. Dashed arrows mark test and example dependencies declared under `dev-dependencies`.
 
 ```mermaid
-flowchart TD
-    Linalg["aegis-linalg (no_std fixed-size Mat/Vec & LDLT)"]
-    QP["aegis-qp (no_std Active-Set & ADMM QP)"]
-    Geom["aegis-geom (no_std 3D GJK/EPA Signed Distance)"]
-    CBF["aegis-cbf (no_std Lie Derivatives, CBF/ECBF & Shield)"]
-    MPC["aegis-mpc (no_std Linear MPC & LQR/iLQR)"]
-    Env["aegis-envelopes (no_std Geofence, VO & Swarm Barriers)"]
-    FFI["aegis-ffi (no_std C-ABI Safety Wrapper)"]
-    CLI["aegis-cli (std Simulation, KKT & Viability Runner)"]
-    Viz["aegis-viz (WASM/WebGPU 3D Safety Polytope Studio)"]
-
-    Linalg --> QP
-    Linalg --> Geom
-    QP --> CBF
-    QP --> MPC
-    CBF --> Env
-    Geom --> Env
-    MPC --> Env
-    Env --> FFI
-    Env --> CLI
-    Env --> Viz
+flowchart LR
+    qp[aegis-qp] --> linalg[aegis-linalg]
+    geom[aegis-geom] --> linalg
+    cbf[aegis-cbf] --> linalg
+    cbf --> qp
+    mpc[aegis-mpc] --> linalg
+    mpc --> qp
+    envelopes[aegis-envelopes] --> linalg
+    ffi[aegis-ffi] --> cbf
+    ffi --> linalg
+    ffi --> qp
+    cli[aegis-cli] -.-> cbf
+    cli -.-> linalg
+    cli -.-> qp
+    viz[aegis-viz]
 ```
 
 ## 2. Non-Overlapping Crate & Module Ownership Rules
