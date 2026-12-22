@@ -4,6 +4,16 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#ifdef __cplusplus
+#define AEGIS_ALIGNAS alignas
+#define AEGIS_ALIGNOF alignof
+#define AEGIS_STATIC_ASSERT static_assert
+#else
+#define AEGIS_ALIGNAS _Alignas
+#define AEGIS_ALIGNOF _Alignof
+#define AEGIS_STATIC_ASSERT _Static_assert
+#endif
+
 typedef int32_t AegisStatus;
 
 /* Stable return codes. See aegis_shield_step for the output contract. */
@@ -15,18 +25,18 @@ typedef int32_t AegisStatus;
 
 /* Row-major QP storage with native byte order and binary64 coefficients. */
 typedef struct ShieldWorkspace {
-    _Alignas(8) double h[4][4];
+    AEGIS_ALIGNAS(8) double h[4][4];
     double c[4];
     double a[16][4];
     double b[16];
     uint64_t active_rows;
 } ShieldWorkspace;
 
-_Static_assert(sizeof(ShieldWorkspace) == 808, "ShieldWorkspace size");
-_Static_assert(_Alignof(ShieldWorkspace) == 8, "ShieldWorkspace alignment");
+AEGIS_STATIC_ASSERT(sizeof(ShieldWorkspace) == 808, "ShieldWorkspace size");
+AEGIS_STATIC_ASSERT(AEGIS_ALIGNOF(ShieldWorkspace) == 8, "ShieldWorkspace alignment");
 
 typedef struct ShieldInput {
-    _Alignas(8) double state[4];
+    AEGIS_ALIGNAS(8) double state[4];
     double nominal[4];
     double lower[4];
     double upper[4];
@@ -35,8 +45,12 @@ typedef struct ShieldInput {
     uint32_t iteration_budget;
 } ShieldInput;
 
-_Static_assert(sizeof(ShieldInput) == 168, "ShieldInput size");
-_Static_assert(_Alignof(ShieldInput) == 8, "ShieldInput alignment");
+AEGIS_STATIC_ASSERT(sizeof(ShieldInput) == 168, "ShieldInput size");
+AEGIS_STATIC_ASSERT(AEGIS_ALIGNOF(ShieldInput) == 8, "ShieldInput alignment");
+
+#undef AEGIS_ALIGNAS
+#undef AEGIS_ALIGNOF
+#undef AEGIS_STATIC_ASSERT
 
 #define AEGIS_SHIELD_MAX_BUDGET UINT32_C(1024)
 
@@ -54,6 +68,9 @@ _Static_assert(_Alignof(ShieldInput) == 8, "ShieldInput alignment");
  * INVALID_INPUT leaves output untouched. OPTIMAL writes the checked control.
  * FALLBACK, INFEASIBLE, and EXHAUSTED write the configured braking control.
  */
+#ifdef __cplusplus
+extern "C"
+#endif
 AegisStatus aegis_shield_step(const ShieldWorkspace *workspace, size_t workspace_bytes,
                              const ShieldInput *input, size_t input_bytes,
                              double *output, size_t output_bytes);
