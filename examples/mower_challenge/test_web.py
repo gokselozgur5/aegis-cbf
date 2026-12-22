@@ -1,0 +1,46 @@
+import json
+import threading
+import unittest
+from http.client import HTTPConnection
+from http.server import ThreadingHTTPServer
+
+from demo import scenario_events
+from serve import ReplayHandler
+
+
+class ReplayHttpTests(unittest.TestCase):
+    def setUp(self):
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), ReplayHandler)
+        self.worker = threading.Thread(target=lambda: self.server.serve_forever(poll_interval=0.01))
+        self.worker.start()
+        self.addCleanup(self.worker.join)
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+
+    def request(self, method, path):
+        connection = HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
+        try:
+            connection.request(method, path)
+            response = connection.getresponse()
+            return response.status, response.getheader("Content-Type"), response.read()
+        finally:
+            connection.close()
+
+    def test_web_uses_the_same_events_as_the_command_line(self):
+        status, content_type, body = self.request("GET", "/api/events")
+        self.assertEqual(status, 200)
+        self.assertEqual(content_type, "application/json")
+        self.assertEqual(json.loads(body), scenario_events())
+
+    def test_only_replay_assets_and_events_are_served(self):
+        for route, media_type in (
+            ("/", "text/html"),
+            ("/style.css", "text/css"),
+            ("/replay.js", "text/javascript"),
+        ):
+            status, content_type, body = self.request("GET", route)
+            self.assertEqual(status, 200)
+            self.assertTrue(content_type.startswith(media_type))
+            self.assertTrue(body)
+        self.assertEqual(self.request("GET", "/serve.py")[0], 404)
+        self.assertEqual(self.request("POST", "/api/events")[0], 501)
