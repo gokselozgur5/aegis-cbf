@@ -51,7 +51,7 @@ def _lane(stamp: Timestamp, lane_id: str, label: str, y: float, seen: dict) -> S
         ))
     return SceneEntity(
         timestamp=stamp, frame_id="world", id=lane_id, cubes=cubes, spheres=spheres,
-        texts=[TextPrimitive(pose=_pose(0, y + 0.65, 1.7), text=label,
+        texts=[TextPrimitive(pose=_pose(0, y + 0.23, 1.7), text=label,
                              billboard=True, font_size=0.25,
                              color=STOP_RED if guarded_stopped else WHITE)],
     )
