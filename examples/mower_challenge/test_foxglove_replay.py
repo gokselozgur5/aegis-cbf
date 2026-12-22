@@ -17,6 +17,47 @@ class FoxgloveReplayTests(unittest.TestCase):
         self.assertEqual(times["baseline_commit"], times["guarded_commit"])
         self.assertGreaterEqual(times["alert_delivered"] - times["guarded_commit"], 1_000_000_000)
 
+    def test_scene_follows_audit_chronology_in_world_frame(self):
+        from mcap_protobuf.decoder import DecoderFactory
+
+        decoder = DecoderFactory()
+        times, frames = {}, {}
+        for schema, channel, msg in self.record():
+            if channel.topic == "/mower/audit":
+                times[json.loads(msg.data)["stage"]] = msg.log_time
+            if channel.topic == "/mower/scene":
+                self.assertEqual(schema.name, "foxglove.SceneUpdate")
+                decode = decoder.decoder_for(channel.message_encoding, schema)
+                frame = decode(msg.data)
+                self.assertTrue(all(entity.frame_id == "world" for entity in frame.entities))
+                frames[msg.log_time] = {entity.id: entity for entity in frame.entities}
+
+        preview = frames[times["preview"]]
+        entered = frames[times["person_enters_path"]]
+        decided = frames[times["guarded_commit"]]
+        delayed = frames[times["alert_delivered"]]
+        self.assertEqual(len(preview["guarded"].spheres), 0)
+        self.assertEqual(len(entered["guarded"].spheres), 1)
+        self.assertGreater(decided["cached"].cubes[1].pose.position.x,
+                           preview["cached"].cubes[1].pose.position.x)
+        self.assertEqual(decided["guarded"].cubes[1].pose.position.x,
+                         preview["guarded"].cubes[1].pose.position.x)
+        self.assertIn("STOP", decided["guarded"].texts[0].text)
+        self.assertIn("STOP", delayed["guarded"].texts[0].text)
+        self.assertNotIn("alert delivered", decided["caption"].texts[0].text)
+        self.assertIn("alert delivered", delayed["caption"].texts[0].text)
+
+    def test_unavailable_rust_guard_records_denial_without_speeds(self):
+        solver_topics = [channel.topic for _, channel, _ in self.record()]
+        self.assertNotIn("/mower/solver", solver_topics)
+        with tempfile.TemporaryDirectory() as tmp:
+            logs = self.record(Path(tmp) / "missing-guard")
+        row, = [json.loads(msg.data) for _, ch, msg in logs if ch.topic == "/mower/solver"]
+        self.assertEqual((row["distance_mm"], row["allowed"], row["reason"]),
+                         (700, False, "rust_guard_unavailable"))
+        self.assertNotIn("requested_mps", row)
+        self.assertNotIn("filtered_mps", row)
+
     def record(self, binary=None):
         from mcap.reader import make_reader
         from foxglove_replay import write_replay
