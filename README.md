@@ -17,11 +17,14 @@ The [submission and verification record](examples/mower_challenge/SUBMISSION.md)
 | Document | Scope |
 | :--- | :--- |
 | [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) | Functional requirements (`REQ-001`..`REQ-012`), non-goals, and `#![no_std]` determinism/fallback contracts (`REQ-013`..`REQ-022`). |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Acyclic workspace crate DAG, module ownership boundaries, and const-generic `#![no_std]` trait/struct signatures. |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Implemented Cargo dependencies, crate boundaries and source links for the current interfaces. |
+| [Architecture decision records](docs/adr/README.md) | Design decisions and their rationale. |
 | [docs/VERIFICATION.md](docs/VERIFICATION.md) | KKT optimality tolerances, Nagumo forward-invariance Monte Carlo, GJK/EPA gradient checks, and `thumbv7em` CI gates. |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Sequential milestone plan and quantitative Definition of Done from `v0.1.0` through `v1.0.0`. |
 
-## Real-Time Safety Filter Pipeline
+## Reference Safety Filter Pipeline
+
+The diagram describes the target integration from a nominal command to a filtered control or fallback. The offline mower example uses simulated decisions and replay.
 
 ```mermaid
 flowchart LR
@@ -65,7 +68,7 @@ Hard physical barriers (`h_i`) remain unrelaxed wherever feasible, whereas soft 
 
 ## Determinism & Safety Invariants
 
-All core mathematical crates are specified against hard real-time embedded verification gates.
+The table summarizes embedded verification targets. See the [verification specification](docs/VERIFICATION.md) for the checks and acceptance criteria.
 
 | Invariant | Target Specification | Verification Gate |
 | :--- | :--- | :--- |
@@ -76,6 +79,8 @@ All core mathematical crates are specified against hard real-time embedded verif
 | Ill-Conditioned Regularization | Positive diagonal Tikhonov damping (`eps >= 1e-9`) inside `LDLT` solves for collinear active barriers. | Degenerate multi-surface corner intersection test cases. |
 
 ## Milestone Roadmap
+
+These are planning targets. See the [workspace architecture](docs/ARCHITECTURE.md) for current implementation scope.
 
 | Milestone | Planned Scope |
 | :--- | :--- |
@@ -90,4 +95,4 @@ All core mathematical crates are specified against hard real-time embedded verif
 
 ## License
 
-Licensed under the MIT License; see [LICENSE](LICENSE) for full terms.
+Licensed under the MIT License. See [LICENSE](LICENSE) for full terms.
