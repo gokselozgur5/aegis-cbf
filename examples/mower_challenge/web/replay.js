@@ -70,10 +70,37 @@ play.addEventListener("click", () => {
 });
 reset.addEventListener("click", clearReplay);
 
+const approach = document.querySelector("#approach");
 const hold = document.querySelector("#hold");
 const evaluate = document.querySelector("#evaluate");
 const resetRehearsal = document.querySelector("#reset-rehearsal");
 const rehearsalStatus = document.querySelector("#rehearsal-status");
+const approaches = new Map();
+const approachIds = ["clear", "near", "frozen", "person"];
+
+function validApproach(row) {
+  if (!row || !Number.isInteger(row.distance_mm) || !Number.isInteger(row.sampled_at_ms)
+    || typeof row.allowed !== "boolean" || typeof row.reason !== "string" || !row.reason
+    || !["python", "rust"].includes(row.backend)) return false;
+  if (!["requested_mps", "filtered_mps", "status"].some(field => field in row)) return true;
+  return row.backend === "rust" && Number.isFinite(row.requested_mps)
+    && Number.isFinite(row.filtered_mps) && ["optimal", "fallback"].includes(row.status);
+}
+
+const loadApproaches = () => fetch("/api/approaches").then(response => {
+  if (!response.ok) throw new Error("Approach request failed");
+  return response.json();
+}).then(rows => {
+  if (!Array.isArray(rows) || rows.length !== approachIds.length || !rows.every(validApproach)
+    || !approachIds.every(id => rows.some(row => row.id === id))) {
+    throw new Error("Invalid approach evidence");
+  }
+  for (const row of rows) approaches.set(row.id, row);
+  for (const control of [approach, hold, evaluate, resetRehearsal]) control.disabled = false;
+  rehearsalStatus.textContent = "Ready. No decision evaluated.";
+}).catch(() => {
+  rehearsalStatus.textContent = "Approach evidence unavailable. Evaluation disabled.";
+});
 let holdLatched = false;
 
 hold.addEventListener("click", () => {
@@ -103,3 +130,5 @@ fetch("/api/events").then(response => {
   play.disabled = false;
   clearReplay();
 }).catch(() => { phase.textContent = "Replay unavailable"; });
+
+loadApproaches();
