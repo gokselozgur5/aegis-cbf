@@ -57,7 +57,8 @@ class ApproachTests(unittest.TestCase):
                 self.assert_rust_denied(approach_events("mower_guard"), "rust_guard_unavailable")
 
     def test_rust_output_must_match_protocol_and_decision(self):
-        bad_outputs = [b"\xff", b"not JSON", b"[]", b"{}"]
+        conflicting = '{"allowed": false,' + json.dumps(solver_output(1800))[1:]
+        bad_outputs = [b"\xff", b"not JSON", b"[]", b"{}", conflicting]
         for key, value in (
             ("distance_mm", 1800.0),
             ("distance_mm", 1801),
