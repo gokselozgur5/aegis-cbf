@@ -246,6 +246,23 @@ fn check_initial_projection(
     Ok(())
 }
 
+fn check_timestep(dt: f64) -> Result<(), ScenarioError> {
+    if !dt.is_finite() || dt <= 0.0 {
+        return Err(invalid("dt", FieldError::InvalidTimestep));
+    }
+    Ok(())
+}
+
+fn check_steps(dt: f64, steps: usize) -> Result<(), ScenarioError> {
+    if !(1..=MAX_STEPS).contains(&steps) {
+        return Err(invalid("steps", FieldError::StepCountOutOfRange));
+    }
+    if !(dt * steps as f64).is_finite() {
+        return Err(invalid("dt", FieldError::NonFiniteHorizon));
+    }
+    Ok(())
+}
+
 /// Loads one scenario from a UTF-8 JSON document.
 pub fn load_scenario(json: &str) -> Result<Scenario, ScenarioError> {
     if json.len() > MAX_SCENARIO_BYTES {
@@ -318,15 +335,8 @@ pub fn load_scenario(json: &str) -> Result<Scenario, ScenarioError> {
             ));
         }
     }
-    if !scenario.dt.is_finite() || scenario.dt <= 0.0 {
-        return Err(invalid("dt", FieldError::InvalidTimestep));
-    }
-    if !(1..=MAX_STEPS).contains(&scenario.steps) {
-        return Err(invalid("steps", FieldError::StepCountOutOfRange));
-    }
-    if !(scenario.dt * scenario.steps as f64).is_finite() {
-        return Err(invalid("dt", FieldError::NonFiniteHorizon));
-    }
+    check_timestep(scenario.dt)?;
+    check_steps(scenario.dt, scenario.steps)?;
     check_constraints(&scenario)?;
     Ok(Scenario(scenario))
 }
