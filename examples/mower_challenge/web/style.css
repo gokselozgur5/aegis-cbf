@@ -74,3 +74,15 @@ section[aria-labelledby] { margin-top: 1.4rem; }
   margin-right: .6rem;
   min-width: 3.5rem;
 }
+
+.rehearsal {
+  background: white;
+  border: 1px solid #afc6bc;
+  border-radius: .65rem;
+  padding: 1rem;
+}
+
+.rehearsal .controls { margin: 1rem 0; }
+.rehearsal button { flex: 1 1 auto; }
+.rehearsal #hold { background: #8f1630; }
+.audit-title { margin-top: 1.75rem; }
