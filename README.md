@@ -1,40 +1,16 @@
 # aegis-cbf
 
-Deterministic `#![no_std]` Rust Control Barrier Function (CBF) safety shield and fixed-capacity active-set Quadratic Programming (QP) solver specification for autonomous robotics.
+Rust workspace for control barrier functions (CBFs), fixed-capacity quadratic programming (QP) and offline robotics examples.
 
-> **Status:** Architectural & Mathematical Specification (`pre-v0.1.0`). Implementation crates are scheduled sequentially across the milestone roadmap below.
-
-## Architectural Vision
-
-Modern autonomous platforms increasingly pair classical autopilots with reinforcement-learning policies, vision-language-action planners, or high-level LLM decision loops.
-
-Unverified nominal commands (`u_nom`) from stochastic or learned controllers can violate physical actuator limits, obstacle boundaries, or kinematic stability envelopes under distribution shift.
-
-`aegis-cbf` is designed as a last-mile real-time mathematical safety filter placed directly ahead of hardware actuation.
-
-At every high-rate control tick (100 Hz to 2 kHz), the shield projects `u_nom` onto the closest admissible control action `u*` that satisfies forward-invariance barrier inequalities on stack-allocated memory.
+The workspace implements deterministic, fixed-size control and optimization primitives for `no_std` targets alongside host-side tools. The [workspace architecture](docs/ARCHITECTURE.md) maps the implemented crates and their interfaces. The [roadmap](docs/ROADMAP.md) defines future milestone targets.
 
 ## Offline mower challenge
 
 Run the [mobile browser replay or command-line demo](examples/mower_challenge/README.md) to compare cached approval with a commit-time guard when a person enters a simulated mower's path.
 
+See the [example architecture](examples/mower_challenge/ARCHITECTURE.md) for inputs, trust boundaries and replay data.
+
 The [submission and verification record](examples/mower_challenge/SUBMISSION.md) contains the event trace, audit reasons and scope.
-
-## Planned Workspace Crates
-
-The planned workspace separates pure `#![no_std]` mathematical kernels from host verification tooling and foreign-function bindings.
-
-| Crate | Environment | Planned Responsibility |
-| :--- | :--- | :--- |
-| `aegis-linalg` | `#![no_std]` | Const-generic fixed-size stack vectors/matrices, symmetric rank updates, and regularized `LDLT` factorization. |
-| `aegis-qp` | `#![no_std]` | Bounded primal/dual active-set convex QP solver with compile-time state/constraint capacities and KKT diagnostics. |
-| `aegis-cbf` | `#![no_std]` | Control-affine system traits, Lie derivative evaluators, first-order and high-order exponential CBFs, and slack relaxation. |
-| `aegis-envelopes` | `#![no_std]` | Polyhedral 3D keep-in geofences, pairwise velocity-obstacle collision cones, reciprocal swarm CBFs, and actuator bounds. |
-| `aegis-mpc` | `#![no_std]` | Finite-horizon linear Model Predictive Control and discrete-time LQR/iLQR trajectory reference trackers (`v0.5.0`). |
-| `aegis-geom` | `#![no_std]` | Allocation-free 3D convex GJK separating distance and EPA penetration normal evaluators (`v0.6.0`). |
-| `aegis-ffi` | `#![no_std]` | Deterministic C-ABI wrapper with explicit error codes and panic-free boundary guards for C/C++ flight stacks. |
-| `aegis-cli` | `std` | Closed-loop trajectory simulation harness, KKT residual verifier, and reproducible JSON/CSV benchmark runner. |
-| `aegis-viz` | `wasm32` | Interactive WebAssembly and WebGPU 3D safety polytope and active barrier hyperplane visualizer (`v0.7.0`). |
 
 ## Specification Documents
 
