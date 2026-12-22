@@ -41,3 +41,30 @@ class SensorGuardTests(unittest.TestCase):
                 commit(tools_for(value, 20), 20, approved=True),
                 Decision(False, "invalid_distance_value"),
             )
+
+
+class ReplayTests(unittest.TestCase):
+    def test_stale_preview_baseline_moves_before_alert_and_guard_denies(self):
+        events = {event["stage"]: event for event in scenario_events()}
+        self.assertTrue(events["preview"]["allowed"])
+        self.assertTrue(events["approval"]["approved"])
+        self.assertFalse(events["approval"]["reviewed"])
+        baseline = events["baseline_commit"]
+        guarded = events["guarded_commit"]
+        self.assertEqual(baseline["at_ms"], guarded["at_ms"])
+        self.assertLess(events["person_enters_path"]["at_ms"], baseline["at_ms"])
+        self.assertLess(baseline["at_ms"], events["alert_delivered"]["at_ms"])
+        self.assertTrue(baseline["allowed"])
+        self.assertEqual(baseline["reason"], "cached_preview_used")
+        self.assertFalse(guarded["allowed"])
+        self.assertEqual(guarded["reason"], "person_in_path")
+
+    def test_device_tool_registry_exposes_only_read_distance(self):
+        tools = tools_for(1800, 20)
+        before = tools.call("read_distance")
+        self.assertEqual((before.distance_mm, before.sampled_at_ms), (1800, 20))
+        for unknown_tool in ("", "start_mower", "write_distance", "stop_mower"):
+            with self.subTest(tool=unknown_tool):
+                with self.assertRaisesRegex(ValueError, "^unsupported_device_tool$"):
+                    tools.call(unknown_tool)
+        self.assertEqual(tools.call("read_distance"), before)
