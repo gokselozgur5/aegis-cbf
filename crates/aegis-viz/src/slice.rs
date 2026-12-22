@@ -44,11 +44,24 @@ fn hull_chain(points: impl Iterator<Item = Point>, axes: [usize; 2]) -> Vec<Poin
     chain
 }
 
-fn section_points(vertices: &[Point], normal: Point, offset: f64) -> Vec<Point> {
-    let distances: Vec<f64> = vertices
+fn signed_residual(point: Point, normal: Point, offset: f64) -> f64 {
+    (0..3).map(|axis| normal[axis] * point[axis]).sum::<f64>() - offset
+}
+
+fn section_points(vertices: &[Point], normal: Point, offset: f64, scale: f64) -> Vec<Point> {
+    let mut distances: Vec<f64> = vertices
         .iter()
-        .map(|point| (0..3).map(|axis| normal[axis] * point[axis]).sum::<f64>() - offset)
+        .map(|&point| signed_residual(point, normal, offset))
         .collect();
+    if distances.iter().any(|distance| !distance.is_finite()) {
+        // Use one power-of-two scale for every residual before interpolating.
+        let binary_scale = f64::from_bits(scale.max(1.0).to_bits() & (0x7ff_u64 << 52));
+        let normal = normal.map(|value| value / binary_scale / 8.0);
+        let offset = offset / binary_scale / 8.0;
+        for (&point, distance) in vertices.iter().zip(&mut distances) {
+            *distance = signed_residual(point, normal, offset);
+        }
+    }
     // All vertex chords lie within the convex volume, including every edge.
     let mut points = Vec::new();
     for (index, &left) in vertices.iter().enumerate() {
@@ -59,7 +72,9 @@ fn section_points(vertices: &[Point], normal: Point, offset: f64) -> Vec<Point> 
         }
         for (&right, &second) in vertices[index + 1..].iter().zip(&distances[index + 1..]) {
             if second != 0.0 && first.is_sign_positive() != second.is_sign_positive() {
-                let fraction = first.abs() / (first.abs() + second.abs());
+                let scale = first.abs().max(second.abs());
+                let first = first.abs() / scale;
+                let fraction = first / (first + second.abs() / scale);
                 let point = std::array::from_fn(|axis| {
                     (1.0 - fraction) * left[axis] + fraction * right[axis]
                 });
@@ -95,11 +110,7 @@ pub fn slice_plane(
         return Err(ClipError::ZeroNormal);
     }
     let [x, y] = [(dominant + 1) % 3, (dominant + 2) % 3];
-    let mut points = section_points(
-        &volume.vertices,
-        normal.map(|value| value / scale),
-        offset / scale,
-    );
+    let mut points = section_points(&volume.vertices, normal, offset, scale);
     points.sort_by(|left, right| {
         left[x]
             .total_cmp(&right[x])
