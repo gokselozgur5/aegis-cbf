@@ -18,6 +18,13 @@ CASES = (
 )
 
 
+def _unique_fields(pairs: list[tuple[str, object]]) -> dict:
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("duplicate field in Rust guard output")
+    return fields
+
+
 def _rust_decision(binary: str | Path, distance: int) -> dict:
     denial = {"backend": "rust", "allowed": False, "reason": "rust_guard_invalid_output"}
     try:
@@ -28,7 +35,7 @@ def _rust_decision(binary: str | Path, distance: int) -> dict:
     except (OSError, subprocess.SubprocessError, ValueError):
         return {**denial, "reason": "rust_guard_unavailable"}
     try:
-        output = json.loads(result.stdout)
+        output = json.loads(result.stdout, object_pairs_hook=_unique_fields)
     except (ValueError, RecursionError):
         return denial
     fields = {"distance_mm", "requested_mps", "filtered_mps", "status", "allowed"}
