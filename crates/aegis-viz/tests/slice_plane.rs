@@ -65,3 +65,15 @@ fn scaling_plane_coefficients_preserves_the_slice() {
         slice_plane(&volume, [8.0; 3], 8.0)
     );
 }
+
+#[test]
+fn shallow_tangent_and_nearby_disjoint_plane_keep_their_dimensions() {
+    let volume = cube();
+    let tangent = slice_plane(&volume, [1.0, 5.0e-13, 5.0e-13], 0.0).unwrap();
+    assert_eq!(tangent.vertices, vec![[0.0; 3]]);
+    assert!(tangent.triangles.is_empty());
+
+    let disjoint = slice_plane(&volume, [1.0, 0.0, 0.0], -5.0e-13).unwrap();
+    assert!(disjoint.vertices.is_empty());
+    assert!(disjoint.triangles.is_empty());
+}
