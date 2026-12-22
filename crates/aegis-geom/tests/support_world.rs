@@ -29,7 +29,7 @@ fn support_matches_explicit_world_vertices() {
         [-1.0, -2.0, -3.0],
     ];
 
-    for translation @ [tx, ty, tz] in [[0.0, 0.0, 0.0], [12.0, 20.0, -8.0]] {
+    for translation @ [tx, ty, tz] in [[0.0, 0.0, 0.0], [12.0, 20.0, -8.0], [-12.0, -20.0, 8.0]] {
         let expected = rotated
             .into_iter()
             .map(|[x, y, z]| [x + tx, y + ty, z + tz])
