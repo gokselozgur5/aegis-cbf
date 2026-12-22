@@ -246,6 +246,16 @@ fn local_rows<const N: usize, const M: usize>(
         .map_err(|_| LocalError::InvalidConfig)?;
     let mut pair_a = [[0.0; 3]; N];
     let mut pair_b = [[0.0; 1]; N];
+    // Process smaller normals first. The dominant component needs no squaring.
+    let normal_magnitude = |[x, y, z]: [f64; 3]| x.abs().max(y.abs()).max(z.abs());
+    // Treat signed zeros as equal before examining the next physical key.
+    let compare = |left: f64, right: f64| {
+        if left == right {
+            core::cmp::Ordering::Equal
+        } else {
+            left.total_cmp(&right)
+        }
+    };
     for row in 0..neighbors.count() {
         let sample = neighbors.row(row).ok_or(LocalError::CapacityExceeded)?;
         let neighbor = (0..snapshot.count)
@@ -255,6 +265,20 @@ fn local_rows<const N: usize, const M: usize>(
         let (coefficients, bound) = pair_row(ego, neighbor, share.gamma_ij, config)?;
         pair_a[row] = coefficients;
         pair_b[row] = [bound];
+        // Projection is order-sensitive. Order physical rows independently of body labels.
+        let magnitude = normal_magnitude(coefficients);
+        for previous in (0..row).rev() {
+            let ordering = compare(magnitude, normal_magnitude(pair_a[previous]))
+                .then_with(|| compare(coefficients[0], pair_a[previous][0]))
+                .then_with(|| compare(coefficients[1], pair_a[previous][1]))
+                .then_with(|| compare(coefficients[2], pair_a[previous][2]))
+                .then_with(|| compare(bound, pair_b[previous][0]));
+            if !ordering.is_lt() {
+                break;
+            }
+            pair_a.swap(previous, previous + 1);
+            pair_b.swap(previous, previous + 1);
+        }
     }
     let box_rows = EnvelopeRows::from_box(&bounds).map_err(LocalError::Compose)?;
     let pair_rows = EnvelopeRows::new(&pair_a[..neighbors.count()], &pair_b[..neighbors.count()])

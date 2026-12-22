@@ -3,7 +3,7 @@ use aegis_envelopes::local::{advance, decide, snapshot, Body, DecisionStatus, Lo
 #[test]
 fn reversing_labels_preserves_the_physical_trace() {
     let order = [0, 1, 2, 3, 4, 5, 6, 7];
-    let positions = [
+    let mut positions = [
         [0.0, 0.0, 0.0],
         [1.0, 0.0, 0.0],
         [1.0, 1.0, 0.0],
@@ -21,7 +21,11 @@ fn reversing_labels_preserves_the_physical_trace() {
         upper: [1.0; 3],
         max_iter: 32,
     };
-    for (nominal_y, expected) in [(0.25, [0.1875, 0.25, 0.0]), (0.375, [0.125, 0.3125, 0.0])] {
+    for (diagonal, nominal_y, expected) in [
+        ([1.0, 1.0, 0.0], 0.25, [0.1875, 0.25, 0.0]),
+        ([0.5, 1.5, 0.0], 0.625, [0.09375, 0.34375, 0.0]),
+    ] {
+        positions[2] = diagonal;
         let trace = |labels: [usize; 8]| {
             let bodies = order.map(|index| Body {
                 id: labels[index] as u32,
@@ -34,14 +38,14 @@ fn reversing_labels_preserves_the_physical_trace() {
                 weight: 1.0,
             });
             let initial = snapshot::<8>(&bodies).unwrap();
-            let decisions = decide::<8, 16>(&initial, &order, config).unwrap();
+            let decisions = decide::<8, 13>(&initial, &order, config).unwrap();
             let next = advance(&initial, &decisions, config.dt).unwrap();
             labels
                 .map(|slot| (decisions.decision(slot).unwrap(), next.body(slot).unwrap()))
                 .map(|(decision, body)| (decision.status, body.velocity, body.position))
         };
         let original = trace(order);
-        // Physical row order projects against x <= 3/16 before x + y <= 7/16.
+        // The x-only row projects first, even when its x coefficient is larger.
         assert_eq!(original[0].0, DecisionStatus::Feasible);
         assert_eq!(original[0].1, expected);
         let reversed = trace(order.map(|index| 7 - index));
