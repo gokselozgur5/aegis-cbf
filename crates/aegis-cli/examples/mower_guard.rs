@@ -2,8 +2,14 @@
 
 use aegis_cbf::affine::{BarrierConstraint, ControlAffineSystem};
 use aegis_cbf::alpha::BarrierGain;
+use aegis_cbf::fallback::{BrakingFilter, FilterOutcome};
 use aegis_cbf::lie::{first_order_row_with_gain, BarrierRow};
 use aegis_linalg::{ColVec, Mat};
+use aegis_qp::QpProblem;
+use serde_json::{json, Value};
+
+const REQUESTED_MPS: f64 = 0.5;
+const SPEED_TOLERANCE: f64 = 1e-9;
 
 struct Mower;
 
@@ -34,6 +40,36 @@ fn speed_limit(state: &ColVec<1>) -> BarrierRow<1> {
         .expect("nonzero control authority")
 }
 
+fn decision(distance_mm: u32) -> Value {
+    let state = scalar(f64::from(distance_mm) / 1000.0);
+    let row = speed_limit(&state);
+    let problem = QpProblem::<1, 3> {
+        h: scalar(1.0),
+        c: scalar(-REQUESTED_MPS),
+        a: Mat {
+            data: [row.a.data[0], [0.0], [0.0]],
+        },
+        b: Mat {
+            data: [[row.b], [0.0], [0.0]],
+        },
+        active_rows: 1,
+    };
+    let filter = BrakingFilter::new(scalar(0.0), scalar(1.0), scalar(0.0))
+        .expect("valid actuator and braking speeds");
+    let (status, filtered_mps) = match filter.filter(&state, problem, 64, 64) {
+        FilterOutcome::Optimal(control) => ("optimal", control.data[0][0]),
+        FilterOutcome::FallbackBraking { control, .. } => ("fallback", control.data[0][0]),
+    };
+    let allowed = status == "optimal" && (filtered_mps - REQUESTED_MPS).abs() <= SPEED_TOLERANCE;
+    json!({
+        "distance_mm": distance_mm,
+        "requested_mps": REQUESTED_MPS,
+        "filtered_mps": filtered_mps,
+        "status": status,
+        "allowed": allowed,
+    })
+}
+
 fn main() -> Result<(), &'static str> {
     let mut args = std::env::args_os().skip(1);
     let distance_mm = args
@@ -41,7 +77,6 @@ fn main() -> Result<(), &'static str> {
         .and_then(|arg| arg.to_str()?.parse::<u32>().ok())
         .filter(|_| args.next().is_none())
         .ok_or("usage: mower_guard <distance_mm>")?;
-    let state = scalar(f64::from(distance_mm) / 1000.0);
-    println!("{}", speed_limit(&state).b);
+    println!("{}", decision(distance_mm));
     Ok(())
 }
