@@ -17,7 +17,7 @@ pub const MAX_CONSTRAINTS: usize = 256;
 
 /// A validated scenario for offline simulation.
 #[derive(Debug)]
-pub struct Scenario(ScenarioData);
+pub struct Scenario(ScenarioData, usize);
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -29,7 +29,10 @@ struct ScenarioData {
     actuator_upper: Vec<f64>,
     braking: Vec<f64>,
     dt: f64,
-    steps: usize,
+    #[serde(default, deserialize_with = "present")]
+    steps: Option<usize>,
+    #[serde(default, deserialize_with = "present")]
+    horizon: Option<f64>,
     #[serde(default)]
     constraints: Vec<Vec<f64>>,
     #[serde(default)]
@@ -59,7 +62,7 @@ impl Scenario {
 
     /// Returns the fixed timestep and the number of steps.
     pub fn time_settings(&self) -> (f64, usize) {
-        (self.0.dt, self.0.steps)
+        (self.0.dt, self.1)
     }
 
     /// Returns the rows and upper limits of `constraints * state <= constraint_limits`.
@@ -143,6 +146,8 @@ pub enum FieldError {
     InvalidTimestep,
     StepCountOutOfRange,
     NonFiniteHorizon,
+    InvalidHorizon,
+    ExpectedSingleDuration,
     MissingConstraints,
     TooManyConstraints,
     ZeroConstraintRow,
@@ -165,6 +170,10 @@ impl fmt::Display for FieldError {
             Self::InvalidTimestep => f.write_str("expected a finite positive timestep"),
             Self::StepCountOutOfRange => write!(f, "expected a step count in 1..={MAX_STEPS}"),
             Self::NonFiniteHorizon => f.write_str("simulation duration exceeds finite range"),
+            Self::InvalidHorizon => {
+                write!(f, "expected an exact horizon of 1..={MAX_STEPS} timesteps")
+            }
+            Self::ExpectedSingleDuration => f.write_str("provide exactly one of steps and horizon"),
             Self::MissingConstraints => f.write_str("expected at least one constraint"),
             Self::TooManyConstraints => write!(f, "expected at most {MAX_CONSTRAINTS} constraints"),
             Self::ZeroConstraintRow => f.write_str("expected a nonzero constraint row"),
@@ -263,7 +272,35 @@ fn check_steps(dt: f64, steps: usize) -> Result<(), ScenarioError> {
     Ok(())
 }
 
+fn present<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    T::deserialize(deserializer).map(Some)
+}
+
+fn resolve_steps(scenario: &ScenarioData) -> Result<usize, ScenarioError> {
+    let dt = scenario.dt;
+    check_timestep(dt)?;
+    match (scenario.steps, scenario.horizon) {
+        (Some(steps), None) => check_steps(dt, steps).map(|()| steps),
+        (None, Some(horizon)) => {
+            let steps = horizon / dt;
+            if !(1.0..=MAX_STEPS as f64).contains(&steps) || horizon % dt != 0.0 {
+                return Err(invalid("horizon", FieldError::InvalidHorizon));
+            }
+            Ok(steps as usize)
+        }
+        (Some(_), Some(_)) => Err(invalid("horizon", FieldError::ExpectedSingleDuration)),
+        (None, None) => Err(invalid("steps", FieldError::ExpectedSingleDuration)),
+    }
+}
+
 /// Loads one scenario from a UTF-8 JSON document.
+///
+/// Provide `dt` with either `steps` or `horizon`. The parsed `f64` horizon
+/// must be an exact positive integer multiple of the parsed timestep.
 pub fn load_scenario(json: &str) -> Result<Scenario, ScenarioError> {
     if json.len() > MAX_SCENARIO_BYTES {
         return Err(ScenarioError::InputTooLarge);
@@ -335,8 +372,7 @@ pub fn load_scenario(json: &str) -> Result<Scenario, ScenarioError> {
             ));
         }
     }
-    check_timestep(scenario.dt)?;
-    check_steps(scenario.dt, scenario.steps)?;
+    let steps = resolve_steps(&scenario)?;
     check_constraints(&scenario)?;
-    Ok(Scenario(scenario))
+    Ok(Scenario(scenario, steps))
 }
