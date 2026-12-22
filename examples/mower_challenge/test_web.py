@@ -4,16 +4,18 @@ import subprocess
 import threading
 import unittest
 from http.client import HTTPConnection
-from http.server import ThreadingHTTPServer
+from unittest.mock import patch
 
 from approaches import approach_events
 from demo import scenario_events
-from serve import ReplayHandler
+from serve import ReplayServer
 
 
 class ReplayHttpTests(unittest.TestCase):
     def setUp(self):
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), ReplayHandler)
+        with patch("serve.approach_events", wraps=approach_events) as compute:
+            self.server = ReplayServer(("127.0.0.1", 0))
+        self.compute = compute
         self.worker = threading.Thread(target=lambda: self.server.serve_forever(poll_interval=0.01))
         self.worker.start()
         self.addCleanup(self.worker.join)
@@ -43,6 +45,7 @@ class ReplayHttpTests(unittest.TestCase):
             self.assertEqual(json.loads(body), expected)
         self.assertEqual(self.request("GET", "/api/approaches?rust-guard=untrusted")[0], 404)
         self.assertEqual(self.request("POST", "/api/approaches")[0], 501)
+        self.compute.assert_called_once_with(None)
 
     def test_only_replay_assets_and_events_are_served(self):
         for route, media_type in (
