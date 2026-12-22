@@ -1,7 +1,5 @@
 use crate::{ClipError, ClippedVolume};
 
-const TOLERANCE: f64 = 1.0e-12;
-
 type Point = [f64; 3];
 
 #[derive(Clone, Debug, PartialEq)]
@@ -10,9 +8,24 @@ pub struct PlaneSlice {
     pub triangles: Vec<[usize; 3]>,
 }
 
-fn turns_left(a: Point, b: Point, c: Point, [x, y]: [usize; 2]) -> bool {
-    let rising = (b[x] - a[x]) * (c[y] - a[y]);
-    let falling = (b[y] - a[y]) * (c[x] - a[x]);
+fn unit_edge(a: Point, b: Point, [x, y]: [usize; 2]) -> [f64; 2] {
+    let mut edge = [b[x] - a[x], b[y] - a[y]];
+    if edge.iter().any(|value| value.is_infinite()) {
+        edge = [b[x] * 0.5 - a[x] * 0.5, b[y] * 0.5 - a[y] * 0.5];
+    }
+    let scale = edge[0].abs().max(edge[1].abs());
+    if scale > 0.0 {
+        edge.map(|value| value / scale)
+    } else {
+        edge
+    }
+}
+
+fn turns_left(a: Point, b: Point, c: Point, axes: [usize; 2]) -> bool {
+    let [ab_x, ab_y] = unit_edge(a, b, axes);
+    let [ac_x, ac_y] = unit_edge(a, c, axes);
+    let rising = ab_x * ac_y;
+    let falling = ab_y * ac_x;
     rising - falling > f64::EPSILON * 8.0 * (rising.abs() + falling.abs())
 }
 
@@ -92,9 +105,7 @@ pub fn slice_plane(
             .total_cmp(&right[x])
             .then(left[y].total_cmp(&right[y]))
     });
-    points.dedup_by(|left, right| {
-        (left[x] - right[x]).abs() <= TOLERANCE && (left[y] - right[y]).abs() <= TOLERANCE
-    });
+    points.dedup_by(|left, right| left[x] == right[x] && left[y] == right[y]);
     let vertices = if points.len() <= 2 {
         points
     } else {
