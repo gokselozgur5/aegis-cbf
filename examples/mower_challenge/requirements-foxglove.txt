@@ -1,0 +1,2 @@
+foxglove-sdk==0.26.0
+mcap-protobuf-support==0.6.0
