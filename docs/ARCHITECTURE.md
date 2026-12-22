@@ -22,22 +22,19 @@ flowchart LR
     viz[aegis-viz]
 ```
 
-## 2. Non-Overlapping Crate & Module Ownership Rules
+| Crate | Runtime profile | Implemented responsibility |
+| --- | --- | --- |
+| [`aegis-linalg`](../crates/aegis-linalg/src/lib.rs) | `no_std` | Fixed-size matrices, column vectors, LDLT and Cholesky factorization. |
+| [`aegis-qp`](../crates/aegis-qp/src/lib.rs) | `no_std` | Active-set and ADMM QP solvers, fixed-size problem storage and KKT diagnostics. |
+| [`aegis-cbf`](../crates/aegis-cbf/src/lib.rs) | `no_std` | Control-affine and barrier APIs, Lie derivatives, exponential barriers, slack and fallback. |
+| [`aegis-envelopes`](../crates/aegis-envelopes/src/lib.rs) | `no_std` | Polyhedral planes, cones, actuator and slew bounds, composition and neighbor-report handling. |
+| [`aegis-geom`](../crates/aegis-geom/src/lib.rs) | `no_std` | Convex support mappings, support witnesses and closest-feature simplex reduction. |
+| [`aegis-mpc`](../crates/aegis-mpc/src/lib.rs) | `no_std` | Linear prediction and condensed costs, finite-horizon LQR, iLQR and receding-horizon control. |
+| [`aegis-ffi`](../crates/aegis-ffi/src/lib.rs) | `no_std`, C ABI | C-facing shield entry point, typed workspace, input validation and integer status mapping. |
+| [`aegis-cli`](../crates/aegis-cli/src/lib.rs) | `std` | Host scenario, record and grid tools. |
+| [`aegis-viz`](../crates/aegis-viz/src/lib.rs) | Host and WebAssembly | Convex volume clipping and plane slicing for the viewer. |
 
-| Crate | Runtime Profile | Exclusive Responsibility & Boundary Rules |
-| :--- | :--- | :--- |
-| `aegis-linalg` | `#![no_std]`, `#![forbid(unsafe_code)]` | Stack matrices, static dimensions, symmetric rank updates, and regularized `LDLT`; zero control-theory knowledge. |
-| `aegis-qp` | `#![no_std]`, `#![forbid(unsafe_code)]` | Convex QP solvers (primal/dual active-set in `v0.1.0`, ADMM in `v0.5.0`) and KKT residual evaluators; independent of plant dynamics. |
-| `aegis-cbf` | `#![no_std]`, `#![forbid(unsafe_code)]` | Control-affine dynamics traits, relative-degree Lie derivatives, class-`K_inf` schedules, slack-relaxed QP assembly, and fallback arbitration. |
-| `aegis-geom` | `#![no_std]`, `#![forbid(unsafe_code)]` | Convex support mappings, simplex GJK distance queries, and bounded-polytope EPA contact normals (`v0.6.0`). |
-| `aegis-mpc` | `#![no_std]`, `#![forbid(unsafe_code)]` | Finite-horizon state-input rollouts, Riccati LQR/iLQR backward passes, and nominal reference generation (`v0.5.0`). |
-| `aegis-envelopes` | `#![no_std]`, `#![forbid(unsafe_code)]` | Concrete robotics barrier realizations: 3D polyhedral keep-in zones, velocity cones, GJK obstacle wrappers, and reciprocal swarm sharing. |
-| `aegis-ffi` | `#![no_std]`, isolated `extern "C"` | Fixed-layout `#[repr(C)]` descriptors, null-pointer guards, and integer error mapping without unwinding across C boundaries. |
-| `aegis-cli` | `std` host binary/library | Closed-loop ODE integrators, randomized Monte Carlo stress runners, CSV/JSON telemetry export, and Hamilton-Jacobi grid checks. |
-| `aegis-viz` | `wasm32` / WebGPU | Interactive 3D visualization of half-space intersections, active barrier planes, and control-polytope projections (`v0.7.0`). |
-
-- **No Reverse Edges:** Lower mathematical layers (`aegis-linalg`, `aegis-qp`, `aegis-geom`) shall never import higher robotics or I/O layers.
-- **Single Unsafe Perimeter:** Only `aegis-ffi` may validate raw C pointers; all mathematical kernels pass typed Rust references and value arrays.
+The mathematical layers have no dependency on I/O layers. Raw C pointers are handled at the FFI entry point.
 
 ## 3. Locked Const-Generic `#![no_std]` Contracts
 
