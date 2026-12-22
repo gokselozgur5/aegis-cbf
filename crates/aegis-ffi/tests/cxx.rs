@@ -47,3 +47,41 @@ fn public_header_compiles_as_cpp() {
         .expect("run C++ compiler");
     assert!(status.success(), "public header failed to compile as C++");
 }
+
+const CALLER: &str = r#"
+#include "aegis.h"
+static_assert(sizeof(ShieldWorkspace) == 808, "workspace ABI size");
+static_assert(alignof(ShieldWorkspace) == 8, "workspace ABI alignment");
+static_assert(sizeof(ShieldInput) == 168, "input ABI size");
+static_assert(alignof(ShieldInput) == 8, "input ABI alignment");
+
+int budget();
+int main() {
+    return budget() != 1024;
+}
+"#;
+
+const CONSTANTS: &str = r#"
+#include "aegis.h"
+int budget() {
+    return AEGIS_SHIELD_MAX_BUDGET;
+}
+"#;
+
+#[test]
+fn public_header_links_in_two_translation_units() {
+    let scratch = Scratch::new();
+    fs::write(scratch.0.join("caller.cpp"), CALLER).expect("write caller translation unit");
+    fs::write(scratch.0.join("constants.cpp"), CONSTANTS)
+        .expect("write constants translation unit");
+    let status = scratch
+        .compiler()
+        .args(["caller.cpp", "constants.cpp", "-o", "caller"])
+        .status()
+        .expect("link C++ translation units");
+    assert!(status.success(), "link C++ translation units");
+    let status = Command::new(scratch.0.join("caller"))
+        .status()
+        .expect("run C++ caller");
+    assert!(status.success(), "unexpected C++ caller result");
+}
