@@ -15,6 +15,10 @@ class Decision:
     reason: str
 
 
+def _valid_timestamp(value: object) -> bool:
+    return type(value) is int and value >= 0
+
+
 def preview(tools: ReadOnlyTools, now_ms: int) -> Decision:
     try:
         reading = tools.call("read_distance")
@@ -26,6 +30,8 @@ def preview(tools: ReadOnlyTools, now_ms: int) -> Decision:
         return Decision(False, "invalid_distance_type")
     if (type(distance) is float and not math.isfinite(distance)) or distance < 0:
         return Decision(False, "invalid_distance_value")
+    if not _valid_timestamp(now_ms) or not _valid_timestamp(reading.sampled_at_ms):
+        return Decision(False, "invalid_timestamp")
     if not 0 <= now_ms - reading.sampled_at_ms <= MAX_READING_AGE_MS:
         return Decision(False, "stale_distance_reading")
     if distance < MIN_CLEARANCE_MM:
