@@ -8,7 +8,7 @@ At the same 21 ms decision point, the cached baseline allows simulated motion wh
 
 Run the [browser, CLI, and test commands](README.md) from a checkout with Python 3.10 or later.
 
-The CLI emitted 8 JSON Lines events and the verification command reported 9 passing tests. The browser requests the same events as a JSON array from `GET /api/events`.
+The CLI emits eight JSON Lines events. The browser requests the same events as a JSON array from `GET /api/events`.
 
 ## Event trace
 
@@ -31,12 +31,27 @@ Every event has `stage` and `at_ms` in simulated milliseconds. Decision events a
 | --- | --- |
 | Audit source | [`demo.py`](demo.py) supplies the deterministic events to both the CLI and [`serve.py`](serve.py). |
 | Guard policy | [`guard.py`](guard.py) checks the supplied reading at commit, rejects malformed or expired readings, and requires explicit approval. |
-| Permissions | [`device.py`](device.py) exposes only `read_distance` through the mock tool wrapper. HTTP serves the replay assets and events through read-only routes. |
-| Automated verification | [`test_demo.py`](test_demo.py) and [`test_web.py`](test_web.py) cover the guards, chronology, tool restrictions and HTTP data parity. |
-| Browser check | Chrome at 390 px and 320 px showed both 21 ms decisions together, persistent **STOP** before the delayed alert, and working reset and replay. Those were emulated viewports. |
+| Permissions | [`device.py`](device.py) exposes only `read_distance` through the mock tool wrapper. HTTP serves local assets and synthetic evidence through read-only routes. |
+| Automated verification | [`test_demo.py`](test_demo.py) and [`test_web.py`](test_web.py) cover chronology, tool restrictions, HTTP data parity, startup computation and browser-side Hold. `test_approaches.py` checks both guard modes, including the compiled Rust example in CI. |
+| Browser check | Chrome at 390 px and 320 px showed both 21 ms decisions together, persistent **STOP** before the delayed alert, and working reset and replay. The selector and rehearsal can be reached separately below the replay evidence. Those were emulated viewports. |
 
-The harness supplies the current snapshot and trusted integer timestamps. A frozen clear snapshot that still passes the 100 ms age check can be accepted by this model.
+## Approach rehearsal
+
+Approvals are scripted at 10 ms and the guard evaluates at 21 ms.
+
+| Scenario | Sample | Python only | Python with Rust enabled |
+| --- | --- | --- | --- |
+| Clear | 1800 mm at 20 ms | Allow | Rust allows 0.50 m/s |
+| Near | 700 mm at 20 ms | Allow | Rust vetoes after filtering from 0.50 to 0.20 m/s |
+| Frozen | 1800 mm at 0 ms | Deny because reading predates approval | Same Python denial |
+| Person | 200 mm at 20 ms | Deny because person is in path | Same Python denial |
+
+The browser can inhibit any outcome with Hold. Changing the selection retains Hold and clears the displayed decision. Reset releases Hold without evaluating anything.
+
+The model trusts supplied integer timestamps and tests a frozen sample taken before approval. It cannot detect a frozen sensor that falsely labels data with fresh timestamps.
 
 Inattentive approval is a scripted input. **STOP** is a synthetic in-app warning at guard denial, separate from the scripted sensor alert.
 
-The demo is an offline Python illustration of [Aegis's fallback design](../../docs/REQUIREMENTS.md#4-fallback-decision-hierarchy). The Rust solver, real sensors and physical actuation are outside this submission's scope.
+The demo illustrates [Aegis's fallback design](../../docs/REQUIREMENTS.md#4-fallback-decision-hierarchy) with synthetic inputs and an optional compiled Rust guard.
+
+The evidence is limited to scripted inputs and a single-axis solver example. It provides no real sensor data, measured stopping distance, device integration or physical actuation.
