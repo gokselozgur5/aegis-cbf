@@ -12,6 +12,7 @@ from foxglove.messages import (
     SceneUpdate, SpherePrimitive, TextPrimitive, Timestamp, Vector3,
 )
 
+from approaches import approach_events
 from demo import scenario_events
 
 START_NS = 1_700_000_000_000_000_000
@@ -65,11 +66,29 @@ def _scene(stamp: Timestamp, at_ms: int, seen: dict) -> SceneUpdate:
     return SceneUpdate(entities=[_lane(stamp, *lane, seen) for lane in LANES] + [caption])
 
 
+def _solver_channel(context: foxglove.Context) -> foxglove.Channel:
+    return foxglove.Channel("/mower/solver", context=context, schema={
+        "title": "MowerSolverDecision",
+        "type": "object",
+        "properties": {
+            "id": {"type": "string"}, "distance_mm": {"type": "integer"},
+            "backend": {"type": "string"}, "allowed": {"type": "boolean"},
+            "reason": {"type": "string"}, "status": {"type": "string"},
+            "sampled_at_ms": {"type": "integer"}, "requested_mps": {"type": "number"},
+            "filtered_mps": {"type": "number"},
+        },
+    })
+
+
 def write_replay(path: Path, rust_guard: Path | None = None) -> None:
     context = foxglove.Context()
     audit = foxglove.Channel("/mower/audit", context=context)
     transforms = FrameTransformChannel("/mower/transforms", context=context)
     scene = SceneUpdateChannel("/mower/scene", context=context)
+    solver_row = None
+    if rust_guard is not None:
+        solver_row = next(row for row in approach_events(rust_guard) if row["id"] == "near")
+        solver = _solver_channel(context)
     seen = {}
     with foxglove.open_mcap(str(path), context=context):
         for index, (at_ms, events) in enumerate(groupby(scenario_events(), itemgetter("at_ms"))):
@@ -82,12 +101,19 @@ def write_replay(path: Path, rust_guard: Path | None = None) -> None:
                                           child_frame_id="replay_origin", rotation=Quaternion(w=1.0)),
                            log_time=log_time)
             scene.log(_scene(stamp, at_ms, seen), log_time=log_time)
+        tail_time = log_time + STEP_NS
+        tail_stamp = Timestamp(*divmod(tail_time, 1_000_000_000))
+        scene.log(_scene(tail_stamp, at_ms, seen), log_time=tail_time)
+        if solver_row is not None:
+            solver.log(solver_row, log_time=tail_time)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="new MCAP file path")
-    write_replay(parser.parse_args().output)
+    parser.add_argument("--rust-guard", type=Path, help="optional local mower_guard binary")
+    args = parser.parse_args()
+    write_replay(args.output, args.rust_guard)
 
 
 if __name__ == "__main__":
