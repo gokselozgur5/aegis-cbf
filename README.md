@@ -14,6 +14,10 @@ Unverified nominal commands (`u_nom`) from stochastic or learned controllers can
 
 At every high-rate control tick (100 Hz to 2 kHz), the shield projects `u_nom` onto the closest admissible control action `u*` that satisfies forward-invariance barrier inequalities on stack-allocated memory.
 
+## Offline mower challenge
+
+Run the [offline mower demo](examples/mower_challenge/README.md) to compare a cached approval path with a commit-time sensor check in a synthetic scenario.
+
 ## Planned Workspace Crates
 
 The planned workspace separates pure `#![no_std]` mathematical kernels from host verification tooling and foreign-function bindings.
