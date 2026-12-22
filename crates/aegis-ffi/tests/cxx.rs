@@ -57,7 +57,10 @@ static_assert(alignof(ShieldInput) == 8, "input ABI alignment");
 
 int budget();
 int main() {
-    return budget() != 1024;
+    double output[] = {11, 22, 33, 44};
+    auto status = aegis_shield_step(nullptr, 0, nullptr, 0, output, sizeof output);
+    return status != 2 || budget() != 1024 ||
+        output[0] != 11 || output[1] != 22 || output[2] != 33 || output[3] != 44;
 }
 "#;
 
@@ -74,9 +77,22 @@ fn public_header_links_in_two_translation_units() {
     fs::write(scratch.0.join("caller.cpp"), CALLER).expect("write caller translation unit");
     fs::write(scratch.0.join("constants.cpp"), CONSTANTS)
         .expect("write constants translation unit");
+    let archive = build_archive(&scratch);
+    let stderr = String::from_utf8_lossy(&archive.stderr);
+    let libraries = stderr
+        .lines()
+        .find_map(|line| line.strip_prefix("note: native-static-libs:"))
+        .expect("find Rust static library linker flags");
     let status = scratch
         .compiler()
-        .args(["caller.cpp", "constants.cpp", "-o", "caller"])
+        .args([
+            "caller.cpp",
+            "constants.cpp",
+            "target/debug/libprobe.a",
+            "-o",
+            "caller",
+        ])
+        .args(libraries.split_whitespace())
         .status()
         .expect("link C++ translation units");
     assert!(status.success(), "link C++ translation units");
@@ -84,4 +100,32 @@ fn public_header_links_in_two_translation_units() {
         .status()
         .expect("run C++ caller");
     assert!(status.success(), "unexpected C++ caller result");
+}
+
+fn build_archive(scratch: &Scratch) -> std::process::Output {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let package = format!(
+        "[package]\nname = \"probe\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\
+         [lib]\npath = \"archive.rs\"\ncrate-type = [\"staticlib\"]\n\
+         [dependencies]\naegis-ffi.path = {manifest:?}\n"
+    );
+    fs::write(scratch.0.join("Cargo.toml"), package).expect("write archive manifest");
+    fs::write(
+        scratch.0.join("archive.rs"),
+        "pub use aegis_ffi::aegis_shield_step;\n",
+    )
+    .expect("write archive source");
+    let output = Command::new(env!("CARGO"))
+        .current_dir(&scratch.0)
+        .env("TMPDIR", &scratch.0)
+        .env("CARGO_TARGET_DIR", scratch.0.join("target"))
+        .args(["rustc", "--offline", "--", "--print=native-static-libs"])
+        .output()
+        .expect("build Rust archive");
+    assert!(
+        output.status.success(),
+        "archive build failed:\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    output
 }
