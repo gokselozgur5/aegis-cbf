@@ -58,6 +58,22 @@ class FoxgloveReplayTests(unittest.TestCase):
         self.assertNotIn("requested_mps", row)
         self.assertNotIn("filtered_mps", row)
 
+    def test_layout_targets_recorded_topics_and_solver_fields(self):
+        config = json.loads(Path(__file__).with_name("foxglove-layout.json").read_text())
+        panels = config["configById"]
+        with tempfile.TemporaryDirectory() as tmp:
+            logs = self.record(Path(tmp) / "missing-guard")
+        schemas = {channel.topic: schema for schema, channel, _ in logs}
+        view = panels["3D!mowerScene"]
+        self.assertEqual(view["fixedFrame"], "world")
+        for topic in view["topics"]:
+            self.assertEqual(schemas[topic].name, "foxglove.SceneUpdate")
+        self.assertIn(panels["RawMessages!mowerAudit"]["topicPath"], schemas)
+        for series in panels["Plot!mowerSpeeds"]["paths"]:
+            topic, field = series["value"].rsplit(".", 1)
+            schema = json.loads(schemas[topic].data)
+            self.assertEqual(schema["properties"][field]["type"], "number")
+
     def record(self, binary=None):
         from mcap.reader import make_reader
         from foxglove_replay import write_replay
