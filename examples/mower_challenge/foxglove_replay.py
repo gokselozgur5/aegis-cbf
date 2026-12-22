@@ -56,6 +56,15 @@ def _lane(stamp: Timestamp, lane_id: str, label: str, y: float, seen: dict) -> S
     )
 
 
+def _scene(stamp: Timestamp, at_ms: int, seen: dict) -> SceneUpdate:
+    alert = "Sensor alert delivered" if "alert_delivered" in seen else "Waiting for sensor alert"
+    caption = SceneEntity(timestamp=stamp, frame_id="world", id="caption", texts=[
+        TextPrimitive(pose=_pose(0, -2.6, 0.2), text=f"Audit {at_ms} ms | {alert}",
+                      billboard=True, font_size=0.23, color=WHITE),
+    ])
+    return SceneUpdate(entities=[_lane(stamp, *lane, seen) for lane in LANES] + [caption])
+
+
 def write_replay(path: Path, rust_guard: Path | None = None) -> None:
     context = foxglove.Context()
     audit = foxglove.Channel("/mower/audit", context=context)
@@ -63,7 +72,7 @@ def write_replay(path: Path, rust_guard: Path | None = None) -> None:
     scene = SceneUpdateChannel("/mower/scene", context=context)
     seen = {}
     with foxglove.open_mcap(str(path), context=context):
-        for index, (_, events) in enumerate(groupby(scenario_events(), itemgetter("at_ms"))):
+        for index, (at_ms, events) in enumerate(groupby(scenario_events(), itemgetter("at_ms"))):
             log_time = START_NS + index * STEP_NS
             for event in events:
                 seen[event["stage"]] = event
@@ -72,7 +81,7 @@ def write_replay(path: Path, rust_guard: Path | None = None) -> None:
             transforms.log(FrameTransform(timestamp=stamp, parent_frame_id="world",
                                           child_frame_id="replay_origin", rotation=Quaternion(w=1.0)),
                            log_time=log_time)
-            scene.log(SceneUpdate(entities=[_lane(stamp, *lane, seen) for lane in LANES]), log_time=log_time)
+            scene.log(_scene(stamp, at_ms, seen), log_time=log_time)
 
 
 def main() -> None:
