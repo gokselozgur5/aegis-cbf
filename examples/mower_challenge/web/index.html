@@ -38,14 +38,20 @@
     </section>
     <section class="rehearsal" aria-labelledby="rehearsal-title">
       <h2 id="rehearsal-title">Operator takeover rehearsal</h2>
-      <p>A simulated approach is staged. The path is clear and the approach is authorized.
-        You can latch Hold before evaluating the decision.</p>
+      <p>Choose an offline scenario. Latch Hold before evaluating to inhibit the simulated approach.</p>
+      <label for="approach">Approach scenario</label>
+      <select id="approach" disabled>
+        <option value="clear">Clear path · 1800 mm</option>
+        <option value="near">Near obstacle · 700 mm</option>
+        <option value="frozen">Frozen reading · 1800 mm</option>
+        <option value="person">Person in path · 200 mm</option>
+      </select>
       <div class="controls">
-        <button id="hold" type="button">Hold</button>
-        <button id="evaluate" type="button">Evaluate approach</button>
-        <button id="reset-rehearsal" type="button">Reset rehearsal</button>
+        <button id="hold" type="button" disabled>Hold</button>
+        <button id="evaluate" type="button" disabled>Evaluate approach</button>
+        <button id="reset-rehearsal" type="button" disabled>Reset rehearsal</button>
       </div>
-      <p id="rehearsal-status" role="status">Ready. No decision evaluated.</p>
+      <p id="rehearsal-status" role="status">Loading approach evidence…</p>
     </section>
   </main>
 </body>

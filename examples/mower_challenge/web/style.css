@@ -93,3 +93,11 @@ section[aria-labelledby] { margin-top: 1.4rem; }
   .controls { margin: .85rem 0; }
   .audit-title { margin-top: 1rem; }
 }
+
+.rehearsal label { display: block; font-weight: 650; }
+.rehearsal select {
+  max-width: 100%;
+  min-height: 2.75rem;
+  font: inherit;
+}
+.rehearsal select:focus-visible { outline: 3px solid #155aab; outline-offset: 3px; }
