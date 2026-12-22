@@ -80,3 +80,32 @@ fn main() -> Result<(), &'static str> {
     println!("{}", decision(distance_mm));
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::decision;
+
+    #[test]
+    fn allows_only_the_unchanged_requested_speed() {
+        let cases = [
+            (1800, 0.5, true),
+            (1000, 0.5, true),
+            (999, 0.499, false),
+            (700, 0.2, false),
+            (500, 0.0, false),
+            (200, 0.0, false),
+        ];
+
+        for (distance_mm, expected_speed, allowed) in cases {
+            let output = decision(distance_mm);
+            let speed = output["filtered_mps"].as_f64().expect("numeric speed");
+            assert!((speed - expected_speed).abs() < 1e-7, "{output}");
+            assert_eq!(output["distance_mm"], distance_mm);
+            assert_eq!(output["requested_mps"], 0.5);
+            assert_eq!(output["allowed"], allowed);
+        }
+        assert_eq!(decision(1800)["status"], "optimal");
+        assert_eq!(decision(700)["status"], "optimal");
+        assert_eq!(decision(200)["status"], "fallback");
+    }
+}
