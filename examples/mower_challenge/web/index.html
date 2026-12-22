@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mower safety replay</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/replay.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="context">Aegis-CBF · Synthetic simulation</p>
+      <h1>Mower safety replay</h1>
+      <p>See what happens when a person enters the path after an operator approves.</p>
+    </header>
+    <div class="controls">
+      <button id="play" type="button" disabled>Play replay</button>
+      <button id="reset" type="button" disabled>Reset</button>
+      <span id="phase" role="status">Loading replay…</span>
+    </div>
+    <section aria-label="Compare motion decisions" class="comparison">
+      <article>
+        <h2>Cached approval</h2>
+        <p id="baseline" class="decision">Waiting for replay</p>
+      </article>
+      <article>
+        <h2>Commit-time guard</h2>
+        <p id="guarded" class="decision">Waiting for replay</p>
+      </article>
+    </section>
+    <p id="guard-alert" role="alert"></p>
+    <section aria-labelledby="timeline-title">
+      <h2 id="timeline-title">Event timeline</h2>
+      <ol id="timeline"></ol>
+    </section>
+  </main>
+</body>
+</html>
