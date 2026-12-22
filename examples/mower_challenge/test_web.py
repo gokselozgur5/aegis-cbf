@@ -67,10 +67,10 @@ class ReplayHttpTests(unittest.TestCase):
             self.assertLess(page.index(b'id="' + panel + b'"'), hold)
 
     @unittest.skipUnless(shutil.which("node"), "Node is required to exercise replay JavaScript")
-    def test_hold_inhibits_clear_authorized_approach_until_reset(self):
+    def test_rehearsal_uses_endpoint_and_preserves_hold_until_reset(self):
         _, _, page = self.request("GET", "/")
         _, _, script = self.request("GET", "/replay.js")
-        for control in (b"hold", b"evaluate", b"reset-rehearsal"):
+        for control in (b"approach", b"hold", b"evaluate", b"reset-rehearsal"):
             self.assertIn(b'id="' + control + b'"', page)
 
         harness = """
@@ -78,30 +78,54 @@ const assert = require("node:assert/strict");
 const vm = require("node:vm");
 const controls = new Map();
 const requests = [];
+const data = JSON.parse(process.argv[1]);
 vm.runInNewContext(require("node:fs").readFileSync(0, "utf8"), {
   document: {querySelector(id) {
-    const control = {disabled: false, textContent: "", dataset: {},
-      addEventListener(_, action) { this.click = () => { if (!this.disabled) action(); }; }};
+    const control = {disabled: true, value: "clear", textContent: "", dataset: {},
+      addEventListener(event, action) { this[event] = () => { if (!this.disabled) action(); }; }};
     controls.set(id, control);
     return control;
   }},
-  fetch(...args) { requests.push(args); return new Promise(() => {}); },
+  fetch(...args) {
+    requests.push(args);
+    if (args[0] === "/api/events") return new Promise(() => {});
+    return Promise.resolve({ok: true, json: async () => data});
+  },
 });
+const approach = controls.get("#approach");
 const hold = controls.get("#hold");
 const evaluate = controls.get("#evaluate");
 const reset = controls.get("#reset-rehearsal");
 const status = controls.get("#rehearsal-status");
 
+setImmediate(() => {
+if (!data.length) {
+  assert.equal(evaluate.disabled, true);
+  evaluate.click();
+  assert.match(status.textContent, /unavailable/i);
+  return;
+}
 hold.click();
 assert.match(status.textContent, /hold latched/i);
 evaluate.click();
 assert.match(status.textContent, /inhibited.*operator hold/i);
+approach.value = "frozen";
+approach.change();
+assert.match(status.textContent, /hold latched/i);
 evaluate.click();
-assert.match(status.textContent, /inhibited.*operator hold/i);
+assert.match(status.textContent, /reading_not_after_approval/);
+assert.match(status.textContent, /operator hold/i);
 reset.click();
 assert.match(status.textContent, /no decision/i);
+approach.value = "clear";
+approach.change();
 evaluate.click();
-assert.match(status.textContent, /would allow.*clear.*authorized/i);
-assert.deepEqual(requests, [["/api/events"]]);
+assert.match(status.textContent, /would allow/i);
+assert.match(status.textContent, /Python.*motion_simulated/i);
+assert.deepEqual(requests, [["/api/events"], ["/api/approaches"]]);
+});
 """
-        subprocess.run(["node", "-e", harness], input=script, check=True, timeout=5)
+        for payload in (approach_events(), []):
+            subprocess.run(
+                ["node", "-e", harness, json.dumps(payload)], input=script, check=True, timeout=5
+            )
