@@ -34,6 +34,11 @@ jobs:
           cargo +stable test -p aegis-cbf --test no_panic --release
           cargo +stable check --target thumbv7em-none-eabihf -p aegis-linalg -p aegis-qp
           cargo +stable check -p aegis-cbf --no-default-features --target thumbv7em-none-eabihf
+      - name: Verify mower comparison with the Rust guard
+        run: |
+          cargo +stable test -p aegis-cli --example mower_guard
+          cargo +stable build -p aegis-cli --example mower_guard --target-dir target
+          python3 -B examples/mower_challenge/test_approaches.py target/debug/examples/mower_guard
       - name: Publish QP reproducibility traces
         run: cargo +stable test -p aegis-qp --test repro_manifest -- --nocapture
       - name: Check ARM FFI archive and linked image symbols

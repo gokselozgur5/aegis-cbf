@@ -1,5 +1,6 @@
 import json
 import subprocess
+import sys
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -81,3 +82,23 @@ class ApproachTests(unittest.TestCase):
         for row in rows[:2]:
             self.assertEqual((row["backend"], row["allowed"], row["reason"]), ("rust", False, reason))
             self.assertTrue({"requested_mps", "filtered_mps", "status"}.isdisjoint(row))
+
+
+def verify_real_cli(binary: str) -> None:
+    """Exercise the public Python CLI with a built Rust example."""
+    cli = [sys.executable, "-B", str(Path(__file__).with_name("approaches.py"))]
+    output = subprocess.check_output([*cli, "--rust-guard", binary], text=True, timeout=10)
+    clear, near, frozen, person = map(json.loads, output.splitlines())
+    check = unittest.TestCase()
+    check.assertEqual((clear["id"], clear["backend"], clear["allowed"]), ("clear", "rust", True))
+    check.assertEqual((near["id"], near["backend"], near["allowed"]), ("near", "rust", False))
+    check.assertEqual((clear["reason"], near["reason"]), ("rust_permitted", "rust_veto"))
+    check.assertEqual((clear["status"], near["status"]), ("optimal", "optimal"))
+    check.assertAlmostEqual(clear["filtered_mps"], 0.5, delta=1e-9)
+    check.assertAlmostEqual(near["filtered_mps"], 0.2, delta=1e-9)
+    check.assertEqual([frozen, person], approach_events()[2:])
+    print("Rust comparison CLI verified")
+
+
+if __name__ == "__main__":
+    verify_real_cli(sys.argv[1])
