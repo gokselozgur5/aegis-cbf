@@ -19,7 +19,7 @@ mod split;
 mod unconstrained;
 mod warm;
 
-pub use active::{ActiveSetError, ActiveSetSolution, ActiveSetStep};
+pub use active::{ActiveSetError, ActiveSetSolution, ActiveSetStep, ActiveSetWorkspace};
 pub use admm::AdmmPrimal;
 pub use blockers::{BlockingStep, BlockingStepError};
 pub use direction::{DirectionError, SearchDirection};

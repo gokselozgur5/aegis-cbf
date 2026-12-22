@@ -33,6 +33,36 @@ pub enum ActiveSetStep {
     },
 }
 
+/// Fixed storage for the active-set primal iterate and working row indices.
+///
+/// The layout excludes the borrowed problem, returned solution, and temporary
+/// stack storage used by the solver and its helpers.
+pub struct ActiveSetWorkspace<const N: usize, const M: usize> {
+    primal: ColVec<N>,
+    rows: [usize; M],
+}
+
+impl<const N: usize, const M: usize> ActiveSetWorkspace<N, M> {
+    /// Size in bytes for these capacities on the current target.
+    pub const SIZE: usize = core::mem::size_of::<Self>();
+    /// Alignment in bytes on the current target.
+    pub const ALIGN: usize = core::mem::align_of::<Self>();
+
+    /// Creates reusable storage for a cold solve.
+    pub const fn new() -> Self {
+        Self {
+            primal: ColVec { data: [[0.0]; N] },
+            rows: [0; M],
+        }
+    }
+}
+
+impl<const N: usize, const M: usize> Default for ActiveSetWorkspace<N, M> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 const TIGHTNESS: f64 = 1e-7;
 const RANK: f64 = 1e-12;
 
@@ -64,10 +94,16 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
         if max_iter == 0 {
             return Err(IterationLimitReached);
         }
-        let mut primal = self
-            .feasible_start(phase_one_budget)
-            .map_err(FeasibleStart)?;
-        let mut rows = [0; M];
+        let workspace = ActiveSetWorkspace {
+            primal: self
+                .feasible_start(phase_one_budget)
+                .map_err(FeasibleStart)?,
+            rows: [0; M],
+        };
+        let ActiveSetWorkspace {
+            mut primal,
+            mut rows,
+        } = workspace;
         let mut count = 0;
         for _ in 0..max_iter {
             let active = &rows[..count];
