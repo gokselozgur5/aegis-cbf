@@ -53,7 +53,38 @@ fn cancellation_cannot_make_a_negative_margin_admissible() {
     let result = chain_margins::<4>(&[-2.0, -3.0, -4.0], &[h, 3.0, -6.0 * h - 16.0]);
 
     // The exact second auxiliary is (-6h - 16) + 5 * 3 + 6h = -1.
-    if let Ok(margins) = result {
-        assert_eq!(margins.first_failed, Some(2));
-    }
+    assert_eq!(
+        result,
+        Err(ChainMarginError::IndeterminateMargin { order: 2 })
+    );
+}
+
+#[test]
+fn certifies_exact_zero_at_the_subnormal_boundary() {
+    let tiny = f64::from_bits(1);
+    let margins = chain_margins::<3>(&[-0.5, -1.0], &[2.0 * tiny, -tiny]).unwrap();
+
+    assert_eq!(margins.values(), &[2.0 * tiny, 0.0]);
+    assert_eq!(margins.first_failed, None);
+}
+
+#[test]
+fn stops_classifying_at_the_first_unresolved_or_failed_order() {
+    let third = 1.0 / 3.0;
+    assert_eq!(
+        chain_margins::<4>(&[-third, -1.0, -1.0], &[3.0, -1.0, -2.0]),
+        Err(ChainMarginError::IndeterminateMargin { order: 1 })
+    );
+
+    let margins = chain_margins::<4>(&[-1.0, -third, -1.0], &[1.0, -2.0, 2.0 + third]).unwrap();
+    assert_eq!(margins.first_failed, Some(1));
+}
+
+#[test]
+fn preserves_nonfinite_error_precedence_over_an_unresolved_sign() {
+    let poles = [-1.0 / 3.0, -1.0, -1.0, -1.0];
+    assert_eq!(
+        chain_margins::<5>(&poles, &[3.0, -1.0, f64::MAX, f64::MAX]),
+        Err(ChainMarginError::NonFiniteMargin)
+    );
 }
