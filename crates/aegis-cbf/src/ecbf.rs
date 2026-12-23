@@ -138,3 +138,32 @@ impl<const CAPACITY: usize> ExponentialGain<CAPACITY> {
         })
     }
 }
+
+/// Failure to evaluate the ordered admissibility chain.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChainMarginError {
+    /// The poles cannot construct a gain at this capacity.
+    Gain(ExponentialGainError),
+    /// The derivative count differs from the pole count.
+    DegreeMismatch,
+    /// A supplied derivative is nonfinite.
+    NonFiniteDerivative,
+    /// An intermediate chain calculation is nonfinite.
+    NonFiniteMargin,
+}
+
+/// Raw margins from the barrier through the last auxiliary condition.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ChainMargins<const CAPACITY: usize> {
+    values: [f64; CAPACITY],
+    degree: usize,
+    /// Zero-based index of the first strictly negative margin, if any.
+    pub first_failed: Option<usize>,
+}
+
+impl<const CAPACITY: usize> ChainMargins<CAPACITY> {
+    /// Returns all margins in evaluation order.
+    pub fn values(&self) -> &[f64] {
+        &self.values[..self.degree]
+    }
+}
