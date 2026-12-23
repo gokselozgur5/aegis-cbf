@@ -46,3 +46,14 @@ fn rejects_invalid_or_unrepresentable_chains() {
         Err(NonFiniteMargin)
     );
 }
+
+#[test]
+fn cancellation_cannot_make_a_negative_margin_admissible() {
+    let h = 4_503_599_627_370_496.0;
+    let result = chain_margins::<4>(&[-2.0, -3.0, -4.0], &[h, 3.0, -6.0 * h - 16.0]);
+
+    // The exact second auxiliary is (-6h - 16) + 5 * 3 + 6h = -1.
+    if let Ok(margins) = result {
+        assert_eq!(margins.first_failed, Some(2));
+    }
+}
