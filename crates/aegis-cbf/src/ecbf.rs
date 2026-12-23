@@ -150,6 +150,8 @@ pub enum ChainMarginError {
     NonFiniteDerivative,
     /// An intermediate chain calculation is nonfinite.
     NonFiniteMargin,
+    /// The sign at this zero-based order cannot be certified.
+    IndeterminateMargin { order: usize },
 }
 
 /// Raw margins from the barrier through the last auxiliary condition.
@@ -162,7 +164,7 @@ pub struct ChainMargins<const CAPACITY: usize> {
 }
 
 impl<const CAPACITY: usize> ChainMargins<CAPACITY> {
-    /// Returns all margins in evaluation order.
+    /// Returns the rounded margins in evaluation order.
     pub fn values(&self) -> &[f64] {
         &self.values[..self.degree]
     }
@@ -172,7 +174,9 @@ impl<const CAPACITY: usize> ChainMargins<CAPACITY> {
 ///
 /// Supply the barrier and its drift derivatives through degree minus one.
 /// Each auxiliary condition applies `D - pole` to the preceding condition,
-/// where `D` is the drift derivative.
+/// where `D` is the drift derivative. The first failure is certified for the
+/// real values represented by the inputs. An unresolved sign before any
+/// certified failure returns [ChainMarginError::IndeterminateMargin].
 pub fn chain_margins<const CAPACITY: usize>(
     poles: &[f64],
     drift_chain: &[f64],
@@ -189,6 +193,10 @@ pub fn chain_margins<const CAPACITY: usize>(
     }
     let mut values = [0.0; CAPACITY];
     values[..degree].copy_from_slice(drift_chain);
+    let mut bounds = [(0.0, 0.0); CAPACITY];
+    for (bound, &value) in bounds.iter_mut().zip(drift_chain) {
+        *bound = (value, -value);
+    }
     for (order, &pole) in poles[..degree - 1].iter().enumerate() {
         // Descend so each update still sees the previous order's derivative.
         for index in ((order + 1)..degree).rev() {
@@ -196,9 +204,25 @@ pub fn chain_margins<const CAPACITY: usize>(
             if !values[index].is_finite() {
                 return Err(NonFiniteMargin);
             }
+            // Store the lower bound and the lower bound on the negated margin.
+            let (lower, negated_upper) = bounds[index];
+            let (derivative_lower, negated_derivative_upper) = bounds[index - 1];
+            bounds[index] = (
+                margin_bounds::lower_bound(lower, -pole, derivative_lower),
+                margin_bounds::lower_bound(negated_upper, -pole, negated_derivative_upper),
+            );
         }
     }
-    let first_failed = values[..degree].iter().position(|&value| value < 0.0);
+    let mut first_failed = None;
+    for (order, &(lower, negated_upper)) in bounds[..degree].iter().enumerate() {
+        if negated_upper > 0.0 {
+            first_failed = Some(order);
+            break;
+        }
+        if lower < 0.0 {
+            return Err(IndeterminateMargin { order });
+        }
+    }
     Ok(ChainMargins {
         values,
         degree,
@@ -206,7 +230,6 @@ pub fn chain_margins<const CAPACITY: usize>(
     })
 }
 
-#[cfg(test)]
 mod margin_bounds {
     // Finite nonzero values are odd significands times powers of two.
     fn binary_parts(value: f64) -> (u128, i32) {
@@ -241,6 +264,10 @@ mod margin_bounds {
             product.next_down()
         };
         let sum = addend + product;
+        if !sum.is_finite() {
+            // Saturate positive overflow at a representable lower bound.
+            return sum.min(f64::MAX);
+        }
         // FastTwoSum recovers the addition residual with the larger magnitude first.
         let (large, small) = if addend.abs() >= product.abs() {
             (addend, product)
