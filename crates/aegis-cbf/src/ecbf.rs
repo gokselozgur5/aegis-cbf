@@ -205,3 +205,53 @@ pub fn chain_margins<const CAPACITY: usize>(
         first_failed,
     })
 }
+
+#[cfg(test)]
+mod margin_bounds {
+    // Finite nonzero values are odd significands times powers of two.
+    fn binary_parts(value: f64) -> (u128, i32) {
+        let bits = value.to_bits();
+        let biased = ((bits >> 52) & 0x7ff) as i32;
+        let fraction = bits & ((1 << 52) - 1);
+        let significand = fraction + (u64::from(biased != 0) << 52);
+        let zeros = significand.trailing_zeros();
+        (
+            u128::from(significand >> zeros),
+            biased.max(1) - 1075 + zeros as i32,
+        )
+    }
+
+    fn exact_product(left: f64, right: f64, product: f64) -> bool {
+        if product == 0.0 {
+            return left == 0.0 || right == 0.0;
+        }
+        let (l, le) = binary_parts(left);
+        let (r, re) = binary_parts(right);
+        binary_parts(product) == (l * r, le + re)
+    }
+
+    pub(super) fn lower_bound(addend: f64, gain: f64, derivative: f64) -> f64 {
+        let product = gain * derivative;
+        if !product.is_finite() {
+            return f64::NEG_INFINITY;
+        }
+        let product = if exact_product(gain, derivative, product) {
+            product
+        } else {
+            product.next_down()
+        };
+        let sum = addend + product;
+        // FastTwoSum recovers the addition residual with the larger magnitude first.
+        let (large, small) = if addend.abs() >= product.abs() {
+            (addend, product)
+        } else {
+            (product, addend)
+        };
+        let rounds_up = small < sum - large;
+        if rounds_up {
+            sum.next_down()
+        } else {
+            sum
+        }
+    }
+}
