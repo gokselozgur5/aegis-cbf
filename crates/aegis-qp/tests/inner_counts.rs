@@ -28,3 +28,23 @@ fn singular_hessian_stops_the_solve_before_any_transition() {
         )))
     );
 }
+
+#[test]
+fn blocking_transition_precedes_budget_exhaustion() {
+    let problem = bounded_scalar(1.0);
+    let mut trace = Vec::new();
+    let result = problem.solve_active_set_with_trace(0, 1, |step| trace.push(step));
+    assert_eq!(result, Err(ActiveSetError::IterationLimitReached));
+    assert_eq!(
+        trace,
+        [ActiveSetStep::Advance {
+            fraction: 0.5,
+            blocker: Some(0),
+        }]
+    );
+
+    let solution = problem.solve_active_set(0, 2).unwrap();
+    assert_eq!(solution.primal.data, [[1.0]]);
+    assert_eq!(solution.multipliers.data, [[1.0]]);
+    assert!(solution.residuals.passes());
+}
