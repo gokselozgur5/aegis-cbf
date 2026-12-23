@@ -167,3 +167,41 @@ impl<const CAPACITY: usize> ChainMargins<CAPACITY> {
         &self.values[..self.degree]
     }
 }
+
+/// Evaluates each auxiliary condition by applying the next pole in caller order.
+///
+/// Supply the barrier and its drift derivatives through degree minus one.
+/// Each auxiliary condition applies `D - pole` to the preceding condition,
+/// where `D` is the drift derivative.
+pub fn chain_margins<const CAPACITY: usize>(
+    poles: &[f64],
+    drift_chain: &[f64],
+) -> Result<ChainMargins<CAPACITY>, ChainMarginError> {
+    use ChainMarginError::*;
+    let degree = ExponentialGain::<CAPACITY>::from_poles(poles)
+        .map_err(Gain)?
+        .degree();
+    if drift_chain.len() != degree {
+        return Err(DegreeMismatch);
+    }
+    if drift_chain.iter().any(|value| !value.is_finite()) {
+        return Err(NonFiniteDerivative);
+    }
+    let mut values = [0.0; CAPACITY];
+    values[..degree].copy_from_slice(drift_chain);
+    for (order, &pole) in poles[..degree - 1].iter().enumerate() {
+        // Descend so each update still sees the previous order's derivative.
+        for index in ((order + 1)..degree).rev() {
+            values[index] -= pole * values[index - 1];
+            if !values[index].is_finite() {
+                return Err(NonFiniteMargin);
+            }
+        }
+    }
+    let first_failed = values[..degree].iter().position(|&value| value < 0.0);
+    Ok(ChainMargins {
+        values,
+        degree,
+        first_failed,
+    })
+}
