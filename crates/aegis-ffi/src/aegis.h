@@ -23,11 +23,16 @@ typedef int32_t AegisStatus;
 #define AEGIS_STATUS_INFEASIBLE INT32_C(3)
 #define AEGIS_STATUS_EXHAUSTED INT32_C(4)
 
+/* Fixed state and control dimensions and maximum caller rows. Actuator bounds are separate. */
+#define AEGIS_SHIELD_MAX_STATES 4
+#define AEGIS_SHIELD_MAX_CONTROLS 4
+#define AEGIS_SHIELD_MAX_ROWS 8
+
 /* Row-major QP storage with native byte order and binary64 coefficients. */
 typedef struct ShieldWorkspace {
-    AEGIS_ALIGNAS(8) double h[4][4];
-    double c[4];
-    double a[16][4];
+    AEGIS_ALIGNAS(8) double h[AEGIS_SHIELD_MAX_CONTROLS][AEGIS_SHIELD_MAX_CONTROLS];
+    double c[AEGIS_SHIELD_MAX_CONTROLS];
+    double a[16][AEGIS_SHIELD_MAX_CONTROLS];
     double b[16];
     uint64_t active_rows;
 } ShieldWorkspace;
@@ -36,11 +41,11 @@ AEGIS_STATIC_ASSERT(sizeof(ShieldWorkspace) == 808, "ShieldWorkspace size");
 AEGIS_STATIC_ASSERT(AEGIS_ALIGNOF(ShieldWorkspace) == 8, "ShieldWorkspace alignment");
 
 typedef struct ShieldInput {
-    AEGIS_ALIGNAS(8) double state[4];
-    double nominal[4];
-    double lower[4];
-    double upper[4];
-    double braking[4];
+    AEGIS_ALIGNAS(8) double state[AEGIS_SHIELD_MAX_STATES];
+    double nominal[AEGIS_SHIELD_MAX_CONTROLS];
+    double lower[AEGIS_SHIELD_MAX_CONTROLS];
+    double upper[AEGIS_SHIELD_MAX_CONTROLS];
+    double braking[AEGIS_SHIELD_MAX_CONTROLS];
     uint32_t phase_one_budget;
     uint32_t iteration_budget;
 } ShieldInput;

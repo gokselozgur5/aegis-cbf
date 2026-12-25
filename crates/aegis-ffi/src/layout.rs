@@ -23,6 +23,9 @@ pub struct ShieldWorkspace {
 }
 
 impl ShieldWorkspace {
+    /// Maximum caller-supplied rows accepted by the shield, excluding actuator bounds.
+    pub const MAX_ROWS: usize = 8;
+
     /// Required capacity of caller-provided storage in bytes.
     pub const SIZE: usize = core::mem::size_of::<Self>();
     /// Required alignment of caller-provided storage in bytes.

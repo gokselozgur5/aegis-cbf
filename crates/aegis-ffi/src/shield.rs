@@ -35,7 +35,7 @@ fn prepare(
         return Err(InputError::Budget);
     }
     let mut problem = QpProblem::try_from(workspace).map_err(|_| InputError::Coefficient)?;
-    if problem.active_rows > 8 {
+    if problem.active_rows > ShieldWorkspace::MAX_ROWS {
         return Err(InputError::RowCapacity);
     }
     // Expand the centered cost into the native objective in absolute controls.
