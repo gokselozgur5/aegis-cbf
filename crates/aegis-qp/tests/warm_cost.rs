@@ -46,6 +46,15 @@ fn zero() -> AdmmIterates<1, 1> {
 #[test]
 fn cold_and_warm_reach_the_analytical_solution() {
     let mut previous = None;
+    let mut was_active = false;
+    let (mut changed, mut unchanged) = (Vec::new(), Vec::new());
+    println!(
+        "{} {}, debug assertions {}, N = 1, M = 1, {} steps, tolerance 1e-9",
+        std::env::consts::ARCH,
+        std::env::consts::OS,
+        cfg!(debug_assertions),
+        SWEEP.len()
+    );
     for t in SWEEP {
         let cold = solve(t, zero());
         let hot = warm(t, previous);
@@ -54,5 +63,19 @@ fn cold_and_warm_reach_the_analytical_solution() {
             assert!((x - t.min(1.0)).abs() <= 1e-7, "{label} t = {t}: x = {x}");
         }
         previous = Some(hot);
+
+        let active = 1.0 - hot.iterates.x.data[0][0] <= 1e-7;
+        let record = (t, cold.iterations, hot.iterations);
+        if active == was_active {
+            unchanged.push(record);
+        } else {
+            changed.push(record);
+        }
+        was_active = active;
     }
+    println!("unchanged active set (t, cold, warm): {unchanged:?}");
+    println!("changed active set (t, cold, warm): {changed:?}");
+    let steps = |records: &[(f64, usize, usize)]| records.iter().map(|r| r.0).collect::<Vec<_>>();
+    assert_eq!(steps(&changed), [1.00]);
+    assert_eq!(steps(&unchanged), [0.90, 0.95, 1.05, 1.10]);
 }
