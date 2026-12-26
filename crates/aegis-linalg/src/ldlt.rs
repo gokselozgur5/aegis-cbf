@@ -45,6 +45,19 @@ impl<const N: usize> Ldlt<N> {
     /// matrix again resets it.
     /// Returns `NonFiniteInput` for non-finite input or intermediate arithmetic.
     /// On error, the original factor remains available for solves.
+    ///
+    /// # Refusal range
+    ///
+    /// Besides a nonpositive intermediate value, a downdate is refused when the
+    /// computed `1 - v^T A^-1 v` is at most
+    /// `2 (N+1)^2 eps (1 + sum_i scale_i z_i^2)`, where `z = A^-1 v`, `A` is the
+    /// current matrix and `eps` is `f64::EPSILON`. A valid downdate inside this
+    /// range is refused too.
+    ///
+    /// Factoring sets `scale_i` to the diagonal entry `a_ii`, including damping
+    /// (raised to `f64::MIN_POSITIVE` in coupled rows). Each accepted downdate
+    /// adds `a_ii / (2 (N+1)^2)`, taken from the matrix before that downdate,
+    /// so the range stays wide after the matrix has become smaller.
     pub fn rank_one_downdate(&mut self, vector: &ColVec<N>) -> Result<(), AegisError> {
         if !vector.data.iter().all(|[value]| value.is_finite()) {
             return Err(AegisError::NonFiniteInput);
