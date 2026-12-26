@@ -17,6 +17,8 @@ pub enum PolytopeError {
     NonFiniteResult,
     /// A face or the initial tetrahedron has no measurable extent.
     DegenerateFace,
+    /// The result would not be closed and convex within rounding.
+    InconsistentSurface,
     /// The new point does not extend the polytope.
     PointNotOutside,
 }
@@ -133,6 +135,7 @@ impl<const V: usize, const F: usize> Polytope<V, F> {
                 Face::through(&a, &c, &b, [i, k, j])?
             };
         }
+        body.certify()?;
         Ok(body)
     }
 
@@ -178,7 +181,36 @@ impl<const V: usize, const F: usize> Polytope<V, F> {
             let face = Face::through(self.corner(a)?, self.corner(b)?, &point, [a, b, new])?;
             next.push(face)?;
         }
+        next.certify()?;
         *self = next;
+        Ok(())
+    }
+
+    /// Accepts only a closed surface whose face planes bound every vertex.
+    ///
+    /// A computed normal can be off by about `eps / sine`, too much for a thin
+    /// face. A height is one dot product with error near `eps * |offset|`, far
+    /// below `FLATNESS * |offset|`, so testing the stored normals is reliable.
+    fn certify(&self) -> Result<(), PolytopeError> {
+        let edges = || {
+            self.faces().iter().flat_map(|face| {
+                let [a, b, c] = face.vertices;
+                [(a, b), (b, c), (c, a)]
+            })
+        };
+        let count = |wanted| edges().filter(|&edge| edge == wanted).count();
+        if !edges().all(|(a, b)| count((a, b)) == 1 && count((b, a)) == 1) {
+            return Err(PolytopeError::InconsistentSurface);
+        }
+        for face in self.faces() {
+            let base = self.corner(face.vertices[0])?;
+            for (index, vertex) in self.vertices().iter().enumerate() {
+                let height = height(face, base, vertex)?;
+                if height > 0.0 || (height < 0.0 && face.vertices.contains(&index)) {
+                    return Err(PolytopeError::InconsistentSurface);
+                }
+            }
+        }
         Ok(())
     }
 
