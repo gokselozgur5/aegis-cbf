@@ -79,3 +79,12 @@ fn cold_and_warm_reach_the_analytical_solution() {
     assert_eq!(steps(&changed), [1.00]);
     assert_eq!(steps(&unchanged), [0.90, 0.95, 1.05, 1.10]);
 }
+
+#[test]
+fn restarting_from_a_converged_result_takes_one_iteration() {
+    for t in SWEEP {
+        let cold = solve(t, zero());
+        let restarted = solve(t, cold.iterates);
+        assert_eq!(restarted.iterations, 1, "t = {t}, cold {}", cold.iterations);
+    }
+}
