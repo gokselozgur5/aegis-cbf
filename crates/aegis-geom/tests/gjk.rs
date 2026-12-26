@@ -100,3 +100,20 @@ fn face_to_face_boxes_report_a_small_gap() {
         assert!((span - side * 0.001).abs() < 1e-9, "case {case}: {span}");
     }
 }
+
+#[test]
+fn near_grazing_sphere_never_reports_a_wrong_distance() {
+    for step in 0..400 {
+        let gap = 1e-8;
+        let mut ball = sphere(1.5 + gap);
+        ball.center.data[1][0] = f64::from(step % 20) / 25.0 - 0.4;
+        ball.center.data[2][0] = f64::from(step / 20) / 25.0 - 0.4;
+        match gjk_distance(&unit_box(), &ball, 64).unwrap() {
+            GjkOutcome::Separated { distance, .. } => {
+                assert!((distance - gap).abs() < 1e-10, "step {step}: {distance}");
+            }
+            GjkOutcome::Unresolved(_) => {}
+            touching => panic!("step {step}: {touching:?}"),
+        }
+    }
+}
