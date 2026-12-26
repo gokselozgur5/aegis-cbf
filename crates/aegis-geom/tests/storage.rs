@@ -2,6 +2,7 @@
 
 use aegis_geom::{gjk_distance, GjkOutcome, OrientedBox, Polytope, PolytopeError, Sphere};
 use aegis_linalg::{ColVec, Mat};
+use core::mem::size_of;
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use std::hint::black_box;
@@ -91,4 +92,15 @@ fn bounded_queries_do_not_allocate() {
         }
     });
     assert_eq!((refused, failure), (SAMPLES, 0));
+
+    let small = size_of::<Polytope<4, 8>>();
+    let large = size_of::<Polytope<64, 124>>();
+    println!(
+        "target {}-{}, warm-up 0, samples {SAMPLES} per path",
+        std::env::consts::ARCH,
+        std::env::consts::OS
+    );
+    println!("Polytope<4, 8> {small} bytes, Polytope<64, 124> {large} bytes");
+    assert!(small <= 512, "Polytope<4, 8> grew to {small} bytes");
+    assert!(large <= 7_680, "Polytope<64, 124> grew to {large} bytes");
 }
