@@ -122,3 +122,28 @@ fn moved((distance, left, right): Answer) -> Answer {
     (distance, transform(left), transform(right))
 }
 
+/// Both orders, before and after the common rigid motion.
+fn check_box_sphere(a: &OrientedBox, b: &Sphere) {
+    let expected = box_sphere_oracle(a, b);
+    let input = format!("{a:?} {b:?}");
+    check(a, b, expected, &input);
+    check(b, a, swapped(expected), &format!("reversed {input}"));
+    let (a, b) = (moved_box(a), moved_ball(b));
+    check(&a, &b, moved(expected), &format!("moved {input}"));
+    check(
+        &b,
+        &a,
+        swapped(moved(expected)),
+        &format!("moved reversed {input}"),
+    );
+}
+
+#[test]
+fn edge_nearest_point_uses_the_euclidean_gap() {
+    let (a, b) = (cube([0.0; 3], [0.5; 3]), ball([2.0, 2.0, 0.0], 1.0));
+    let expected = box_sphere_oracle(&a, &b);
+    // A per-axis gap would give 0.5.
+    assert!((expected.0 - 1.121_320_343_559_642_4).abs() < 1e-12);
+    check_box_sphere(&a, &b);
+}
+
