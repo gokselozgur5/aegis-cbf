@@ -1,6 +1,6 @@
 //! Heap use of bounded geometry queries, counted on the measuring thread.
 
-use aegis_geom::{gjk_distance, GjkOutcome, OrientedBox, Sphere};
+use aegis_geom::{gjk_distance, GjkOutcome, OrientedBox, Polytope, PolytopeError, Sphere};
 use aegis_linalg::{ColVec, Mat};
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
@@ -74,4 +74,21 @@ fn bounded_queries_do_not_allocate() {
         }
     });
     assert_eq!((separated, success), (SAMPLES, 0));
+
+    let corners = [
+        vec3(1.0, 1.0, 1.0),
+        vec3(1.0, -1.0, -1.0),
+        vec3(-1.0, 1.0, -1.0),
+        vec3(-1.0, -1.0, 1.0),
+    ];
+    let outside = vec3(-1.0, -1.0, -1.0);
+    let mut refused = 0;
+    let failure = allocations(|| {
+        for _ in 0..SAMPLES {
+            let body = Polytope::<4, 8>::from_tetrahedron(black_box(corners));
+            let result = body.map(|mut body| body.expand(black_box(outside)));
+            refused += usize::from(result == Ok(Err(PolytopeError::VertexCapacity)));
+        }
+    });
+    assert_eq!((refused, failure), (SAMPLES, 0));
 }
