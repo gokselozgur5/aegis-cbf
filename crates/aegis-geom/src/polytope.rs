@@ -58,6 +58,26 @@ fn length(vector: &ColVec<3>) -> Result<f64, PolytopeError> {
     Ok(largest * positive_sqrt(squared))
 }
 
+/// Power of two that lifts `u` and `v` when no component reaches 1, else 1.
+///
+/// Multiplying by it is exact and keeps tiny edges clear of underflow.
+fn lift(u: &ColVec<3>, v: &ColVec<3>) -> f64 {
+    let values = u.data.iter().chain(&v.data);
+    let largest = values.fold(0.0, |most: f64, [value]| most.max(value.abs()));
+    if largest < 1.0 {
+        // Biased exponent `e` maps to `2046 - e`; a subnormal gets `2^1023`.
+        f64::from_bits((2046 - (largest.to_bits() >> 52)) << 52)
+    } else {
+        1.0
+    }
+}
+
+fn scale(vector: ColVec<3>, factor: f64) -> ColVec<3> {
+    Mat {
+        data: vector.data.map(|[value]| [value * factor]),
+    }
+}
+
 impl Face {
     /// Builds the face through `a`, `b` and `c`, listed counter-clockwise.
     ///
@@ -65,10 +85,10 @@ impl Face {
     /// `DegenerateFace`, whichever corner is listed first, up to rounding at
     /// the limit itself.
     ///
-    /// A cross product whose squared length is below `f64::MIN_POSITIVE` keeps
-    /// too few bits to be scaled to unit length and is refused as
-    /// `DegenerateFace`. For a well-shaped triangle this means edges shorter
-    /// than about `1.2e-77`.
+    /// Edges whose components are all below 1 are first rescaled by one power
+    /// of two, so a small size alone is no reason for refusal. A cross product
+    /// whose squared length is still below `f64::MIN_POSITIVE` keeps too few
+    /// bits to be scaled to unit length and is refused as `DegenerateFace`.
     pub fn through(
         a: &ColVec<3>,
         b: &ColVec<3>,
@@ -76,6 +96,8 @@ impl Face {
         vertices: [usize; 3],
     ) -> Result<Self, PolytopeError> {
         let (u, v) = (sub(b, a), sub(c, a));
+        let factor = lift(&u, &v);
+        let (u, v, w) = (scale(u, factor), scale(v, factor), scale(sub(c, b), factor));
         let ([[ux], [uy], [uz]], [[vx], [vy], [vz]]) = (u.data, v.data);
         let cross = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
         let normal = Mat {
@@ -87,7 +109,7 @@ impl Face {
         }
         let size = positive_sqrt(squared);
         // Over the two longest edges, `size` is the smallest corner sine.
-        let mut edges = [length(&u)?, length(&v)?, length(&sub(c, b))?];
+        let mut edges = [length(&u)?, length(&v)?, length(&w)?];
         edges.sort_unstable_by(f64::total_cmp);
         let [_, middle, longest] = edges;
         if size <= FLATNESS * middle * longest {
