@@ -120,3 +120,18 @@ fn refuses_a_spacing_that_rounds_neighbouring_nodes_together() {
         assert_eq!(grid.index_of(&point), Ok(index));
     }
 }
+
+#[test]
+fn finds_a_node_that_rounds_across_a_power_of_two() {
+    let grid = Grid::new(&[9007199254740989.0], &[9007199254740992.0], &[1.24]).unwrap();
+    assert_eq!(grid.cell_count(), 4);
+    for index in 0..4 {
+        let point = grid.point(index).unwrap();
+        assert_eq!(grid.index_of(&point), Ok(index));
+    }
+    // Not a node: a tolerance-based match would wrongly accept it.
+    assert_eq!(
+        grid.index_of(&[9007199254740988.0]),
+        Err(GridError::OffGrid)
+    );
+}
