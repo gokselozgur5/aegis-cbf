@@ -6,6 +6,7 @@
 use std::{error::Error, fmt};
 
 use crate::grid::{Grid, GridError};
+use crate::refine::UnsafeCause;
 
 /// Failure to run a viability update.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -117,6 +118,27 @@ pub fn first_counterexample<A>(
         }
     }
     Ok(None)
+}
+
+/// Why each node outside `set`, the final safe mask, is unsafe. In order:
+///
+/// - a node in `set` has no cause;
+/// - with no actions, every other node is [`UnsafeCause::MissingControl`];
+pub fn unsafe_causes<A>(
+    grid: &Grid,
+    set: &[bool],
+    actions: &[A],
+    _step: impl Fn(&[f64], &A) -> Vec<f64>,
+) -> Result<Vec<Option<UnsafeCause>>, ViabilityError> {
+    match check_inputs(grid, set, actions) {
+        Ok(()) | Err(ViabilityError::NoActions) => {}
+        Err(error) => return Err(error),
+    }
+    let cause = actions.is_empty().then_some(UnsafeCause::MissingControl);
+    Ok(set
+        .iter()
+        .map(|&member| cause.filter(|_| !member))
+        .collect())
 }
 
 /// Why an iteration stopped.
