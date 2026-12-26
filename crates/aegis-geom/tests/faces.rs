@@ -227,3 +227,26 @@ fn face_refuses_a_normal_that_cannot_reach_unit_length() {
     let huge = scaled_triangle(2f64.powi(255));
     assert_eq!(huge, Err(PolytopeError::NonFiniteResult));
 }
+
+fn assert_unit(face: &Face) {
+    let squared: f64 = face.normal.data.iter().map(|[value]| value * value).sum();
+    assert!((squared - 1.0).abs() <= 16.0 * f64::EPSILON, "{squared}");
+}
+
+#[test]
+fn small_faces_are_unit_or_refused() {
+    for exponent in -275..=-250 {
+        match scaled_triangle(2f64.powi(exponent)) {
+            Ok(face) => assert_unit(&face),
+            Err(error) => assert_eq!(error, PolytopeError::DegenerateFace),
+        }
+    }
+    let s = 2f64.powi(-270);
+    let points = tetrahedron().map(|p| Mat {
+        data: p.data.map(|[value]| [value * s]),
+    });
+    match Polytope::<4, 4>::from_tetrahedron(points) {
+        Ok(body) => body.faces().iter().for_each(assert_unit),
+        Err(error) => assert_eq!(error, PolytopeError::DegenerateFace),
+    }
+}
