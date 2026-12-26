@@ -127,3 +127,44 @@ fn rejects_nonfinite_input_and_excess_active_rows() {
         assert_eq!(error(hard, GOAL, 1.0), nonfinite);
     }
 }
+
+#[test]
+fn keeps_hard_rows_unrelaxed_and_penalties_separate() {
+    let mut hard = HARD;
+    hard.a.data[1] = [-1.0];
+    hard.b.data[1] = [3.0];
+    hard.active_rows = 2;
+    let qp = hard
+        .with_soft_rows::<2, 3, 7>([GOAL, GOAL], [1.0, 10.0])
+        .unwrap();
+    assert_eq!(
+        qp.h.data,
+        [[1.0, 0.0, 0.0], [0.0, 2.0, 0.0], [0.0, 0.0, 20.0]]
+    );
+    assert_eq!(qp.c.data, [[0.0]; 3]);
+    let a = [
+        [1.0, 0.0, 0.0],
+        [-1.0, 0.0, 0.0],
+        [-1.0, -1.0, 0.0],
+        [-1.0, 0.0, -1.0],
+        [0.0, -1.0, 0.0],
+        [0.0, 0.0, -1.0],
+        [0.0; 3],
+    ];
+    assert_eq!(qp.a.data, a);
+    let b = [2.0, 3.0, -1.0, -1.0, 0.0, 0.0, 0.0];
+    assert_eq!(qp.b.data, b.map(|bound| [bound]));
+    assert_eq!(qp.active_rows, 6);
+}
+
+#[test]
+fn rejects_insufficient_variables_and_rows() {
+    let goals = [GOAL, GOAL];
+    let expected = Some(SlackError::InvalidDimensions);
+    let narrow = HARD.with_soft_rows::<2, 2, 5>(goals, [1.0; 2]);
+    assert_eq!(narrow.err(), expected);
+    let wide = HARD.with_soft_rows::<2, 4, 5>(goals, [1.0; 2]);
+    assert_eq!(wide.err(), expected);
+    let short = HARD.with_soft_rows::<2, 3, 4>(goals, [1.0; 2]);
+    assert_eq!(short.err(), expected);
+}
