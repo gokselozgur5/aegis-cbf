@@ -105,6 +105,20 @@ impl<const CAPACITY: usize> ExponentialGain<CAPACITY> {
         final_drift: f64,
         control_chain: &[Mat<1, M>],
     ) -> Result<BarrierRow<M>, ExponentialRowError> {
+        let (row, _) = self.scaled_row(drift_chain, final_drift, control_chain)?;
+        Ok(row)
+    }
+
+    /// Like [Self::row], also returning the positive divisor of the row.
+    ///
+    /// The divisor times a residual `b - a * u` of the row is that residual in
+    /// the units of the unscaled inequality.
+    pub fn scaled_row<const M: usize>(
+        &self,
+        drift_chain: &[f64],
+        final_drift: f64,
+        control_chain: &[Mat<1, M>],
+    ) -> Result<(BarrierRow<M>, f64), ExponentialRowError> {
         use ExponentialRowError::*;
 
         if control_chain.len() != self.degree {
@@ -132,10 +146,8 @@ impl<const CAPACITY: usize> ExponentialGain<CAPACITY> {
         if !b.is_finite() || lost((b, bound)) || a.into_iter().zip(control).any(lost) {
             return Err(UnrepresentableRow);
         }
-        Ok(BarrierRow {
-            a: Mat { data: [a] },
-            b,
-        })
+        let a = Mat { data: [a] };
+        Ok((BarrierRow { a, b }, scale))
     }
 }
 
