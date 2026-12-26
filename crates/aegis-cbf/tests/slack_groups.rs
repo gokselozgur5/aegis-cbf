@@ -99,3 +99,31 @@ fn rejects_invalid_weights_and_penalty_overflow() {
     assert_eq!(error(HARD, GOAL, f64::MAX), overflow);
     assert_eq!(error(HARD, GOAL, f64::MAX / 2.0), None);
 }
+
+#[test]
+fn rejects_nonfinite_input_and_excess_active_rows() {
+    let nonfinite = Some(SlackError::NonFiniteInput);
+    let goal = LyapunovRow {
+        b: f64::NAN,
+        ..GOAL
+    };
+    assert_eq!(error(HARD, goal, 1.0), nonfinite);
+    let a = Mat {
+        data: [[f64::INFINITY]],
+    };
+    assert_eq!(error(HARD, LyapunovRow { a, ..GOAL }, 1.0), nonfinite);
+    let mut hard = HARD;
+    hard.active_rows = 2;
+    assert_eq!(error(hard, GOAL, 1.0), Some(SlackError::InvalidDimensions));
+    for field in 0..4 {
+        let mut hard = HARD;
+        let data = [
+            &mut hard.h.data[0],
+            &mut hard.c.data[0],
+            &mut hard.a.data[0],
+            &mut hard.b.data[0],
+        ];
+        data.into_iter().nth(field).unwrap()[0] = f64::NAN;
+        assert_eq!(error(hard, GOAL, 1.0), nonfinite);
+    }
+}
