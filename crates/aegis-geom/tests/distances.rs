@@ -170,3 +170,36 @@ fn box_sphere_pairs_match_the_clamped_center() {
     }
 }
 
+/// Closed form for two spheres: the witnesses lie on the line of centers.
+fn sphere_sphere_oracle(a: &Sphere, b: &Sphere) -> Answer {
+    let (p, q) = (point(a.center), point(b.center));
+    let line: [f64; 3] = core::array::from_fn(|i| q[i] - p[i]);
+    let length = norm(line);
+    let left = core::array::from_fn(|i| p[i] + a.radius * line[i] / length);
+    let right = core::array::from_fn(|i| q[i] - b.radius * line[i] / length);
+    (length - a.radius - b.radius, left, right)
+}
+
+#[test]
+fn sphere_pairs_match_the_line_of_centers() {
+    let a = ball([0.25, -0.5, 1.0], 0.5);
+    for direction in [
+        [1.0, 0.0, 0.0],
+        [0.6, 0.8, 0.0],
+        [2.0 / 7.0, 3.0 / 7.0, -6.0 / 7.0],
+    ] {
+        for gap in GAPS {
+            let center = core::array::from_fn(|i| point(a.center)[i] + direction[i] * (1.5 + gap));
+            let b = ball(center, 1.0);
+            let expected = sphere_sphere_oracle(&a, &b);
+            let input = format!("{a:?} {b:?}");
+            check(&a, &b, expected, &input);
+            check(&b, &a, swapped(expected), &format!("reversed {input}"));
+            let (c, d) = (moved_ball(&a), moved_ball(&b));
+            check(&c, &d, moved(expected), &format!("moved {input}"));
+            let input = format!("moved reversed {input}");
+            check(&d, &c, swapped(moved(expected)), &input);
+        }
+    }
+}
+
