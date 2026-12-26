@@ -66,3 +66,17 @@ fn preserves_checked_evaluation_errors_and_signed_zero() {
         (-0.0_f64).to_bits()
     );
 }
+
+#[test]
+fn never_decreases_between_adjacent_inputs() {
+    let curve = PiecewiseLinearGain::new([
+        (0.0, 0.0),
+        (0.19085983394001577, 7.670647005624724),
+        (1.1289363501108554, 15.859801848238543),
+    ])
+    .unwrap();
+    // A rounding-sensitive input near the middle of the second segment.
+    let h = f64::from_bits(0x3fe5_1de2_9a7e_2539);
+    let next = f64::from_bits(h.to_bits() + 1);
+    assert!(curve.evaluate(next).unwrap() >= curve.evaluate(h).unwrap());
+}
