@@ -99,3 +99,15 @@ fn refresh_ignores_the_old_row_position() {
     let dropped = clip_halfspaces(&rows).unwrap();
     assert_eq!(selected.refresh(&dropped, &ids), None);
 }
+
+#[test]
+fn margin_is_signed_and_positive_inside() {
+    let volume = clip_halfspaces(&cube_rows()).unwrap();
+    let selected = Selection::select(&volume, &IDS, face_of(&volume, 1)).unwrap();
+    let at = |x, y| selected.margin(&volume, &IDS, [x, y, 0.5]);
+    assert_eq!(at(0.25, 0.5), Some(0.75));
+    assert_eq!(at(1.0, 0.5), Some(0.0));
+    assert_eq!(at(1.5, 0.5), Some(-0.5));
+    assert_eq!(at(f64::NAN, 0.5), None);
+    assert_eq!(at(0.25, f64::NAN), None);
+}
