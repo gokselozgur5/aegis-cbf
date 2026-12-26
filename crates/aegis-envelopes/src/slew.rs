@@ -17,6 +17,8 @@ pub enum SlewError {
     Unrepresentable { axis: usize },
     /// The reachable interval and actuator interval are disjoint on this axis.
     EmptyIntersection { axis: usize },
+    /// The requested command is nonfinite or outside the box on this axis.
+    OutsideBox { axis: usize },
 }
 
 /// The last accepted command, used as the reference for the next slew box.
@@ -37,6 +39,28 @@ impl<const N: usize> SlewHistory<N> {
     /// Returns the last accepted command.
     pub fn last_accepted(&self) -> [f64; N] {
         self.last
+    }
+
+    /// Accepts `command` if it lies in the box for this step.
+    ///
+    /// On any error the last accepted command stays unchanged.
+    pub fn accept(
+        &mut self,
+        command: [f64; N],
+        lower: [f64; N],
+        upper: [f64; N],
+        rate_lower: [f64; N],
+        rate_upper: [f64; N],
+        dt: f64,
+    ) -> Result<(), SlewError> {
+        let (lower, upper) = interval(lower, upper, self.last, rate_lower, rate_upper, dt)?;
+        for axis in 0..N {
+            if !(lower[axis]..=upper[axis]).contains(&command[axis]) {
+                return Err(SlewError::OutsideBox { axis });
+            }
+        }
+        self.last = command;
+        Ok(())
     }
 
     /// Builds the box around the last accepted command without changing it.
