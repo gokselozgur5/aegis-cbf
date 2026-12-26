@@ -3,7 +3,7 @@
 /// Failure to construct or evaluate a barrier gain.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GainError {
-    /// The coefficient must be finite and strictly positive.
+    /// The coefficient or piecewise-linear curve is invalid.
     InvalidCoefficient,
     /// The barrier value must be finite.
     NonFiniteInput,
@@ -53,5 +53,51 @@ impl BarrierGain {
             return Err(GainError::UnrepresentableResult);
         }
         Ok(value)
+    }
+}
+
+/// An allocation-free extended class-`K_inf` gain defined by ordered knots.
+///
+/// The first and last segment slopes extend the curve beyond its outer knots.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PiecewiseLinearGain<const N: usize> {
+    knots: [(f64, f64); N],
+}
+
+impl<const N: usize> PiecewiseLinearGain<N> {
+    /// Constructs a gain from `(barrier value, gain value)` pairs.
+    ///
+    /// At least two finite knots are required, including `(0, 0)`. Both
+    /// coordinates must increase strictly, and each segment must have a finite,
+    /// positive representable slope over a finite input span.
+    pub fn new(knots: [(f64, f64); N]) -> Result<Self, GainError> {
+        if N < 2 {
+            return Err(GainError::InvalidCoefficient);
+        }
+
+        let mut has_origin = false;
+        for &(input, value) in &knots {
+            if !input.is_finite() || !value.is_finite() {
+                return Err(GainError::InvalidCoefficient);
+            }
+            has_origin |= input == 0.0 && value == 0.0;
+        }
+        if !has_origin {
+            return Err(GainError::InvalidCoefficient);
+        }
+
+        for pair in knots.windows(2) {
+            let (left_input, left_value) = pair[0];
+            let (right_input, right_value) = pair[1];
+            let span = right_input - left_input;
+            if !span.is_finite() || span <= 0.0 || right_value <= left_value {
+                return Err(GainError::InvalidCoefficient);
+            }
+            let slope = (right_value - left_value) / span;
+            if !slope.is_finite() || slope <= 0.0 {
+                return Err(GainError::InvalidCoefficient);
+            }
+        }
+        Ok(Self { knots })
     }
 }
