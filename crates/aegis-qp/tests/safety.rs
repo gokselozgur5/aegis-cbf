@@ -5,8 +5,14 @@ use std::{ffi::OsString, fs, path::Path};
 /// Cuts a line at the first `#` that is not inside a quoted string.
 fn uncommented(line: &str) -> &str {
     let mut quote = None;
+    let mut escaped = false;
     let end = line.find(|c: char| {
+        if escaped {
+            escaped = false;
+            return false;
+        }
         match quote {
+            Some('"') if c == '\\' => escaped = true,
             Some(open) if c == open => quote = None,
             None if c == '"' || c == '\'' => quote = Some(c),
             _ => {}
