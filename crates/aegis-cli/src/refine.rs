@@ -48,70 +48,60 @@ impl From<GridError> for RefineError {
 /// Relative slack for rounding in node coordinates.
 const SLACK: f64 = 1e-9;
 
-/// Node layout of one axis, recovered from the grid's nodes.
+/// Position of one axis in the linear index.
 struct Axis {
-    lower: f64,
-    upper: f64,
-    spacing: Option<f64>,
     stride: usize,
     count: usize,
 }
 
-fn axes(grid: &Grid) -> Result<Vec<Axis>, GridError> {
-    let first = grid.point(0)?;
-    let last = grid.point(grid.cell_count() - 1)?;
+fn axes(grid: &Grid) -> Vec<Axis> {
     let mut stride = 1;
-    let mut axes = Vec::with_capacity(first.len());
-    for (&lower, &upper) in first.iter().zip(&last).rev() {
-        let spacing = if upper > lower {
-            Some(grid.point(stride)?[first.len() - 1 - axes.len()] - lower)
-        } else {
-            None
-        };
-        let count = spacing.map_or(1, |step| ((upper - lower) / step).round() as usize + 1);
-        axes.push(Axis {
-            lower,
-            upper,
-            spacing,
-            stride,
-            count,
-        });
-        stride *= count;
-    }
+    let mut axes: Vec<_> = (0..grid.dimension())
+        .rev()
+        .map(|axis| {
+            let count = grid.axis(axis).3;
+            let layout = Axis { stride, count };
+            stride *= count;
+            layout
+        })
+        .collect();
     axes.reverse();
-    Ok(axes)
+    axes
 }
 
-/// Rejects a fine grid that does not contain every coarse node.
-fn check_nested(coarse: &[Axis], fine: &[Axis]) -> Result<(), RefineError> {
-    if coarse.len() != fine.len() {
+/// Returns the spacing ratio of each axis of a fine grid on the same bounds.
+fn check_nested(coarse: &Grid, fine: &Grid) -> Result<Vec<usize>, RefineError> {
+    if coarse.dimension() != fine.dimension() {
         return Err(RefineError::Dimension {
-            expected: coarse.len(),
-            actual: fine.len(),
+            expected: coarse.dimension(),
+            actual: fine.dimension(),
         });
     }
-    for (axis, (wide, narrow)) in coarse.iter().zip(fine).enumerate() {
-        if let (Some(wide), Some(narrow)) = (wide.spacing, narrow.spacing) {
+    (0..coarse.dimension())
+        .map(|axis| {
+            let (lower, upper, wide, _) = coarse.axis(axis);
+            let (fine_lower, fine_upper, narrow, _) = fine.axis(axis);
+            if lower != fine_lower || upper != fine_upper {
+                return Err(RefineError::Bounds { axis });
+            }
+            if lower == upper {
+                return Ok(1);
+            }
             let ratio = wide / narrow;
             if ratio.round() < 1.0 || (ratio - ratio.round()).abs() > SLACK * ratio {
                 return Err(RefineError::Spacing { axis });
             }
-        }
-        let slack = SLACK * narrow.spacing.unwrap_or(0.0);
-        if (wide.lower - narrow.lower).abs() > slack || (wide.upper - narrow.upper).abs() > slack {
-            return Err(RefineError::Bounds { axis });
-        }
-    }
-    Ok(())
+            Ok(ratio.round() as usize)
+        })
+        .collect()
 }
 
 /// Linear index of the fine node at the position of a coarse node.
 fn fine_index(fine: &Grid, axes: &[Axis], point: &[f64]) -> Result<usize, GridError> {
     let mut target = Vec::with_capacity(point.len());
     for (axis, (layout, &value)) in axes.iter().zip(point).enumerate() {
-        let node = layout
-            .spacing
-            .map_or(0.0, |step| ((value - layout.lower) / step).round());
+        let (lower, _, spacing, _) = fine.axis(axis);
+        let node = ((value - lower) / spacing).round();
         target.push(fine.point(node as usize * layout.stride)?[axis]);
     }
     fine.index_of(&target)
@@ -189,8 +179,8 @@ pub fn compare(
     if let Some(index) = entries.position(|(&safe, cause)| safe && cause.is_some()) {
         return Err(RefineError::SafeWithCause { index });
     }
-    let (wide, narrow) = (axes(coarse)?, axes(fine)?);
-    check_nested(&wide, &narrow)?;
+    check_nested(coarse, fine)?;
+    let (wide, narrow) = (axes(coarse), axes(fine));
     let mut report = Refinement::default();
     for (index, &before) in coarse_safe.iter().enumerate() {
         let point = coarse.point(index)?;
