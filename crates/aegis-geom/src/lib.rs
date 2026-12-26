@@ -3,10 +3,12 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+mod gjk;
 mod simplex;
 mod support;
 mod witness;
 
+pub use gjk::{GjkError, GjkOutcome, GjkStop};
 pub use simplex::{reduce_simplex, ClosestFeature, Simplex, SimplexError};
 pub use support::{ConvexShape, Hull, OrientedBox, Sphere, SupportError};
 pub use witness::{minkowski_support, MinkowskiSupport, SupportWitness, SupportWitnessMap};
