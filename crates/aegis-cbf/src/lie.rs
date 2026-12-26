@@ -70,6 +70,20 @@ pub fn first_order_row<const N: usize, const M: usize>(
     state: &ColVec<N>,
     alpha: impl FnOnce(f64) -> f64,
 ) -> Result<Option<BarrierRow<M>>, LieError> {
+    let row = first_order_row_scaled(system, barrier, state, alpha)?;
+    Ok(row.map(|(row, _)| row))
+}
+
+/// Like [first_order_row], also returning the positive divisor of the row.
+///
+/// The divisor times a residual `b - a * u` of the row is that residual in the
+/// units of the unscaled inequality.
+pub fn first_order_row_scaled<const N: usize, const M: usize>(
+    system: &(impl ControlAffineSystem<N, M> + ?Sized),
+    barrier: &(impl BarrierConstraint<N> + ?Sized),
+    state: &ColVec<N>,
+    alpha: impl FnOnce(f64) -> f64,
+) -> Result<Option<(BarrierRow<M>, f64)>, LieError> {
     let lie = evaluate_lie(system, barrier, state)?;
     let schedule = alpha(lie.value);
     normalize_row(lie, schedule)
@@ -95,13 +109,14 @@ pub fn first_order_row_with_gain<const N: usize, const M: usize>(
 ) -> Result<Option<BarrierRow<M>>, GainRowError> {
     let lie = evaluate_lie(system, barrier, state).map_err(GainRowError::Lie)?;
     let schedule = gain.evaluate(lie.value).map_err(GainRowError::Gain)?;
-    normalize_row(lie, schedule).map_err(GainRowError::Lie)
+    let row = normalize_row(lie, schedule).map_err(GainRowError::Lie)?;
+    Ok(row.map(|(row, _)| row))
 }
 
 fn normalize_row<const M: usize>(
     lie: LieDerivatives<M>,
     schedule: f64,
-) -> Result<Option<BarrierRow<M>>, LieError> {
+) -> Result<Option<(BarrierRow<M>, f64)>, LieError> {
     let bound = lie.drift + schedule;
     if !bound.is_finite() {
         return Err(LieError::NonFiniteBound);
@@ -124,5 +139,5 @@ fn normalize_row<const M: usize>(
         return Err(LieError::UnrepresentableRow);
     }
     let a = Mat { data: [a] };
-    Ok(Some(BarrierRow { a, b }))
+    Ok(Some((BarrierRow { a, b }, scale)))
 }
