@@ -44,3 +44,43 @@ fn measure(a: &impl SupportWitnessMap, b: &impl SupportWitnessMap, input: &str) 
         other => panic!("{input}: expected separation, got {other:?}"),
     }
 }
+
+fn cube(center: [f64; 3], half_extents: [f64; 3]) -> OrientedBox {
+    OrientedBox {
+        center: column(center),
+        axes: Mat {
+            data: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        },
+        half_extents,
+    }
+}
+
+fn ball(center: [f64; 3], radius: f64) -> Sphere {
+    Sphere {
+        center: column(center),
+        radius,
+    }
+}
+
+/// Closed form for an axis-aligned box and a sphere: clamp the center.
+fn box_sphere_oracle(cube: &OrientedBox, ball: &Sphere) -> Answer {
+    let (c, h, s) = (point(cube.center), cube.half_extents, point(ball.center));
+    let near: [f64; 3] = core::array::from_fn(|i| s[i].clamp(c[i] - h[i], c[i] + h[i]));
+    let to_center: [f64; 3] = core::array::from_fn(|i| s[i] - near[i]);
+    let length = norm(to_center);
+    let surface = core::array::from_fn(|i| s[i] - ball.radius * to_center[i] / length);
+    (length - ball.radius, near, surface)
+}
+
+fn check(a: &impl SupportWitnessMap, b: &impl SupportWitnessMap, expected: Answer, input: &str) {
+    let (distance, left, right) = measure(a, b, input);
+    let error = (distance - expected.0).abs();
+    assert!(
+        error < BOUND,
+        "{input}: {distance}, expected {}",
+        expected.0
+    );
+    assert_near(left, expected.1, input);
+    assert_near(right, expected.2, input);
+}
+
