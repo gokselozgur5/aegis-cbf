@@ -94,8 +94,19 @@ fn descent_hidden_by_a_large_objective_is_not_cycling() {
 
 #[test]
 fn nan_objective_is_an_error_at_exhaustion() {
-    // Both halves of the objective overflow, with opposite signs.
-    let problem = line(1e200, 1e200);
+    // One step to (4, -1) * d, whose two change terms overflow with opposite signs.
+    let d = 2.0_f64.powi(664);
+    let problem = QpProblem {
+        h: Mat {
+            data: [[4.0, 2.0], [2.0, 5.0]],
+        },
+        c: Mat {
+            data: [[-14.0 * d], [-3.0 * d]],
+        },
+        a: Mat { data: [[1.0, 0.0]] },
+        b: Mat { data: [[1e300]] },
+        active_rows: 1,
+    };
     let error = ActiveSetError::Certificate(AegisError::NonFiniteInput);
     assert_eq!(solve(&problem, 1), (Some(error), None));
     assert_eq!(solve(&problem, 2), (None, None));
