@@ -133,9 +133,8 @@ fn small_descent_after_long_travel_is_not_cycling() {
     assert_eq!(solution.primal.data, [[5e8], [2.0]]);
 }
 
-#[test]
-fn stall_after_the_window_rotates_keeps_step_numbers() {
-    // Sixteen bounds are met first, then two copies of one face stall.
+/// Two copies of one face over the leading coordinates, then sixteen single bounds.
+fn window_problem(h: [f64; 2], c: [f64; 2], bound: f64) -> QpProblem<18, 18> {
     let mut problem = QpProblem::<18, 18> {
         h: Mat {
             data: [[0.0; 18]; 18],
@@ -147,21 +146,28 @@ fn stall_after_the_window_rotates_keeps_step_numbers() {
             data: [[0.0; 18]; 18],
         },
         b: Mat {
-            data: [[1e8 / 3.0]; 18],
+            data: [[bound]; 18],
         },
         active_rows: 18,
     };
     for i in 0..18 {
         problem.h.data[i][i] = 1.0;
         if i < 2 {
-            problem.h.data[i][i] = 3.0;
-            problem.c.data[i] = [-1e8];
+            problem.h.data[i][i] = h[i];
+            problem.c.data[i] = [c[i]];
             problem.a.data[i][..2].fill(1.0);
         } else {
             problem.a.data[i][i] = 1.0;
             problem.b.data[i] = [(i - 1) as f64];
         }
     }
+    problem
+}
+
+#[test]
+fn stall_after_the_window_rotates_keeps_step_numbers() {
+    // Sixteen bounds are met first, then two copies of one face stall.
+    let problem = window_problem([3.0; 2], [-1e8; 2], 1e8 / 3.0);
     let report = CycleReport {
         step: 17,
         first_visit: 16,
