@@ -5,6 +5,7 @@ use std::fs;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::UNIX_EPOCH;
 
 struct Scratch(PathBuf);
@@ -37,7 +38,9 @@ impl Drop for Scratch {
 }
 
 fn scratch_name(pid: u32, stamp: u128) -> String {
-    format!("aegis-cxx-{pid}-{stamp}")
+    static SEQUENCE: AtomicU64 = AtomicU64::new(0);
+    let sequence = SEQUENCE.fetch_add(1, Ordering::Relaxed);
+    format!("aegis-cxx-{pid}-{stamp}-{sequence}")
 }
 
 #[test]
