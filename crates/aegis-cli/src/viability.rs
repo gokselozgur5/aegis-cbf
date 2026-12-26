@@ -13,14 +13,7 @@ pub enum ViabilityError {
     Grid(GridError),
 }
 
-/// Keeps each node of `set` that has an action leading back into `set`.
-/// `step` gives the successor; actions are tried in order until one stays.
-pub fn viability_update<A>(
-    grid: &Grid,
-    set: &[bool],
-    actions: &[A],
-    step: impl Fn(&[f64], &A) -> Vec<f64>,
-) -> Result<Vec<bool>, ViabilityError> {
+fn check_inputs<A>(grid: &Grid, set: &[bool], actions: &[A]) -> Result<(), ViabilityError> {
     if set.len() != grid.cell_count() {
         return Err(ViabilityError::SetLength {
             expected: grid.cell_count(),
@@ -30,6 +23,18 @@ pub fn viability_update<A>(
     if actions.is_empty() {
         return Err(ViabilityError::NoActions);
     }
+    Ok(())
+}
+
+/// Keeps each node of `set` that has an action leading back into `set`.
+/// `step` gives the successor; actions are tried in order until one stays.
+pub fn viability_update<A>(
+    grid: &Grid,
+    set: &[bool],
+    actions: &[A],
+    step: impl Fn(&[f64], &A) -> Vec<f64>,
+) -> Result<Vec<bool>, ViabilityError> {
+    check_inputs(grid, set, actions)?;
     let mut next = vec![false; set.len()];
     for (index, _) in set.iter().enumerate().filter(|(_, &member)| member) {
         let point = grid.point(index).map_err(ViabilityError::Grid)?;
