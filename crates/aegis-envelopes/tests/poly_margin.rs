@@ -1,6 +1,6 @@
 use aegis_envelopes::{
     planes::{KeepInPlane, PlaneError},
-    poly_margin::limiting_face,
+    poly_margin::{limiting_face, limiting_face_within},
 };
 
 fn plane(outward: [f64; 3], offset: f64) -> KeepInPlane {
@@ -39,6 +39,38 @@ fn nonfinite_positions_are_rejected() {
         assert_eq!(
             limiting_face(&faces, [0.0, value, 0.0]),
             Err(PlaneError::NonFinitePosition)
+        );
+    }
+}
+
+#[test]
+fn near_ties_within_tolerance_are_flagged() {
+    let low = plane([0.1, 0.0, 0.0], 0.3);
+    let high = plane([0.0, 1.0, 0.0], 3.0);
+    for faces in [[low, high], [high, low]] {
+        let limit = limiting_face_within(&faces, [2.0, 2.0, 0.0], 1e-12).unwrap();
+        assert_eq!((limit.face, limit.distance), (0, 0.9999999999999996));
+        assert_eq!(limit.active, [true, true]);
+    }
+    let faces = [plane([1.0, 0.0, 0.0], 0.3), plane([0.0, 1.0, 0.0], 0.4)];
+    let limit = limiting_face_within(&faces, [0.1, 0.2, 0.0], 1e-12).unwrap();
+    assert_eq!((limit.face, limit.active), (0, [true, true]));
+}
+
+#[test]
+fn faces_beyond_tolerance_stay_inactive() {
+    let faces = [plane([1.0, 0.0, 0.0], 0.5), plane([0.0, 1.0, 0.0], 0.6)];
+    let limit = limiting_face_within(&faces, [0.0; 3], 1e-12).unwrap();
+    assert_eq!((limit.face, limit.active), (0, [true, false]));
+}
+
+#[test]
+fn invalid_tolerances_are_rejected_before_any_face() {
+    let faces = [plane([1.0, 0.0, 0.0], 1.0)];
+    for tolerance in [f64::NAN, f64::INFINITY, -1.0] {
+        assert_eq!(
+            limiting_face_within(&faces, [f64::NAN; 3], tolerance),
+            Err(PlaneError::InvalidTolerance)
         );
     }
 }
