@@ -7,6 +7,7 @@ use crate::{predict_states, LinearModel, PredictionError};
 pub enum ReferenceError {
     Prediction(PredictionError),
     ReferenceCountMismatch,
+    NonFiniteReference,
 }
 
 /// Predicted state minus reference, for each stage and for the terminal target.
@@ -34,10 +35,14 @@ pub fn reference_errors<const NX: usize, const NU: usize, const CAPACITY: usize>
     if references.len() != models.len() {
         return Err(ReferenceError::ReferenceCountMismatch);
     }
+    let mut values = references.iter().chain([terminal]).flat_map(|r| r.data);
+    if !values.all(|[value]| value.is_finite()) {
+        return Err(ReferenceError::NonFiniteReference);
+    }
     let mut terminal_error = stages[models.len() - 1];
-    subtract(&mut terminal_error, terminal);
+    subtract(&mut terminal_error, terminal)?;
     for (state, reference) in stages.iter_mut().zip(references) {
-        subtract(state, reference);
+        subtract(state, reference)?;
     }
     Ok(ReferenceErrors {
         stages,
@@ -45,8 +50,15 @@ pub fn reference_errors<const NX: usize, const NU: usize, const CAPACITY: usize>
     })
 }
 
-fn subtract<const NX: usize>(state: &mut ColVec<NX>, reference: &ColVec<NX>) {
+fn subtract<const NX: usize>(
+    state: &mut ColVec<NX>,
+    reference: &ColVec<NX>,
+) -> Result<(), ReferenceError> {
     for ([value], [target]) in state.data.iter_mut().zip(reference.data) {
         *value -= target;
+        if !value.is_finite() {
+            return Err(ReferenceError::Prediction(PredictionError::NonFinite));
+        }
     }
+    Ok(())
 }
