@@ -256,3 +256,17 @@ fn face_keeps_the_flatness_limit_when_a_squared_edge_underflows() {
     let sliver = face_from_origin(vec3(1e150, 0.0, 0.0), vec3(1e-170, 1e-185, 0.0));
     assert_eq!(sliver, Err(PolytopeError::DegenerateFace));
 }
+
+#[test]
+fn face_flatness_does_not_depend_on_the_corner_order() {
+    let (p0, p1) = (vec3(0.0, 0.0, 0.0), vec3(1.0, 0.0, 0.0));
+    let orders = |p2| [[p0, p1, p2], [p1, p2, p0], [p2, p0, p1]];
+    for [a, b, c] in orders(vec3(0.0, 1e-13, 0.0)) {
+        let refused = Face::through(&a, &b, &c, [0, 1, 2]);
+        assert_eq!(refused, Err(PolytopeError::DegenerateFace));
+    }
+    for [a, b, c] in orders(vec3(0.0, 1e-11, 0.0)) {
+        let face = Face::through(&a, &b, &c, [0, 1, 2]).unwrap();
+        assert_eq!(face.normal, vec3(0.0, 0.0, 1.0));
+    }
+}
