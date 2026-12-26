@@ -74,6 +74,7 @@ pub fn axis_nodes(lower: f64, upper: f64, spacing: f64) -> Result<usize, GridErr
 #[derive(Clone, Debug, PartialEq)]
 pub struct Grid {
     lower: Vec<f64>,
+    upper: Vec<f64>,
     spacing: Vec<f64>,
     counts: Vec<usize>,
     cells: usize,
@@ -106,6 +107,7 @@ impl Grid {
         }
         Ok(Self {
             lower: lower.to_vec(),
+            upper: upper.to_vec(),
             spacing: spacing.to_vec(),
             counts,
             cells,
@@ -120,6 +122,12 @@ impl Grid {
     /// Returns the number of axes.
     pub fn dimension(&self) -> usize {
         self.counts.len()
+    }
+
+    /// Configured lower bound, upper bound, spacing and node count of one axis.
+    pub(crate) fn axis(&self, axis: usize) -> (f64, f64, f64, usize) {
+        let (lower, upper) = (self.lower[axis], self.upper[axis]);
+        (lower, upper, self.spacing[axis], self.counts[axis])
     }
 
     /// Maps a linear index to the corresponding node, last axis fastest.
