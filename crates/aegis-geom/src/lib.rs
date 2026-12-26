@@ -10,7 +10,7 @@ mod support;
 mod witness;
 
 pub use gjk::{gjk_distance, GjkError, GjkOutcome, GjkStop};
-pub use polytope::{Face, PolytopeError};
+pub use polytope::{Face, Polytope, PolytopeError};
 pub use simplex::{reduce_simplex, ClosestFeature, Simplex, SimplexError};
 pub use support::{ConvexShape, Hull, OrientedBox, Sphere, SupportError};
 pub use witness::{minkowski_support, MinkowskiSupport, SupportWitness, SupportWitnessMap};
