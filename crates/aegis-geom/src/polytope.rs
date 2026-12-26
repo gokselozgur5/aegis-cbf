@@ -40,13 +40,22 @@ fn sub(left: &ColVec<3>, right: &ColVec<3>) -> ColVec<3> {
     result
 }
 
+/// Euclidean length, rescaled when the squared length would underflow.
 fn length(vector: &ColVec<3>) -> Result<f64, PolytopeError> {
     let squared = dot(vector, vector).map_err(|_| PolytopeError::NonFiniteResult)?;
-    Ok(if squared > 0.0 {
-        positive_sqrt(squared)
-    } else {
-        0.0
-    })
+    if squared >= f64::MIN_POSITIVE {
+        return Ok(positive_sqrt(squared));
+    }
+    let values = vector.data.iter();
+    let largest = values.fold(0.0, |most: f64, [value]| most.max(value.abs()));
+    if largest == 0.0 {
+        return Ok(0.0);
+    }
+    let scaled = Mat {
+        data: vector.data.map(|[value]| [value / largest]),
+    };
+    let squared = dot(&scaled, &scaled).map_err(|_| PolytopeError::NonFiniteResult)?;
+    Ok(largest * positive_sqrt(squared))
 }
 
 impl Face {
