@@ -37,7 +37,14 @@ impl fmt::Display for RefineError {
     }
 }
 
-impl Error for RefineError {}
+impl Error for RefineError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::Grid(error) => Some(error),
+            _ => None,
+        }
+    }
+}
 
 impl From<GridError> for RefineError {
     fn from(error: GridError) -> Self {

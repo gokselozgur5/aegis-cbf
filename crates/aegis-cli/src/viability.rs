@@ -34,7 +34,14 @@ impl fmt::Display for ViabilityError {
     }
 }
 
-impl Error for ViabilityError {}
+impl Error for ViabilityError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::Grid(error) => Some(error),
+            _ => None,
+        }
+    }
+}
 
 fn check_inputs<A>(grid: &Grid, set: &[bool], actions: &[A]) -> Result<(), ViabilityError> {
     if set.len() != grid.cell_count() {
@@ -248,7 +255,14 @@ impl fmt::Display for ResumeError {
     }
 }
 
-impl Error for ResumeError {}
+impl Error for ResumeError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::Viability(error) => Some(error),
+            _ => None,
+        }
+    }
+}
 
 /// An iteration held in memory with the discretization that produced it.
 ///
