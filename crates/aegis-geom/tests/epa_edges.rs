@@ -1,8 +1,25 @@
-use aegis_geom::{order_horizon, PolytopeError};
+use aegis_geom::{order_horizon, Polytope, PolytopeError};
+use aegis_linalg::{ColVec, Mat};
 
 const BROKEN: Result<(), PolytopeError> = Err(PolytopeError::InconsistentSurface);
 
-ed_cycle() {
+fn point(x: f64, y: f64, z: f64) -> ColVec<3> {
+    Mat {
+        data: [[x], [y], [z]],
+    }
+}
+
+fn tetrahedron<const F: usize>() -> Result<Polytope<5, F>, PolytopeError> {
+    Polytope::from_tetrahedron([
+        point(0.0, 0.0, 0.0),
+        point(1.0, 0.0, 0.0),
+        point(0.0, 1.0, 0.0),
+        point(0.0, 0.0, 1.0),
+    ])
+}
+
+#[test]
+fn any_input_order_gives_the_oriented_cycle() {
     let [a, b, c] = [(0, 1), (1, 2), (2, 0)];
     let orders = [
         [a, b, c],
@@ -42,4 +59,24 @@ fn repeated_edges_and_open_chains_are_refused() {
 fn a_loop_touching_itself_is_refused() {
     let mut edges = [(0, 1), (1, 2), (2, 0), (0, 3), (3, 4), (4, 0)];
     assert_eq!(order_horizon(&mut edges), BROKEN);
+}
+
+#[test]
+fn one_visible_face_is_replaced_by_three() -> Result<(), PolytopeError> {
+    let mut body = tetrahedron::<8>()?;
+    body.expand(point(0.4, 0.4, 0.4))?;
+    let faces = body.faces();
+    let new = faces.iter().filter(|face| face.vertices.contains(&4));
+    assert_eq!((faces.len(), new.count()), (6, 3));
+    Ok(())
+}
+
+#[test]
+fn three_visible_faces_leave_four() -> Result<(), PolytopeError> {
+    let mut body = tetrahedron::<8>()?;
+    body.expand(point(-1.0, -1.0, -1.0))?;
+    let faces = body.faces();
+    let new = faces.iter().filter(|face| face.vertices.contains(&4));
+    assert_eq!((faces.len(), new.count()), (4, 3));
+    Ok(())
 }
