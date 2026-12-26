@@ -36,6 +36,9 @@ impl<const N: usize> UnitRow<N> {
         if !original.is_finite() {
             return Err(RowError::Overflow);
         }
+        if original == 0.0 && normalized != 0.0 {
+            return Err(RowError::PrecisionLoss);
+        }
         Ok(original)
     }
 }
@@ -58,10 +61,15 @@ pub fn normalize_row<const N: usize>(a: &Mat<1, N>, b: f64) -> Result<UnitRow<N>
     if !scale.is_finite() || !bound.is_finite() {
         return Err(RowError::Overflow);
     }
+    let unit = ratios.map(|ratio| ratio / length);
+    // A subnormal scale can be far from the true norm.
+    let rounded = (scale / largest / length - 1.0).abs() > 4.0 * f64::EPSILON;
+    let lost = |(scaled, original)| scaled == 0.0 && original != 0.0;
+    if rounded || lost((bound, b)) || unit.into_iter().zip(row).any(lost) {
+        return Err(RowError::PrecisionLoss);
+    }
     Ok(UnitRow {
-        a: Mat {
-            data: [ratios.map(|ratio| ratio / length)],
-        },
+        a: Mat { data: [unit] },
         b: bound,
         scale,
     })
