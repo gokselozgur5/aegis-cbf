@@ -484,3 +484,27 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Records `sets` different one-row working sets, then the first one again.
+    fn revisit(sets: usize) -> Option<CycleReport> {
+        let mut log = CycleLog::<18>::new();
+        for row in (0..sets).chain([0]) {
+            log.record(core::array::from_fn(|member| member == row), 0.0);
+        }
+        log.first
+    }
+
+    #[test]
+    fn window_keeps_exactly_sixteen_transitions() {
+        let kept = CycleReport {
+            step: 16,
+            first_visit: 0,
+        };
+        assert_eq!(revisit(16), Some(kept));
+        assert_eq!(revisit(17), None);
+    }
+}
