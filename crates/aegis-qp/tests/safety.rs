@@ -22,21 +22,17 @@ fn dependencies(manifest: &str) -> Vec<&str> {
 }
 
 /// Returns the crate that the root manifest renames for its members.
+///
+/// The root has no `[package]` table, so a `package` key next to a crate name is a rename.
 fn renamed_in_workspace(root: &str) -> Option<&str> {
-    let mut section = "";
-    for line in root.lines() {
+    root.lines().find_map(|line| {
         let line = line.split('#').next().unwrap_or_default().trim();
-        if line.starts_with('[') {
-            section = line;
+        let mut words = line.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-'));
+        if line.starts_with('[') || !words.any(|word| word == "package") {
+            return None;
         }
-        if section.starts_with("[workspace.dependencies") && line.contains("package") {
-            let mut words = line.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-'));
-            if let Some(name) = words.find(|word| word.starts_with("aegis-")) {
-                return Some(name);
-            }
-        }
-    }
-    None
+        words.find(|word| word.starts_with("aegis-"))
+    })
 }
 
 /// Returns the first policy violation of one crate, naming the crate.
