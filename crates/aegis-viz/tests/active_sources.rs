@@ -111,3 +111,29 @@ fn margin_is_signed_and_positive_inside() {
     assert_eq!(at(f64::NAN, 0.5), None);
     assert_eq!(at(0.25, f64::NAN), None);
 }
+
+#[test]
+fn face_and_margin_follow_the_row_identifier() {
+    let mut rows = cube_rows();
+    let volume = clip_halfspaces(&rows).unwrap();
+    let selected = Selection::select(&volume, &IDS, face_of(&volume, 1)).unwrap();
+
+    let order = [4, 3, 0, 5, 2, 1];
+    let shuffled: Vec<_> = order.iter().map(|&i| rows[i]).collect();
+    let ids: Vec<_> = order.iter().map(|&i| IDS[i]).collect();
+    let reordered = clip_halfspaces(&shuffled).unwrap();
+    let face = selected.face(&reordered, &ids).unwrap();
+    assert_eq!(ids[face.halfspace_index], 10);
+    for (x, expected) in [(0.25, 0.75), (1.0, 0.0), (1.5, -0.5)] {
+        let margin = selected.margin(&reordered, &ids, [x, 0.5, 0.5]);
+        assert_eq!(margin, Some(expected));
+    }
+
+    // A seventh row keeps the cube closed while row 10 moves outside it.
+    rows.push(rows[1]);
+    rows[1].offset = 2.0;
+    let ids = [70, 10, 20, 30, 40, 50, 60];
+    let replaced = clip_halfspaces(&rows).unwrap();
+    assert_eq!(selected.face(&replaced, &ids), None);
+    assert_eq!(selected.margin(&replaced, &ids, [0.5; 3]), None);
+}
