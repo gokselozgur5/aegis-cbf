@@ -1,5 +1,6 @@
 use aegis_cli::grid::Grid;
 use aegis_cli::refine::{compare, RefineError, Refinement, UnsafeCause};
+use aegis_cli::viability::unsafe_causes;
 
 fn line(spacing: f64) -> Grid {
     Grid::new(&[0.0], &[2.0], &[spacing]).unwrap()
@@ -130,4 +131,36 @@ fn coarse_node_missing_from_the_fine_grid_is_reported() {
     let report = all_safe([0.0, 0.6, 0.3], [0.0, 0.6, 0.1]).unwrap();
     assert_eq!(report.shared, 2);
     assert_eq!(report.unmatched, [2]);
+}
+
+fn shifted(x: &[f64], offset: &f64) -> Vec<f64> {
+    vec![x[0] + offset]
+}
+
+#[test]
+fn unsafe_cause_is_set_only_when_every_action_leaves_the_bounds() {
+    let causes = |set: [bool; 3], actions: &[f64]| {
+        unsafe_causes(&line(1.0), &set, actions, shifted).unwrap()
+    };
+    let out = Some(UnsafeCause::OutOfDomain);
+    assert_eq!(causes([true, true, false], &[1.0]), [None, None, out]);
+    assert_eq!(causes([false, true, true], &[0.5]), [None; 3]);
+    assert_eq!(causes([true, true, false], &[1.0, -1.0]), [None; 3]);
+}
+
+#[test]
+fn no_actions_is_missing_control_outside_the_set() {
+    let causes = unsafe_causes(&line(1.0), &[false, true, false], &[], shifted);
+    let missing = Some(UnsafeCause::MissingControl);
+    assert_eq!(causes.unwrap(), [missing, None, missing]);
+}
+
+#[test]
+fn derived_causes_are_accepted_by_compare() {
+    let fine = [true, true, true, true, false];
+    let causes = unsafe_causes(&line(0.5), &fine, &[0.5], shifted).unwrap();
+    let report = compare(&line(1.0), &[true; 3], &line(0.5), &fine, &causes).unwrap();
+    assert_eq!(report.out_of_domain.len(), 1);
+    assert_eq!(report.out_of_domain[0].fine, 4);
+    assert!(report.resolution.is_empty());
 }
