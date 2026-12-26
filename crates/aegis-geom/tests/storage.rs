@@ -103,3 +103,28 @@ fn bounded_queries_do_not_allocate() {
     assert!(small <= 512, "Polytope<4, 8> grew to {small} bytes");
     assert!(large <= 7_680, "Polytope<64, 124> grew to {large} bytes");
 }
+
+#[test]
+fn exhausted_slots_give_a_bounded_refusal() {
+    let corners = [
+        vec3(1.0, 1.0, 1.0),
+        vec3(1.0, -1.0, -1.0),
+        vec3(-1.0, 1.0, -1.0),
+        vec3(-1.0, -1.0, 1.0),
+    ];
+    // Sees one face only, so the result needs five vertices and six faces.
+    let outside = vec3(-1.0, -1.0, -1.0);
+
+    let start = Polytope::<5, 4>::from_tetrahedron(corners).unwrap();
+    let mut body = start;
+    let mut refused = 0;
+    let heap = allocations(|| {
+        for _ in 0..SAMPLES {
+            let result = body.expand(black_box(outside));
+            refused += usize::from(result == Err(PolytopeError::FaceCapacity));
+        }
+    });
+    assert_eq!((refused, heap), (SAMPLES, 0));
+    assert_eq!((body.vertices().len(), body.faces().len()), (4, 4));
+    assert_eq!(body, start);
+}
