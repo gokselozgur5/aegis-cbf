@@ -133,11 +133,12 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
     /// `cycle` is cleared, then set only with `IterationLimitReached`, to the
     /// first working set seen again without a strictly lower objective. Steps
     /// are zero-based accepted transitions, within the last 16. The comparison
-    /// is that of [`CycleTrace::record`] on the objective change from the
-    /// phase-one point, with no tolerance, so a stall that rounds strictly
-    /// lower is not reported. It is not valid for offsets near 1e160, where the
-    /// change overflows, or for a last correction below the rounding of the
-    /// change. A NaN change is never recorded and turns exhaustion into
+    /// is on the change since the earlier visit, summed over the transitions
+    /// accepted after it, with no tolerance, so a stall that rounds strictly
+    /// lower is not reported. Each change and sum is rounded in `f64`, so a
+    /// small decrease can still be lost inside one transition or beside much
+    /// larger changes of both signs. A sum that is NaN is not reported. A NaN
+    /// change is never recorded and turns exhaustion into
     /// `Certificate(NonFiniteInput)`.
     pub fn solve_active_set_with_trace_and_cycle_in(
         &self,
