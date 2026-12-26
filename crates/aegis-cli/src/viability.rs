@@ -166,3 +166,31 @@ pub fn iterate_viability<A>(
         status: ViabilityStatus::LimitReached,
     })
 }
+
+/// Maximum number of actions one checkpoint stores.
+pub const MAX_CHECKPOINT_ACTIONS: usize = 4096;
+
+/// Failure to take or resume a checkpoint.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ResumeError {
+    GridMismatch,
+    ActionsMismatch,
+    TooManyActions { actual: usize },
+    Viability(ViabilityError),
+}
+
+impl fmt::Display for ResumeError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::GridMismatch => f.write_str("grid differs from the checkpoint grid"),
+            Self::ActionsMismatch => f.write_str("actions differ from the checkpoint actions"),
+            Self::TooManyActions { actual } => write!(
+                f,
+                "expected at most {MAX_CHECKPOINT_ACTIONS} actions, found {actual}"
+            ),
+            Self::Viability(error) => error.fmt(f),
+        }
+    }
+}
+
+impl Error for ResumeError {}
