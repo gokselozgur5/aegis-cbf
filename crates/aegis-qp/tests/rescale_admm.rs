@@ -95,3 +95,45 @@ fn refactorizations_stop_at_the_configured_limit() {
     assert_eq!(count(2), 2);
     assert_eq!(count(0), 0);
 }
+
+#[test]
+fn penalty_changes_leave_unused_rows_alone() {
+    let problem = QpProblem {
+        h: col(2.0),
+        c: col(-3.0),
+        a: Mat {
+            data: [[2.0], [0.0]],
+        },
+        b: Mat {
+            data: [[1.0], [0.0]],
+        },
+        active_rows: 1,
+    };
+    let bounds = AdmmBounds {
+        lower: Mat {
+            data: [[f64::NEG_INFINITY], [0.0]],
+        },
+        upper: problem.b,
+    };
+    for unused in [7.0, 1e308] {
+        let initial = AdmmIterates {
+            x: col(0.0),
+            z: Mat { data: [[0.0]; 2] },
+            u: Mat {
+                data: [[0.0], [unused]],
+            },
+        };
+        let (solution, rho) = AdmmPrimal::default()
+            .solve_adaptive(
+                &problem,
+                &bounds,
+                (100.0, 0.5),
+                (1e-8, 100_000),
+                (1, 32),
+                initial,
+            )
+            .unwrap();
+        assert!(rho != 100.0);
+        assert_eq!(solution.iterates.u.data[1][0], unused);
+    }
+}
