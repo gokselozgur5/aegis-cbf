@@ -14,3 +14,5 @@ pub mod slack;
 
 pub mod correction;
 pub mod fallback;
+
+pub mod postcheck;
