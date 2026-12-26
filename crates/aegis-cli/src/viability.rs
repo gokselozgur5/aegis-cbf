@@ -3,6 +3,8 @@
 //! A successor is safe only if it is exactly a node still in the set. Points
 //! outside or between nodes are unsafe: nothing is clamped or snapped.
 
+use std::{error::Error, fmt};
+
 use crate::grid::{Grid, GridError};
 
 /// Failure to run a viability update.
@@ -12,6 +14,20 @@ pub enum ViabilityError {
     NoActions,
     Grid(GridError),
 }
+
+impl fmt::Display for ViabilityError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::SetLength { expected, actual } => {
+                write!(f, "expected {expected} set entries, found {actual}")
+            }
+            Self::NoActions => f.write_str("expected at least one action"),
+            Self::Grid(error) => error.fmt(f),
+        }
+    }
+}
+
+impl Error for ViabilityError {}
 
 fn check_inputs<A>(grid: &Grid, set: &[bool], actions: &[A]) -> Result<(), ViabilityError> {
     if set.len() != grid.cell_count() {
