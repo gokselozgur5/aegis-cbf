@@ -1,5 +1,5 @@
 use aegis_linalg::{AegisError, ColVec, Mat};
-use aegis_qp::{ConstantRowError, QpProblem};
+use aegis_qp::{ActiveSetError, ConstantRowError, QpProblem};
 
 fn problem(bounds: [f64; 3]) -> QpProblem<2, 3> {
     QpProblem {
@@ -50,6 +50,26 @@ fn rejects_invalid_input_before_classification() {
     assert_eq!(
         qp.classify_constant_rows(),
         Err(ConstantRowError::Input(
+            AegisError::ActiveRowCapacityExceeded
+        ))
+    );
+}
+
+#[test]
+fn solver_names_the_original_row_of_an_impossible_bound() {
+    assert_eq!(
+        problem([1.0, 2.0, -1.0]).solve_active_set(0, 8),
+        Err(ActiveSetError::ConstantRowInfeasible { row: 2 })
+    );
+}
+
+#[test]
+fn solver_keeps_reporting_invalid_input_as_a_start_failure() {
+    let mut qp = problem([-1.0, 2.0, 1.0]);
+    qp.active_rows = 4;
+    assert_eq!(
+        qp.solve_active_set(0, 8),
+        Err(ActiveSetError::FeasibleStart(
             AegisError::ActiveRowCapacityExceeded
         ))
     );
