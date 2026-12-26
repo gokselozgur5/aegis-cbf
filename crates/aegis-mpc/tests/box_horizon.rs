@@ -1,5 +1,5 @@
 use aegis_linalg::Mat;
-use aegis_mpc::{BoxBounds, LinearModel, PredictionMap};
+use aegis_mpc::{predict_states, BoxBounds, LinearModel, PredictionMap, SparseHorizon};
 
 fn scalar(value: f64) -> Mat<1, 1> {
     Mat { data: [[value]] }
@@ -28,6 +28,15 @@ fn violations([u0, u1]: [f64; 2]) -> Vec<Row> {
         offset: scalar(0.0),
     };
     let (x1, x2) = (u0, u0 + u1);
+    let states = [scalar(x1), scalar(x2)];
+    let controls = [scalar(u0), scalar(u1)];
+
+    let sparse = SparseHorizon::<1, 1, 2>::new(&scalar(0.0), &[model; 2]).unwrap();
+    let residuals = sparse.residuals(&states, &controls).unwrap();
+    assert_eq!(residuals, [scalar(0.0); 2]);
+    let predicted: [Mat<1, 1>; 2] = predict_states(&scalar(0.0), &[model; 2], &controls).unwrap();
+    assert_eq!(predicted, states);
+
     let slack = [
         1.5 - x1,
         x1 + 10.0,
