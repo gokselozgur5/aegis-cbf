@@ -5,6 +5,7 @@ mod active;
 mod admm;
 mod blockers;
 mod constant_rows;
+mod constraint_map;
 mod cycle_trace;
 mod direction;
 mod equilibrate;
@@ -26,6 +27,7 @@ pub use active::{ActiveSetError, ActiveSetSolution, ActiveSetStep, ActiveSetWork
 pub use admm::AdmmPrimal;
 pub use blockers::{BlockingStep, BlockingStepError};
 pub use constant_rows::{ConstantRowError, RowClasses};
+pub use constraint_map::{remap_multipliers, RemapError};
 pub use cycle_trace::{CycleReport, CycleTrace, CycleTraceError};
 pub use direction::{DirectionError, SearchDirection};
 pub use equilibrate::Equilibrated;
