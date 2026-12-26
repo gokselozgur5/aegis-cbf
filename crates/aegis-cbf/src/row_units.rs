@@ -5,11 +5,11 @@ use aegis_linalg::Mat;
 /// Failure to normalize a row `a * u <= b`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RowError {
-    /// A coefficient or the bound is NaN or infinite.
+    /// A coefficient, bound or residual is NaN or infinite.
     NonFiniteInput,
     /// Every coefficient is zero, so the row has no direction.
     ZeroRow,
-    /// The scale or the normalized bound overflows `f64`.
+    /// The scale, normalized bound or converted residual overflows `f64`.
     Overflow,
 }
 
@@ -22,6 +22,20 @@ pub struct UnitRow<const N: usize> {
     pub b: f64,
     /// Euclidean norm of the original control row.
     pub scale: f64,
+}
+
+impl<const N: usize> UnitRow<N> {
+    /// Converts a residual of this row, such as `b - a * u`, to original units.
+    pub fn original_residual(&self, normalized: f64) -> Result<f64, RowError> {
+        if !normalized.is_finite() {
+            return Err(RowError::NonFiniteInput);
+        }
+        let original = normalized * self.scale;
+        if !original.is_finite() {
+            return Err(RowError::Overflow);
+        }
+        Ok(original)
+    }
 }
 
 /// Divides the row and its bound by the Euclidean norm of the row.
