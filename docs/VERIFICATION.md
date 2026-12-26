@@ -34,15 +34,28 @@ Every numerical, geometric, or safety-invariant defect follows an immutable two-
 
 ## 4. Embedded `#![no_std]` & Continuous Integration Gates
 
-Every pull request targeting `main` must pass all five automated gates before merge:
+Every pull request targeting `main` must pass all the gates below before merge, as defined in `.github/workflows/ci.yml`.
+
+The `#[repr(C)]` size and alignment assertions and the null-pointer boundary checks of `aegis-ffi` run within both workspace test gates.
 
 | CI Stage | Command / Target | Pass Criterion |
 | :--- | :--- | :--- |
-| Formatting Gate | `cargo fmt --all -- --check` | Zero formatting diffs across workspace crates. |
-| Strict Lint Gate | `cargo clippy --workspace --all-targets -- -D warnings` | Zero compiler or Clippy warnings; `#![forbid(unsafe_code)]` intact in core crates. |
-| Host Mathematical Suite | `cargo test --workspace` | 100% pass across unit, KKT residual, GJK/EPA gradient, and Monte Carlo invariance tests. |
+| Offline Mower Challenge | `python3 -B -m unittest discover -s examples/mower_challenge -v` | All discovered Python tests pass. |
+| Formatting Gate | `cargo +stable fmt --all -- --check` | Zero formatting diffs across workspace crates. |
+| Strict Lint Gate | `cargo +stable clippy --workspace --all-targets -- -D warnings` | Zero compiler or Clippy warnings; `#![forbid(unsafe_code)]` intact in core crates. |
+| Host Mathematical Suite | `cargo +stable test --workspace` | 100% pass across unit, KKT residual, GJK/EPA gradient, and Monte Carlo invariance tests. |
+| Release Workspace Suite | `cargo +stable test --workspace --release` | The workspace tests also pass with release optimizations. |
+| No-Panic Corpus (Debug) | `cargo +stable test -p aegis-cbf --test no_panic` | The versioned numerical corpus returns the expected typed outcomes without panics. |
+| No-Panic Corpus (Release) | `cargo +stable test -p aegis-cbf --test no_panic --release` | The same corpus passes with release optimizations. |
 | Bare-Metal `no_std` Gate | `cargo +stable check --target thumbv7em-none-eabihf --no-default-features -p aegis-linalg -p aegis-qp -p aegis-cbf -p aegis-mpc -p aegis-geom -p aegis-envelopes -p aegis-ffi` | Zero `std` or `alloc` leakage on ARM Cortex-M4F/M7F FPU targets. |
-| C-ABI Header & Layout Gate | `cargo test -p aegis-ffi` | `#[repr(C)]` struct size/alignment assertions and null-pointer boundary safety checks pass (`v0.4.0+`). |
+| Mower Guard Example Tests | `cargo +stable test -p aegis-cli --example mower_guard` | The Rust guard example tests pass. |
+| Mower Guard Example Build | `cargo +stable build -p aegis-cli --example mower_guard --target-dir target` | The guard binary used by the next two gates builds. |
+| Mower Guard Comparison | `python3 -B examples/mower_challenge/test_approaches.py target/debug/examples/mower_guard` | The Python CLI reports the expected decisions when using the Rust guard. |
+| Foxglove MCAP Replay (optional feature) | `"$foxglove_python" -B examples/mower_challenge/test_foxglove_replay.py --rust-guard target/debug/examples/mower_guard` | The replay tests pass and the recording holds the Rust guard veto; `$foxglove_python` is a virtual environment with `requirements-foxglove.txt` installed. |
+| QP Reproducibility Traces | `cargo +stable test -p aegis-qp --test repro_manifest -- --nocapture` | Repeated solver traces match, and the target, fixture hash and trace are printed to the log. |
+| ARM FFI Archive Build | `cargo +stable build -p aegis-ffi --release --target thumbv7em-none-eabihf --lib --target-dir target` | The FFI library builds for the ARM target. |
+| ARM FFI Archive Symbols | `cargo +stable test -p aegis-ffi --test symbols -- --ignored` | The archive exports `aegis_shield_step` and references no heap or `std` symbols. |
+| ARM FFI Linked Image Symbols | `AEGIS_ARM_ARTIFACT="$arm_image" cargo +stable test -p aegis-ffi --test symbols -- --ignored` | The linked image passes the same scan; the same CI step also requires zero undefined symbols. |
 
 ## 5. Benchmark & Execution-Bound Telemetry (`v0.4.0`..`v1.0.0`)
 
