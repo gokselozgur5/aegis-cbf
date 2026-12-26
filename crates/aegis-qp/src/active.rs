@@ -1,6 +1,6 @@
 use crate::{
-    BlockingStepError, ConstantRowError, CycleReport, CycleTrace, DirectionError, KktResiduals,
-    ReleaseError, WarmStartError,
+    BlockingStepError, ConstantRowError, CycleReport, DirectionError, KktResiduals, ReleaseError,
+    WarmStartError,
 };
 use aegis_linalg::{AegisError, ColVec};
 
@@ -160,16 +160,41 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
         *primal = self
             .feasible_start(phase_one_budget)
             .map_err(FeasibleStart)?;
-        let start = *primal;
+        let mut previous = *primal;
         let mut count = 0;
-        let mut visits = CycleTrace::<M, CYCLE_WINDOW>::new();
+        // Retained working sets, each with the objective change since its visit.
+        let mut visits = [([false; M], 0.0); CYCLE_WINDOW];
+        let (mut len, mut step) = (0, 0);
         let (mut first, mut nan) = (None, false);
-        let mut record = |x: &ColVec<N>, set: &[usize]| {
-            match visits.record(set, self.objective_change(&start, x)) {
-                Ok(report) => first = first.or(report),
-                // Working rows are always in range, so only NaN is rejected.
-                Err(_) => nan = true,
+        let mut record = |x: &ColVec<N>, rows: &[usize]| {
+            let change = self.objective_change(&previous, x);
+            previous = *x;
+            if change.is_nan() {
+                nan = true;
+                return;
             }
+            let mut set = [false; M];
+            for &row in rows {
+                if let Some(member) = set.get_mut(row) {
+                    *member = true;
+                }
+            }
+            for (_, sum) in &mut visits[..len] {
+                *sum += change;
+            }
+            let stalled = |&(seen, sum): &([bool; M], f64)| seen == set && sum >= 0.0;
+            first = first.or_else(|| {
+                let slot = visits[..len].iter().position(stalled)?;
+                let first_visit = step - len + slot;
+                Some(CycleReport { step, first_visit })
+            });
+            if len == CYCLE_WINDOW {
+                visits.rotate_left(1);
+                len -= 1;
+            }
+            visits[len] = (set, 0.0);
+            len += 1;
+            step += 1;
         };
         for _ in 0..max_iter {
             let active = &rows[..count];
