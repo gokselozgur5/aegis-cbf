@@ -86,6 +86,22 @@ impl KeepInPlane {
         Ok(margin)
     }
 
+    /// Returns the signed Euclidean distance from `position` to the boundary.
+    ///
+    /// The distance has the sign of the signed margin, whatever the scale of
+    /// the coefficients passed to [`KeepInPlane::new`].
+    pub fn signed_distance(&self, position: [f64; 3]) -> Result<f64, PlaneError> {
+        let margin = self.signed_margin(position)?;
+        // Infinity normalization keeps the squared norm in [1, 3].
+        let squared = dot(self.outward, self.outward);
+        let mut norm = squared;
+        for _ in 0..6 {
+            norm = 0.5 * (norm + squared / norm);
+        }
+        // The norm is below two, so a nonzero margin never rounds to zero.
+        Ok(margin / norm)
+    }
+
     /// Returns this half-space in the frame `p' = rotation * p + translation`.
     ///
     /// The rotation is row-major and must be finite, orthonormal within
