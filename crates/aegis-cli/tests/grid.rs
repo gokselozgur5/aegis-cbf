@@ -79,3 +79,23 @@ fn refuses_dimensions_whose_product_exceeds_the_storage_budget() {
         GridError::StorageBudgetExceeded
     );
 }
+
+#[test]
+fn reports_a_non_finite_coordinate_on_any_axis() {
+    let grid = Grid::new(&[0.0, 0.0], &[1.0, 1.0], &[1.0, 1.0]).unwrap();
+    for point in [[f64::NAN, 0.5], [0.5, f64::NAN], [0.5, f64::INFINITY]] {
+        assert_eq!(
+            grid.index_of(&point),
+            Err(GridError::NonFinite),
+            "{point:?}"
+        );
+    }
+    assert_eq!(grid.index_of(&[0.5, 0.5]), Err(GridError::OffGrid));
+    assert_eq!(
+        grid.index_of(&[f64::NAN]),
+        Err(GridError::Length {
+            expected: 2,
+            actual: 1
+        })
+    );
+}
