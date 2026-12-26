@@ -181,7 +181,7 @@ fn rotated_box_at_a_tiny_gap_ends_on_a_repeated_support_point() {
 }
 
 #[test]
-fn rotated_box_at_a_gap_of_1e_4_can_end_on_a_repeated_support_point() {
+fn rotated_box_at_a_gap_of_1e_4_resolves() {
     let mut right = unit_box();
     right.axes.data = [
         [
@@ -198,15 +198,16 @@ fn rotated_box_at_a_gap_of_1e_4_can_end_on_a_repeated_support_point() {
     ];
     right.center = vec3(1.006_528_764_600_241_4, 0.0, 0.0);
     for max_iter in [64, 256] {
-        assert_eq!(
-            gjk_distance(&unit_box(), &right, max_iter),
-            Ok(GjkOutcome::Unresolved(GjkStop::DuplicateSupport))
-        );
+        let outcome = gjk_distance(&unit_box(), &right, max_iter).unwrap();
+        let GjkOutcome::Separated { distance, .. } = outcome else {
+            panic!("expected separation, got {outcome:?}");
+        };
+        assert!((distance - 1e-4).abs() < 1e-9, "distance {distance}");
     }
 }
 
 #[test]
-fn nearly_face_aligned_box_can_stay_unresolved_at_a_gap_of_0_1() {
+fn nearly_face_aligned_box_resolves_at_a_gap_of_0_1() {
     let mut right = unit_box();
     right.axes.data = [
         [
@@ -227,9 +228,13 @@ fn nearly_face_aligned_box_can_stay_unresolved_at_a_gap_of_0_1() {
     ];
     right.center = vec3(1.100_741_272_149_248_7, 0.0, 0.0);
     for max_iter in [64, 256] {
-        assert_eq!(
-            gjk_distance(&unit_box(), &right, max_iter),
-            Ok(GjkOutcome::Unresolved(GjkStop::DuplicateSupport))
+        let outcome = gjk_distance(&unit_box(), &right, max_iter).unwrap();
+        let GjkOutcome::Separated { distance, .. } = outcome else {
+            panic!("expected separation, got {outcome:?}");
+        };
+        assert!(
+            (distance - 0.100_002_473_918_61).abs() < 1e-9,
+            "distance {distance}"
         );
     }
 }
