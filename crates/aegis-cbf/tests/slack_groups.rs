@@ -1,4 +1,4 @@
-use aegis_cbf::slack::{LyapunovRow, QpCoefficients};
+use aegis_cbf::slack::{LyapunovRow, QpCoefficients, SlackError};
 use aegis_linalg::Mat;
 
 // Goals `u <= -1` and `-u <= -1` conflict; the hard limit is `u <= limit`.
@@ -66,4 +66,36 @@ fn cheaper_slack_absorbs_more_deviation() {
 #[test]
 fn hard_limit_is_not_relaxed() {
     assert_close(solve(0.5), [0.5, 1.5, 0.5]);
+}
+
+const HARD: QpCoefficients<1, 2> = QpCoefficients {
+    h: Mat { data: [[1.0]] },
+    c: Mat { data: [[0.0]] },
+    a: Mat {
+        data: [[1.0], [f64::NAN]],
+    },
+    b: Mat {
+        data: [[2.0], [f64::INFINITY]],
+    },
+    active_rows: 1,
+};
+
+const GOAL: LyapunovRow<1> = LyapunovRow {
+    a: Mat { data: [[-1.0]] },
+    b: -1.0,
+};
+
+fn error(hard: QpCoefficients<1, 2>, goal: LyapunovRow<1>, weight: f64) -> Option<SlackError> {
+    hard.with_soft_rows::<2, 3, 5>([GOAL, goal], [1.0, weight])
+        .err()
+}
+
+#[test]
+fn rejects_invalid_weights_and_penalty_overflow() {
+    for weight in [0.0, -0.0, -1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert_eq!(error(HARD, GOAL, weight), Some(SlackError::InvalidWeight));
+    }
+    let overflow = Some(SlackError::PenaltyOverflow);
+    assert_eq!(error(HARD, GOAL, f64::MAX), overflow);
+    assert_eq!(error(HARD, GOAL, f64::MAX / 2.0), None);
 }
