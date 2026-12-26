@@ -33,7 +33,9 @@ pub enum GjkOutcome {
     /// The separation is zero within the touching threshold, which is 1e-9 for
     /// [`gjk_distance`] and the caller's value for
     /// [`gjk_distance_with_touching`]. Overlapping shapes also end here
-    /// because penetration depth is not computed. On curved shapes the
+    /// because penetration depth is not computed, provided the threshold is
+    /// above the rounding error, about 1e-15 times the shape size. Below it,
+    /// contact and overlap can end as `Unresolved`. On curved shapes the
     /// witnesses of a grazing contact are accurate to about 1e-5.
     Touching { left: ColVec<3>, right: ColVec<3> },
     /// No distance is available. Gaps below about 1e-6 between shapes of unit
@@ -119,6 +121,10 @@ where
 ///
 /// `touching` is a length in the unit of the shapes. A separation at or below
 /// it is reported as [`GjkOutcome::Touching`].
+///
+/// A threshold below the rounding error of the shape size, about 1e-15 times
+/// the size, can leave contact and overlap as [`GjkOutcome::Unresolved`].
+/// A threshold of 0.0 is valid but falls under this limit.
 ///
 /// # Errors
 ///
