@@ -168,14 +168,14 @@ impl Grid {
         }
         let mut index = 0usize;
         for (axis, &value) in point.iter().enumerate() {
-            let coord = ((value - self.lower[axis]) / self.spacing[axis]).round();
-            if !coord.is_finite() || coord < 0.0 || coord >= self.counts[axis] as f64 {
-                return Err(GridError::OffGrid);
-            }
-            let node = coord as usize;
-            if self.lower[axis] + node as f64 * self.spacing[axis] != value {
-                return Err(GridError::OffGrid);
-            }
+            let (lower, _, spacing, count) = self.axis(axis);
+            let coord = ((value - lower) / spacing).round();
+            // Rounding can leave the estimate one node away from the match.
+            let node = [coord - 1.0, coord, coord + 1.0]
+                .into_iter()
+                .filter(|&candidate| candidate >= 0.0 && candidate < count as f64)
+                .find(|&candidate| lower + candidate * spacing == value)
+                .ok_or(GridError::OffGrid)? as usize;
             index = index * self.counts[axis] + node;
         }
         Ok(index)
