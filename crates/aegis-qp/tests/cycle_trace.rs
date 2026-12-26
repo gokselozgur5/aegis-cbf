@@ -36,3 +36,26 @@ fn row_order_does_not_change_the_set() {
     let found = reports([(&[0, 1], 5.0), (&[1], 5.0), (&[1, 0], 6.0)]);
     assert_eq!(found, second_step_cycle());
 }
+
+#[test]
+fn a_visit_outside_the_window_is_forgotten() {
+    let mut trace = CycleTrace::<3, 2>::new();
+    for rows in [&[0], &[1], &[2], &[0]] {
+        assert_eq!(trace.record(rows, 5.0), Ok(None));
+        assert!(trace.len() <= 2);
+    }
+    let kept = CycleReport {
+        step: 4,
+        first_visit: 2,
+    };
+    assert_eq!(trace.record(&[2], 5.0), Ok(Some(kept)));
+    assert_eq!(trace.len(), 2);
+}
+
+#[test]
+fn zero_capacity_retains_nothing() {
+    let mut trace = CycleTrace::<1, 0>::default();
+    assert_eq!(trace.record(&[0], 5.0), Ok(None));
+    assert_eq!(trace.record(&[0], 5.0), Ok(None));
+    assert!(trace.is_empty());
+}

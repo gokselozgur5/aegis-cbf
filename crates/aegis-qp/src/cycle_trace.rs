@@ -71,3 +71,15 @@ impl<const M: usize, const CAP: usize> CycleTrace<M, CAP> {
         Ok(report)
     }
 }
+
+impl<const M: usize, const CAP: usize> CycleTrace<M, CAP> {
+    /// Number of retained records, never more than `CAP`.
+    pub const fn len(&self) -> usize {
+        self.len
+    }
+
+    /// Whether no record is retained.
+    pub const fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+}
