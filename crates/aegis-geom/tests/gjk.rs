@@ -267,3 +267,50 @@ fn nearly_aligned_box_can_reach_the_iteration_bound_at_a_gap_of_10() {
         );
     }
 }
+
+/// Distance from the right box corner with the lowest x to the unit box.
+fn corner_distance(right: &OrientedBox) -> f64 {
+    let axes = right.axes.data;
+    let sq: f64 = (0..3)
+        .map(|row| {
+            let reach: f64 = (0..3)
+                .map(|col| -axes[0][col].signum() * axes[row][col])
+                .sum();
+            let corner = right.center.data[row][0] + 0.5 * reach;
+            (corner.abs() - 0.5).max(0.0).powi(2)
+        })
+        .sum();
+    sq.sqrt()
+}
+
+#[test]
+fn tilted_box_resolves_at_a_gap_of_1e_3() {
+    let mut right = unit_box();
+    right.axes.data = [
+        [
+            0.999_968_361_785_589_7,
+            -0.002_703_281_511_610_49,
+            -0.007_481_155_560_576_051_5,
+        ],
+        [
+            0.002_741_193_642_627_406_4,
+            0.999_983_430_472_105_3,
+            0.005_062_078_491_482_941,
+        ],
+        [
+            0.007_467_347_378_163_96,
+            -0.005_082_425_632_441_662,
+            0.999_959_203_004_214_8,
+        ],
+    ];
+    right.center = vec3(1.006_076_399_430_985_8, 0.0, 0.0);
+    let outcome = gjk_distance(&unit_box(), &right, 64).unwrap();
+    let GjkOutcome::Separated { distance, .. } = outcome else {
+        panic!("expected separation, got {outcome:?}");
+    };
+    let upper = corner_distance(&right);
+    assert!(
+        distance > 1e-3 - 1e-9 && distance < upper + 1e-9,
+        "distance {distance} above {upper}"
+    );
+}
