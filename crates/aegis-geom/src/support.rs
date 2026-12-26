@@ -90,7 +90,7 @@ pub(crate) fn column(matrix: &Mat<3, 3>, index: usize) -> ColVec<3> {
     }
 }
 
-fn positive_sqrt(value: f64) -> f64 {
+pub(crate) fn positive_sqrt(value: f64) -> f64 {
     const SCALE: f64 = (1u64 << 54) as f64;
     let (scaled, correction) = if value < f64::MIN_POSITIVE {
         (value * SCALE, (1u64 << 27) as f64)
