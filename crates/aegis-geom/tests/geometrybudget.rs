@@ -1,5 +1,6 @@
 use aegis_geom::{gjk_distance, gjk_distance_bound, DistanceBound, GjkOutcome, GjkStop};
-use aegis_geom::{OrientedBox, Sphere, SupportError, SupportWitness, SupportWitnessMap};
+use aegis_geom::{OrientedBox, Polytope, PolytopeError, Sphere};
+use aegis_geom::{SupportError, SupportWitness, SupportWitnessMap};
 use aegis_linalg::{ColVec, Mat};
 use std::cell::Cell;
 
@@ -94,4 +95,39 @@ fn distance_bound_adds_six_fixed_requests() {
             "exact contact, max_iter {max_iter}: {calls:?} calls, {bound:?}"
         );
     }
+}
+
+/// Grows a tetrahedron by four outside points, counting faces after each step.
+fn grow<const F: usize>(steps: usize) -> Polytope<8, F> {
+    let at = |signs: [f64; 3], size: f64| Mat {
+        data: signs.map(|sign| [sign * size]),
+    };
+    let start = [[1., 1., 1.], [1., -1., -1.], [-1., 1., -1.], [-1., -1., 1.]];
+    let added = [[-1., -1., -1.], [1., 1., -1.], [1., -1., 1.], [-1., 1., 1.]];
+    let mut body = Polytope::<8, F>::from_tetrahedron(start.map(|signs| at(signs, 1.0))).unwrap();
+    for (step, signs) in added.into_iter().take(steps).enumerate() {
+        let point = at(signs, 1.5);
+        assert_eq!(body.expand(point), Ok(()), "step {step}: {point:?}");
+        let counts = (body.vertices().len(), body.faces().len());
+        assert_eq!(counts, (step + 5, 2 * step + 6), "step {step}: {point:?}");
+    }
+    body
+}
+
+fn assert_refused<const F: usize>(mut body: Polytope<8, F>, point: [f64; 3], error: PolytopeError) {
+    let before = body;
+    let point = Mat {
+        data: point.map(|value| [value]),
+    };
+    assert_eq!(body.expand(point), Err(error), "{point:?}");
+    assert_eq!(body, before, "{point:?}");
+}
+
+#[test]
+fn expansions_fill_the_fixed_capacities_and_no_more() {
+    let full = grow::<12>(4);
+    assert_eq!((full.vertices().len(), full.faces().len()), (8, 12));
+    assert_refused(full, [3.0, 0.0, 0.0], PolytopeError::VertexCapacity);
+    // Ten face slots hold three steps; the fourth needs twelve.
+    assert_refused(grow::<10>(3), [-1.5, 1.5, 1.5], PolytopeError::FaceCapacity);
 }
