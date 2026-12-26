@@ -25,6 +25,8 @@ pub enum PlaneError {
     NonFiniteTransform,
     /// The matrix is not orthonormal with a positive determinant.
     NotRotation,
+    /// The tie tolerance is NaN, infinite or negative.
+    InvalidTolerance,
 }
 
 /// The half-space defined by an outward normal and an upper offset.
