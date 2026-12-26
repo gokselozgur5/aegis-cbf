@@ -13,5 +13,6 @@ pub mod neighbor_delta;
 pub mod neighbors;
 pub mod pair_report;
 pub mod planes;
+pub mod poly_margin;
 pub mod share;
 pub mod slew;
