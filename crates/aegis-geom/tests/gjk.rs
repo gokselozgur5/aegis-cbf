@@ -166,3 +166,16 @@ fn sphere_pair_at_gap_1e_3_needs_more_than_64_iterations() {
     };
     assert!((distance - 1e-3).abs() < 1e-9, "distance {distance}");
 }
+
+#[test]
+fn rotated_box_at_a_tiny_gap_ends_on_a_repeated_support_point() {
+    let mut right = unit_box();
+    // Rotations by the 3-4-5 angle about z and then x.
+    right.axes.data = [[0.6, -0.48, 0.64], [0.8, 0.36, -0.48], [0.0, 0.8, 0.6]];
+    // The nearest corner of the right box is 1e-8 beyond the left face.
+    right.center = vec3(0.5 + 0.5 * (0.6 + 0.48 + 0.64) + 1e-8, 0.0, 0.0);
+    assert_eq!(
+        gjk_distance(&unit_box(), &right, 64),
+        Ok(GjkOutcome::Unresolved(GjkStop::DuplicateSupport))
+    );
+}
