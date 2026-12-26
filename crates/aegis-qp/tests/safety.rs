@@ -22,7 +22,20 @@ fn dependencies(manifest: &str) -> Vec<&str> {
 }
 
 /// Returns the crate that the root manifest renames for its members.
-fn renamed_in_workspace(_root: &str) -> Option<&str> {
+fn renamed_in_workspace(root: &str) -> Option<&str> {
+    let mut section = "";
+    for line in root.lines() {
+        let line = line.split('#').next().unwrap_or_default().trim();
+        if line.starts_with('[') {
+            section = line;
+        }
+        if section.starts_with("[workspace.dependencies") && line.contains("package") {
+            let mut words = line.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-'));
+            if let Some(name) = words.find(|word| word.starts_with("aegis-")) {
+                return Some(name);
+            }
+        }
+    }
     None
 }
 
@@ -138,6 +151,8 @@ fn real_crate_roots_respect_the_policy() {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     // A crate added without a policy entry must fail here.
     assert_eq!(crate_names(&crates), CRATES);
+    let root = fs::read_to_string(crates.join("../Cargo.toml")).expect("root manifest");
+    assert_eq!(renamed_in_workspace(&root), None, "renamed workspace crate");
     for name in CRATES {
         let read = |file: &str| fs::read_to_string(crates.join(name).join(file)).expect(name);
         let result = check(name, &read("src/lib.rs"), &read("Cargo.toml"));
