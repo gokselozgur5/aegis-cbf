@@ -81,3 +81,38 @@ fn axes(grid: &Grid) -> Result<Vec<Axis>, GridError> {
     axes.reverse();
     Ok(axes)
 }
+
+/// Rejects a fine grid that does not contain every coarse node.
+fn check_nested(coarse: &[Axis], fine: &[Axis]) -> Result<(), RefineError> {
+    if coarse.len() != fine.len() {
+        return Err(RefineError::Dimension {
+            expected: coarse.len(),
+            actual: fine.len(),
+        });
+    }
+    for (axis, (wide, narrow)) in coarse.iter().zip(fine).enumerate() {
+        if let (Some(wide), Some(narrow)) = (wide.spacing, narrow.spacing) {
+            let ratio = wide / narrow;
+            if ratio.round() < 1.0 || (ratio - ratio.round()).abs() > SLACK * ratio {
+                return Err(RefineError::Spacing { axis });
+            }
+        }
+        let slack = SLACK * narrow.spacing.unwrap_or(0.0);
+        if (wide.lower - narrow.lower).abs() > slack || (wide.upper - narrow.upper).abs() > slack {
+            return Err(RefineError::Bounds { axis });
+        }
+    }
+    Ok(())
+}
+
+/// Linear index of the fine node at the position of a coarse node.
+fn fine_index(fine: &Grid, axes: &[Axis], point: &[f64]) -> Result<usize, GridError> {
+    let mut target = Vec::with_capacity(point.len());
+    for (axis, (layout, &value)) in axes.iter().zip(point).enumerate() {
+        let node = layout.spacing.map_or(0.0, |step| {
+            ((value - layout.lower) / step).round()
+        });
+        target.push(fine.point(node as usize * layout.stride)?[axis]);
+    }
+    fine.index_of(&target)
+}
