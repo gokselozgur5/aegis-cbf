@@ -33,3 +33,30 @@ fn norm_is_euclidean() {
     let outcome = FilterOutcome::Optimal(vector([0.0, 0.0]));
     assert_eq!(Correction::new(vector([3.0, 4.0]), &outcome).norm, 5.0);
 }
+
+#[test]
+fn non_finite_nominal_is_never_unchanged_or_zero_norm() {
+    for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        let nominal = vector([value]);
+        for accepted in [vector([0.5]), nominal] {
+            let record = Correction::new(nominal, &FilterOutcome::Optimal(accepted));
+            assert_eq!(record.reason, CorrectionReason::NonFinite);
+            assert!(!record.norm.is_finite(), "{value}: {}", record.norm);
+        }
+        let reason = FallbackReason::NonFiniteInput;
+        let control = vector([0.5]);
+        let outcome = FilterOutcome::FallbackBraking { control, reason };
+        let record = Correction::new(nominal, &outcome);
+        assert_eq!(record.reason, CorrectionReason::Fallback(reason));
+        assert!(!record.norm.is_finite(), "{value}: {}", record.norm);
+    }
+}
+
+#[test]
+fn norm_survives_differences_whose_squares_leave_the_range() {
+    for scale in [1e200, 1e-200] {
+        let outcome = FilterOutcome::Optimal(vector([0.0, 0.0]));
+        let norm = Correction::new(vector([3.0 * scale, 4.0 * scale]), &outcome).norm;
+        assert!((norm / scale - 5.0).abs() < 1e-12, "{scale}: {norm}");
+    }
+}
