@@ -12,7 +12,7 @@ struct Scratch(PathBuf);
 impl Scratch {
     fn new() -> Self {
         let stamp = UNIX_EPOCH.elapsed().unwrap().as_nanos();
-        let path = std::env::temp_dir().join(format!("aegis-cxx-{}-{stamp}", std::process::id()));
+        let path = std::env::temp_dir().join(scratch_name(std::process::id(), stamp));
         fs::DirBuilder::new()
             .mode(0o700)
             .create(&path)
@@ -34,6 +34,15 @@ impl Drop for Scratch {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
+}
+
+fn scratch_name(pid: u32, stamp: u128) -> String {
+    format!("aegis-cxx-{pid}-{stamp}")
+}
+
+#[test]
+fn scratch_names_differ_for_the_same_pid_and_timestamp() {
+    assert_ne!(scratch_name(7, 42), scratch_name(7, 42));
 }
 
 #[test]
