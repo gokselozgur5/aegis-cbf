@@ -178,6 +178,12 @@ fn workspace_renames_are_detected() {
     assert_eq!(renamed_in_workspace(metadata), None);
     let profile = "[profile.release]\npackage = { aegis-qp = { opt-level = 3 } }\n";
     assert_eq!(renamed_in_workspace(profile), None);
+    let escaped = "b = { path = \"a\\\"#b\", package = \"aegis-ffi\" }";
+    assert_eq!(renamed_in_workspace(escaped), Some("aegis-ffi"));
+    let closed = "x = \"\\\"\" # package = \"aegis-ffi\"";
+    assert_eq!(renamed_in_workspace(closed), None);
+    let literal = "b = { path = 'a\\', package = \"aegis-ffi\" } # c";
+    assert_eq!(renamed_in_workspace(literal), Some("aegis-ffi"));
 }
 
 #[test]
