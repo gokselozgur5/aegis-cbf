@@ -124,3 +124,10 @@ fn spacing_ratio_holds_far_from_the_origin() {
     let report = all_safe([1e5, upper, 0.002], [1e5, upper, 0.001]).unwrap();
     assert_eq!(report.shared, 501);
 }
+
+#[test]
+fn coarse_node_missing_from_the_fine_grid_is_reported() {
+    let report = all_safe([0.0, 0.6, 0.3], [0.0, 0.6, 0.1]).unwrap();
+    assert_eq!(report.shared, 2);
+    assert_eq!(report.unmatched, [2]);
+}
