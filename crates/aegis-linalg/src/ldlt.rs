@@ -15,8 +15,8 @@ pub struct Ldlt<const N: usize> {
     lower: Mat<N, N>,
     diagonal: ColVec<N>,
     damping: f64,
-    // Diagonal of the matrix first factored; bounds the roundoff held in the
-    // factors, including after downdates have made the matrix smaller.
+    // Diagonal of the matrix first factored, plus the diagonal held before
+    // each accepted downdate; bounds the roundoff accumulated in the factors.
     scale: ColVec<N>,
 }
 
@@ -40,7 +40,9 @@ impl<const N: usize> Ldlt<N> {
     /// including any existing damping, in quadratic time.
     ///
     /// Returns `NotPositiveDefinite` if the result loses positive definiteness
-    /// or is too close to singularity to resolve at working precision.
+    /// or is too close to singularity to resolve at working precision. The
+    /// roundoff bound grows with each accepted downdate; factoring the current
+    /// matrix again resets it.
     /// Returns `NonFiniteInput` for non-finite input or intermediate arithmetic.
     /// On error, the original factor remains available for solves.
     pub fn rank_one_downdate(&mut self, vector: &ColVec<N>) -> Result<(), AegisError> {
@@ -88,8 +90,27 @@ impl<const N: usize> Ldlt<N> {
         if remaining <= self.singularity_tolerance(vector)? {
             return Err(AegisError::NotPositiveDefinite);
         }
+        updated.accumulate_scale(self);
         *self = updated;
         Ok(())
+    }
+
+    // Every downdate rounds at the size of the matrix it starts from, and that
+    // error stays behind when later downdates make the matrix smaller.
+    fn accumulate_scale(&mut self, before: &Self) {
+        // Cancels the factor in the tolerance: one downdate adds eps a_ii.
+        let terms = N as f64 + 1.0;
+        let share = (2.0 * terms * terms).recip();
+        for (row, [scale]) in self.scale.data.iter_mut().enumerate() {
+            let entries = &before.lower.data[row][..=row];
+            let diagonal: f64 = entries
+                .iter()
+                .zip(&before.diagonal.data)
+                .map(|(&entry, &[pivot])| (entry * pivot) * entry)
+                .sum();
+            // Saturate so that a zero weight cannot turn the bound into NaN.
+            *scale = (*scale + diagonal * share).min(f64::MAX);
+        }
     }
 
     // Roundoff bound on 1 - v^T A^-1 v. A backward error of order
