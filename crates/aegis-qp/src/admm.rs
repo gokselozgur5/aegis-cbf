@@ -31,9 +31,12 @@ impl<const N: usize, const M: usize> AdmmPrimal<N, M> {
         sigma: f64,
     ) -> Result<&Ldlt<N>, AdmmError> {
         problem.validate()?;
+        // The factor ignores padded rows, so they are zeroed in the key.
+        let mut a = problem.a;
+        a.data[problem.active_rows..].fill([0.0; N]);
         let key = Coefficients {
             h: problem.h,
-            a: problem.a,
+            a,
             active_rows: problem.active_rows,
             rho,
             sigma,
