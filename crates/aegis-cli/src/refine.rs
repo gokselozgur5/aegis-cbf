@@ -135,3 +135,42 @@ pub struct Refinement {
     /// Nodes whose membership differs with no other reported cause.
     pub resolution: Vec<SharedNode>,
 }
+
+/// Compares the safe masks of two nested grids on their shared nodes.
+pub fn compare(
+    coarse: &Grid,
+    coarse_safe: &[bool],
+    fine: &Grid,
+    fine_safe: &[bool],
+) -> Result<Refinement, RefineError> {
+    for (grid, mask) in [(coarse, coarse_safe), (fine, fine_safe)] {
+        check_length(grid, mask.len())?;
+    }
+    let (wide, narrow) = (axes(coarse)?, axes(fine)?);
+    check_nested(&wide, &narrow)?;
+    let mut report = Refinement::default();
+    for (index, &before) in coarse_safe.iter().enumerate() {
+        let point = coarse.point(index)?;
+        let shared = fine_index(fine, &narrow, &point)?;
+        let node = SharedNode {
+            coarse: index,
+            fine: shared,
+            point,
+            coarse_safe: before,
+            fine_safe: fine_safe[shared],
+        };
+        report.shared += 1;
+        if node.coarse_safe != node.fine_safe {
+            report.resolution.push(node);
+        }
+    }
+    Ok(report)
+}
+
+fn check_length(grid: &Grid, actual: usize) -> Result<(), RefineError> {
+    let expected = grid.cell_count();
+    if actual != expected {
+        return Err(RefineError::Length { expected, actual });
+    }
+    Ok(())
+}
