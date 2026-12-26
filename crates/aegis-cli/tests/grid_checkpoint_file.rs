@@ -1,7 +1,7 @@
 use aegis_cli::grid::Grid;
 use aegis_cli::viability::{
     checkpoint_viability, load_checkpoint, resume_viability, save_checkpoint, CheckpointFileError,
-    MAX_CHECKPOINT_BYTES,
+    ResumeError, MAX_CHECKPOINT_BYTES,
 };
 use serde_json::{json, Value};
 
@@ -66,4 +66,23 @@ fn damaged_documents_are_refused() {
     }
     let long = " ".repeat(MAX_CHECKPOINT_BYTES + 1);
     assert!(matches!(load_checkpoint(&long), Err(E::TooLarge)));
+}
+
+#[test]
+fn decimal_values_stay_exact_and_another_grid_is_rejected() {
+    let fine = Grid::new(&[0.0], &[0.2], &[0.1]).unwrap();
+    let coarse = Grid::new(&[0.0], &[2.0], &[1.0]).unwrap();
+    assert_eq!(fine.cell_count(), coarse.cell_count());
+    let saved = checkpoint_viability(&fine, &[true; 3], &[0.1], drift, 0).unwrap();
+    let loaded = load_checkpoint(&save_checkpoint(&saved).unwrap()).unwrap();
+    assert!(resume_viability(&loaded, &fine, &[0.1], drift, 9).is_ok());
+    let other = resume_viability(&loaded, &coarse, &[0.1], drift, 9);
+    assert_eq!(other.unwrap_err(), ResumeError::GridMismatch);
+}
+
+#[test]
+fn a_non_finite_action_is_not_saved() {
+    let saved = checkpoint_viability(&line(), &[true; 8], &[f64::NAN], drift, 0).unwrap();
+    let refused = save_checkpoint(&saved);
+    assert!(matches!(refused, Err(CheckpointFileError::NonFiniteAction)));
 }
