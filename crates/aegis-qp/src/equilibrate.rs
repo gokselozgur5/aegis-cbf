@@ -45,6 +45,9 @@ impl<const N: usize, const M: usize> QpProblem<N, M> {
     ///
     /// Other diagonal entries and all-zero rows keep scale one. Returns `NonFiniteInput` when a
     /// scaled coefficient cannot be represented exactly.
+    ///
+    /// A row whose largest coefficient is below `2^-1023` is the exception. It is multiplied by
+    /// `2^1023`, the largest finite power of two, and that coefficient lands in `[2^-51, 1)`.
     pub fn equilibrate(&self) -> Result<Equilibrated<N, M>, AegisError> {
         self.validate()?;
         let mut problem = *self;

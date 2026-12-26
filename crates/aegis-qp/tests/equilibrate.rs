@@ -130,3 +130,15 @@ fn refuses_subnormal_diagonals_that_overflow_their_coupling() {
     qp.h.data = [[tiny, 1.0], [1.0, tiny]];
     assert_eq!(qp.equilibrate(), Err(AegisError::NonFiniteInput));
 }
+
+#[test]
+fn caps_the_scale_of_a_row_of_subnormal_coefficients() {
+    let mut qp = problem();
+    qp.a.data[0] = [f64::from_bits(1), 0.0];
+    qp.b.data[0] = [1.0];
+    let equilibrated = qp.equilibrate().unwrap();
+    let cap = 2.0_f64.powi(1023);
+    assert_eq!(equilibrated.row_scales()[0], cap);
+    assert_eq!(equilibrated.problem().a.data[0][0], (-51.0_f64).exp2());
+    assert_eq!(equilibrated.problem().b.data[0], [cap]);
+}
