@@ -59,3 +59,19 @@ fn face_has_unit_normal_and_refuses_collinear_points() {
         assert_eq!(refused, Err(PolytopeError::DegenerateFace));
     }
 }
+
+#[test]
+fn expansion_around_one_point_stays_closed_and_outward() {
+    let mut body = Polytope::<5, 6>::from_tetrahedron(tetrahedron()).unwrap();
+    body.expand(vec3(-1.0, -1.0, -1.0)).unwrap();
+    assert_eq!((body.vertices().len(), body.faces().len()), (5, 6));
+    assert_closed_and_outward(&body);
+}
+
+#[test]
+fn expansion_buries_a_vertex_that_sees_three_faces() {
+    let mut body = Polytope::<5, 6>::from_tetrahedron(tetrahedron()).unwrap();
+    body.expand(vec3(2.0, 2.0, 2.0)).unwrap();
+    assert_eq!((body.vertices().len(), body.faces().len()), (5, 4));
+    assert_closed_and_outward(&body);
+}
