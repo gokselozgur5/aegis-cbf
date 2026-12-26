@@ -32,12 +32,17 @@ impl<const N: usize> Default for CondensedCost<N> {
 
 impl<const D: usize> TrackingTerm<D> {
     /// Substitutes one affine prediction into this tracking penalty.
+    ///
+    /// A zero input dimension is rejected before the weight is examined.
     pub fn condense<const N: usize>(
         &self,
         state: &crate::AffineState<D, N>,
     ) -> Result<CondensedCost<N>, crate::CondenseError> {
         use crate::CondenseError;
 
+        if D == 0 {
+            return Err(crate::PredictionError::ZeroDimension.into());
+        }
         let nonfinite = |_| CondenseError::NonFinite;
         let weight_t = self.weight.transpose().map_err(nonfinite)?;
         if self.weight != weight_t {
