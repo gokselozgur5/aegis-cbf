@@ -33,6 +33,56 @@ impl<const N: usize> Ldlt<N> {
         self.damping
     }
 
+    /// Subtracts `vector * vector.transpose()` from the factored matrix,
+    /// including any existing damping, in quadratic time.
+    ///
+    /// Returns `NotPositiveDefinite` if the result loses positive definiteness
+    /// or is too close to singularity to resolve at working precision.
+    /// Returns `NonFiniteInput` for non-finite input or intermediate arithmetic.
+    /// On error, the original factor remains available for solves.
+    pub fn rank_one_downdate(&mut self, vector: &ColVec<N>) -> Result<(), AegisError> {
+        let mut updated = *self;
+        let mut residual = *vector;
+        let mut remaining = 1.0;
+        let tolerance = 4.0 * N.max(1) as f64 * f64::EPSILON;
+        for column in 0..N {
+            let entry = residual.data[column][0];
+            if entry == 0.0 {
+                continue;
+            }
+            let pivot = updated.diagonal.data[column][0];
+            let ratio = entry / pivot;
+            // After eliminating this column, the Schur complement subtracts
+            // the residual outer product scaled by the reciprocal of next.
+            let next = remaining - entry * ratio;
+            if !next.is_finite() {
+                return Err(AegisError::NonFiniteInput);
+            }
+            if next <= tolerance {
+                return Err(AegisError::NotPositiveDefinite);
+            }
+            let new_pivot = pivot * (next / remaining);
+            if new_pivot <= 0.0 {
+                return Err(AegisError::NotPositiveDefinite);
+            }
+            updated.diagonal.data[column][0] = new_pivot;
+
+            for (row, [value]) in updated.lower.data[column + 1..]
+                .iter_mut()
+                .zip(&mut residual.data[column + 1..])
+            {
+                *value -= row[column] * entry;
+                row[column] -= (ratio / next) * *value;
+                if !value.is_finite() || !row[column].is_finite() {
+                    return Err(AegisError::NonFiniteInput);
+                }
+            }
+            remaining = next;
+        }
+        *self = updated;
+        Ok(())
+    }
+
     /// Solves the factored system, including any diagonal damping.
     ///
     /// Returns `NonFiniteInput` for a non-finite right-hand side or intermediate result.
