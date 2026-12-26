@@ -21,6 +21,11 @@ fn dependencies(manifest: &str) -> Vec<&str> {
     found
 }
 
+/// Returns the crate that the root manifest renames for its members.
+fn renamed_in_workspace(_root: &str) -> Option<&str> {
+    None
+}
+
 /// Returns the first policy violation of one crate, naming the crate.
 fn check(name: &str, lib: &str, manifest: &str) -> Result<(), String> {
     // Only the FFI crate may downgrade the ban, so that it can export symbols.
@@ -105,6 +110,16 @@ fn renamed_and_foreign_dependencies_are_rejected() {
         check("aegis-qp", banned, table),
         Err("aegis-qp: prohibited dependency on aegis-cbf".to_string())
     );
+}
+
+#[test]
+fn workspace_renames_are_detected() {
+    let inline = "[workspace.dependencies]\nbridge = { package = \"aegis-ffi\" }\n";
+    assert_eq!(renamed_in_workspace(inline), Some("aegis-ffi"));
+    let table = "[workspace.dependencies.bridge]\npackage = \"aegis-ffi\"\n";
+    assert_eq!(renamed_in_workspace(table), Some("aegis-ffi"));
+    let plain = "[workspace.dependencies]\naegis-ffi = { path = \"crates/aegis-ffi\" }\n";
+    assert_eq!(renamed_in_workspace(plain), None);
 }
 
 #[test]
