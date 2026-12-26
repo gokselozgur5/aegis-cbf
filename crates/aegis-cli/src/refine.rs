@@ -117,6 +117,15 @@ fn fine_index(fine: &Grid, axes: &[Axis], point: &[f64]) -> Result<usize, GridEr
     fine.index_of(&target)
 }
 
+/// Why the caller's analysis dropped a fine node.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UnsafeCause {
+    /// A transition from the node leaves the domain.
+    OutOfDomain,
+    /// No control is available at the node.
+    MissingControl,
+}
+
 /// One coarse node and the fine node at the same position.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SharedNode {
@@ -134,17 +143,30 @@ pub struct Refinement {
     pub shared: usize,
     /// Nodes whose membership differs with no other reported cause.
     pub resolution: Vec<SharedNode>,
+    /// Fine nodes unsafe because a transition leaves the domain.
+    pub out_of_domain: Vec<SharedNode>,
+    /// Fine nodes unsafe because no control is available.
+    pub missing_control: Vec<SharedNode>,
 }
 
 /// Compares the safe masks of two nested grids on their shared nodes.
+///
+/// `fine_causes` has one entry per fine node and must be `None` on safe nodes.
+/// A shared node with a cause is listed under it, whatever its coarse state.
 pub fn compare(
     coarse: &Grid,
     coarse_safe: &[bool],
     fine: &Grid,
     fine_safe: &[bool],
+    fine_causes: &[Option<UnsafeCause>],
 ) -> Result<Refinement, RefineError> {
     for (grid, mask) in [(coarse, coarse_safe), (fine, fine_safe)] {
         check_length(grid, mask.len())?;
+    }
+    check_length(fine, fine_causes.len())?;
+    let mut entries = fine_safe.iter().zip(fine_causes);
+    if let Some(index) = entries.position(|(&safe, cause)| safe && cause.is_some()) {
+        return Err(RefineError::SafeWithCause { index });
     }
     let (wide, narrow) = (axes(coarse)?, axes(fine)?);
     check_nested(&wide, &narrow)?;
@@ -160,8 +182,11 @@ pub fn compare(
             fine_safe: fine_safe[shared],
         };
         report.shared += 1;
-        if node.coarse_safe != node.fine_safe {
-            report.resolution.push(node);
+        match fine_causes[shared] {
+            Some(UnsafeCause::OutOfDomain) => report.out_of_domain.push(node),
+            Some(UnsafeCause::MissingControl) => report.missing_control.push(node),
+            None if node.coarse_safe != node.fine_safe => report.resolution.push(node),
+            None => {}
         }
     }
     Ok(report)
