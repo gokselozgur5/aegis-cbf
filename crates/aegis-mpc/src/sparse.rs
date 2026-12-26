@@ -1,6 +1,41 @@
 use aegis_linalg::{ColVec, Mat};
 
-use crate::{LinearModel, PredictionError};
+use crate::{LinearModel, PredictionError, TrackingTerm};
+
+/// Failure to evaluate or minimize a sparse horizon objective.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SparseError {
+    Prediction(PredictionError),
+    StageCountMismatch,
+    NonSymmetricWeight,
+    NonFinite,
+}
+
+impl From<PredictionError> for SparseError {
+    fn from(error: PredictionError) -> Self {
+        Self::Prediction(error)
+    }
+}
+
+fn penalty<const D: usize>(term: &TrackingTerm<D>, value: &ColVec<D>) -> Result<f64, SparseError> {
+    let transpose = term
+        .weight
+        .transpose()
+        .map_err(|_| SparseError::NonFinite)?;
+    if term.weight != transpose {
+        return Err(SparseError::NonSymmetricWeight);
+    }
+    let mut delta = *value;
+    for ([entry], [target]) in delta.data.iter_mut().zip(term.reference.data) {
+        *entry -= target;
+    }
+    let weighted = term
+        .weight
+        .matmul(&delta)
+        .map_err(|_| SparseError::NonFinite)?;
+    let pairs = delta.data.iter().zip(weighted.data);
+    Ok(0.5 * pairs.map(|([d], [w])| d * w).sum::<f64>())
+}
 
 /// Stage equalities `x[k+1] - A[k] x[k] - B[k] u[k] = c[k]`, one block per step.
 ///
@@ -66,5 +101,38 @@ impl<const NX: usize, const NU: usize, const H: usize> SparseHorizon<NX, NU, H> 
             previous = *state;
         }
         Ok(residuals)
+    }
+
+    /// Tracking objective with the same terms as `PredictionMap::condense_cost`.
+    ///
+    /// Does not check that the states satisfy the stage equalities.
+    pub fn objective(
+        &self,
+        states: &[ColVec<NX>],
+        controls: &[ColVec<NU>],
+        state_terms: &[TrackingTerm<NX>],
+        input_terms: &[TrackingTerm<NU>],
+        terminal: &TrackingTerm<NX>,
+    ) -> Result<f64, SparseError> {
+        let h = self.horizon;
+        if [
+            states.len(),
+            controls.len(),
+            state_terms.len(),
+            input_terms.len(),
+        ] != [h; 4]
+        {
+            return Err(SparseError::StageCountMismatch);
+        }
+        let mut total = penalty(terminal, &states[h - 1])?;
+        for (term, state) in state_terms.iter().zip(states) {
+            total += penalty(term, state)?;
+        }
+        for (term, control) in input_terms.iter().zip(controls) {
+            total += penalty(term, control)?;
+        }
+        Some(total)
+            .filter(|value| value.is_finite())
+            .ok_or(SparseError::NonFinite)
     }
 }
