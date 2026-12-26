@@ -61,6 +61,10 @@ fn length(vector: &ColVec<3>) -> Result<f64, PolytopeError> {
 impl Face {
     /// Builds the face through `a`, `b` and `c`, listed counter-clockwise.
     ///
+    /// A triangle whose smallest corner sine is at most `1e-12` is refused as
+    /// `DegenerateFace`, whichever corner is listed first, up to rounding at
+    /// the limit itself.
+    ///
     /// A cross product whose squared length is below `f64::MIN_POSITIVE` keeps
     /// too few bits to be scaled to unit length and is refused as
     /// `DegenerateFace`. For a well-shaped triangle this means edges shorter
@@ -82,7 +86,11 @@ impl Face {
             return Err(PolytopeError::DegenerateFace);
         }
         let size = positive_sqrt(squared);
-        if size <= FLATNESS * length(&u)? * length(&v)? {
+        // Over the two longest edges, `size` is the smallest corner sine.
+        let mut edges = [length(&u)?, length(&v)?, length(&sub(c, b))?];
+        edges.sort_unstable_by(f64::total_cmp);
+        let [_, middle, longest] = edges;
+        if size <= FLATNESS * middle * longest {
             return Err(PolytopeError::DegenerateFace);
         }
         Ok(Self {
