@@ -1,5 +1,5 @@
-use aegis_cli::grid::Grid;
-use aegis_cli::viability::{iterate_viability, viability_update, ViabilityStatus};
+use aegis_cli::grid::{Grid, GridError};
+use aegis_cli::viability::{iterate_viability, viability_update, ViabilityError, ViabilityStatus};
 
 const ACTIONS: [f64; 2] = [-1.0, 0.0];
 
@@ -42,4 +42,26 @@ fn update_limit_stops_with_its_own_status() {
         assert_eq!(run.updates, limit);
         assert_eq!(run.status, ViabilityStatus::LimitReached);
     }
+}
+
+#[test]
+fn successors_outside_or_between_nodes_are_unsafe() {
+    for offset in [8.0, -8.0, 0.5] {
+        let next = viability_update(&line(), &below(8), &[offset], |x, u| vec![x[0] + u]);
+        assert_eq!(next.unwrap(), below(0), "offset {offset}");
+    }
+}
+
+#[test]
+fn invalid_inputs_fail_even_without_an_update_budget() {
+    let short = iterate_viability(&line(), &[true], &ACTIONS, drift, 0);
+    let length = ViabilityError::SetLength {
+        expected: 8,
+        actual: 1,
+    };
+    assert_eq!(short.unwrap_err(), length);
+    let idle = iterate_viability(&line(), &below(8), &[], drift, 0);
+    assert_eq!(idle.unwrap_err(), ViabilityError::NoActions);
+    let nan = viability_update(&line(), &below(8), &[f64::NAN], drift);
+    assert_eq!(nan.unwrap_err(), ViabilityError::Grid(GridError::NonFinite));
 }
