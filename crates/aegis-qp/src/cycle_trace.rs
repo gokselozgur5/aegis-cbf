@@ -38,3 +38,36 @@ impl<const M: usize, const CAP: usize> Default for CycleTrace<M, CAP> {
         Self::new()
     }
 }
+
+impl<const M: usize, const CAP: usize> CycleTrace<M, CAP> {
+    /// Records one visit. Row order and repeated indices do not change a set.
+    pub fn record(
+        &mut self,
+        rows: &[usize],
+        objective: f64,
+    ) -> Result<Option<CycleReport>, CycleTraceError> {
+        let mut set = [false; M];
+        for &row in rows {
+            *set.get_mut(row)
+                .ok_or(CycleTraceError::RowOutOfRange { row })? = true;
+        }
+        let oldest = self.step - self.len;
+        let report = self.entries[..self.len]
+            .iter()
+            .position(|&(seen, earlier)| seen == set && objective >= earlier)
+            .map(|slot| CycleReport {
+                step: self.step,
+                first_visit: oldest + slot,
+            });
+        if let Some(last) = CAP.checked_sub(1) {
+            if self.len == CAP {
+                self.entries.rotate_left(1);
+                self.len = last;
+            }
+            self.entries[self.len] = (set, objective);
+            self.len += 1;
+        }
+        self.step = self.step.saturating_add(1);
+        Ok(report)
+    }
+}
