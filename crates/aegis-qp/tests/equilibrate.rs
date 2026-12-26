@@ -142,3 +142,27 @@ fn caps_the_scale_of_a_row_of_subnormal_coefficients() {
     assert_eq!(equilibrated.problem().a.data[0][0], (-51.0_f64).exp2());
     assert_eq!(equilibrated.problem().b.data[0], [cap]);
 }
+
+#[test]
+fn floors_the_scale_of_a_row_of_huge_coefficients() {
+    for (value, power, expected) in [
+        (2.0_f64.powi(1022), -1022, 1.0),
+        (2.0_f64.powi(1023), -1022, 2.0),
+        (f64::MAX, -1022, 3.999_999_999_999_999_6),
+    ] {
+        let mut qp = problem();
+        qp.a.data[0] = [value, 0.0];
+        let equilibrated = qp.equilibrate().unwrap();
+        let scale = equilibrated.row_scales()[0];
+        assert_eq!(scale, 2.0_f64.powi(power), "{value:e}");
+        assert_eq!(equilibrated.problem().a.data[0][0], expected);
+    }
+}
+
+#[test]
+fn refuses_a_linear_term_that_overflows_under_a_subnormal_diagonal() {
+    let mut qp = problem();
+    qp.h.data[0][0] = f64::from_bits(1);
+    qp.c.data[0] = [1e150];
+    assert_eq!(qp.equilibrate(), Err(AegisError::NonFiniteInput));
+}
