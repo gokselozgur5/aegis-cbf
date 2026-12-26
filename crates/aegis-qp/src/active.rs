@@ -75,6 +75,53 @@ const RANK: f64 = 1e-12;
 // Accepted transitions retained for cycle detection; longer cycles go unseen.
 const CYCLE_WINDOW: usize = 16;
 
+struct CycleLog<const M: usize> {
+    // Retained working sets, each with the objective change since its visit.
+    visits: [([bool; M], f64); CYCLE_WINDOW],
+    len: usize,
+    step: usize,
+    first: Option<CycleReport>,
+}
+
+impl<const M: usize> CycleLog<M> {
+    const fn new() -> Self {
+        Self {
+            visits: [([false; M], 0.0); CYCLE_WINDOW],
+            len: 0,
+            step: 0,
+            first: None,
+        }
+    }
+
+    fn record(&mut self, set: [bool; M], change: f64) {
+        let Self {
+            visits,
+            len,
+            step,
+            first,
+        } = self;
+        for (_, sum) in &mut visits[..*len] {
+            *sum += change;
+        }
+        let stalled = |&(seen, sum): &([bool; M], f64)| seen == set && sum >= 0.0;
+        *first = first.or_else(|| {
+            let slot = visits[..*len].iter().position(stalled)?;
+            let first_visit = *step - *len + slot;
+            Some(CycleReport {
+                step: *step,
+                first_visit,
+            })
+        });
+        if *len == CYCLE_WINDOW {
+            visits.rotate_left(1);
+            *len -= 1;
+        }
+        visits[*len] = (set, 0.0);
+        *len += 1;
+        *step += 1;
+    }
+}
+
 impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
     /// Solves with separate budgets for phase-one projections and search iterations.
     ///
@@ -163,10 +210,8 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
             .map_err(FeasibleStart)?;
         let mut previous = *primal;
         let mut count = 0;
-        // Retained working sets, each with the objective change since its visit.
-        let mut visits = [([false; M], 0.0); CYCLE_WINDOW];
-        let (mut len, mut step) = (0, 0);
-        let (mut first, mut nan) = (None, false);
+        let mut log = CycleLog::new();
+        let mut nan = false;
         let mut record = |x: &ColVec<N>, rows: &[usize]| {
             let change = self.objective_change(&previous, x);
             previous = *x;
@@ -180,22 +225,7 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
                     *member = true;
                 }
             }
-            for (_, sum) in &mut visits[..len] {
-                *sum += change;
-            }
-            let stalled = |&(seen, sum): &([bool; M], f64)| seen == set && sum >= 0.0;
-            first = first.or_else(|| {
-                let slot = visits[..len].iter().position(stalled)?;
-                let first_visit = step - len + slot;
-                Some(CycleReport { step, first_visit })
-            });
-            if len == CYCLE_WINDOW {
-                visits.rotate_left(1);
-                len -= 1;
-            }
-            visits[len] = (set, 0.0);
-            len += 1;
-            step += 1;
+            log.record(set, change);
         };
         for _ in 0..max_iter {
             let active = &rows[..count];
@@ -247,7 +277,7 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
         if nan {
             return Err(Certificate(AegisError::NonFiniteInput));
         }
-        *cycle = first;
+        *cycle = log.first;
         Err(IterationLimitReached)
     }
 
