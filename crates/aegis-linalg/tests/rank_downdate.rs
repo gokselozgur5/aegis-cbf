@@ -1,4 +1,4 @@
-use aegis_linalg::{ldlt_damped, Mat};
+use aegis_linalg::{ldlt, ldlt_damped, AegisError, Mat};
 
 #[test]
 fn downdated_solve_matches_full_refactorization() {
@@ -22,5 +22,30 @@ fn downdated_solve_matches_full_refactorization() {
     let actual = factors.solve(&rhs).unwrap();
     for ([actual], [expected]) in actual.data.into_iter().zip(expected.data) {
         assert!((actual - expected).abs() < 1e-12);
+    }
+}
+
+#[test]
+fn singular_and_indefinite_downdates_preserve_the_factor() {
+    let mut factors = ldlt(&Mat {
+        data: [[2.0, 0.0], [0.0, 2.0]],
+    })
+    .unwrap();
+    let original = factors;
+    let rhs = Mat {
+        data: [[4.0], [6.0]],
+    };
+
+    // The first pivot stays positive in both cases.
+    for last in [1.0, 2.0] {
+        let vector = Mat {
+            data: [[1.0], [last]],
+        };
+        assert_eq!(
+            factors.rank_one_downdate(&vector),
+            Err(AegisError::NotPositiveDefinite)
+        );
+        assert_eq!(factors, original);
+        assert_eq!(factors.solve(&rhs).unwrap().data, [[2.0], [3.0]]);
     }
 }
