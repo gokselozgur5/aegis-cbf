@@ -1,4 +1,6 @@
-use aegis_cli::grid::Grid;
+use std::error::Error;
+
+use aegis_cli::grid::{Grid, GridError};
 use aegis_cli::refine::{compare, RefineError, Refinement, UnsafeCause};
 use aegis_cli::viability::unsafe_causes;
 
@@ -182,4 +184,12 @@ fn a_rounded_last_node_stays_inside_when_another_axis_is_between_nodes() {
     let causes = unsafe_causes(&grid, &[false; 36], &[0.5], up).unwrap();
     assert_eq!(causes[34], None);
     assert_eq!(causes[35], Some(UnsafeCause::OutOfDomain));
+}
+
+#[test]
+fn a_refine_grid_error_is_the_source() {
+    let error = RefineError::from(GridError::OffGrid);
+    let inner = error.source().and_then(|e| e.downcast_ref::<GridError>());
+    assert_eq!(inner, Some(&GridError::OffGrid));
+    assert!(RefineError::Spacing { axis: 0 }.source().is_none());
 }
