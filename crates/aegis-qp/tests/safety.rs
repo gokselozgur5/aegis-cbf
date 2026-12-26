@@ -76,6 +76,11 @@ fn policy_fixtures_are_rejected_by_name() {
         check("aegis-qp", allowed, ""),
         Err("aegis-qp: missing unsafe-code ban".to_string())
     );
+    let commented = "/*\n#![forbid(unsafe_code)]\n*/\n";
+    assert_eq!(
+        check("aegis-qp", commented, ""),
+        Err("aegis-qp: missing unsafe-code ban".to_string())
+    );
     let reverse = "[dependencies]\naegis-qp = { path = \"../aegis-qp\" }\n";
     assert_eq!(
         check("aegis-linalg", banned, reverse),
