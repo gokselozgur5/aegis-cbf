@@ -31,7 +31,9 @@ impl fmt::Display for GridError {
                 write!(f, "expected {expected} entries, found {actual}")
             }
             Self::NonFinite => f.write_str("expected finite bounds and spacing"),
-            Self::InvalidSpacing => f.write_str("expected a finite positive spacing"),
+            Self::InvalidSpacing => {
+                f.write_str("expected a finite positive spacing that separates neighbouring nodes")
+            }
             Self::InvertedBounds => f.write_str("upper bound is below lower bound"),
             Self::StorageBudgetExceeded => {
                 write!(f, "grid product exceeds {MAX_GRID_CELLS} cells")
@@ -103,6 +105,11 @@ impl Grid {
                 .checked_mul(nodes)
                 .filter(|&product| product <= MAX_GRID_CELLS)
                 .ok_or(GridError::StorageBudgetExceeded)?;
+            // Far from zero, a small step can round two neighbours to one value.
+            let node = |k: usize| lower[axis] + k as f64 * spacing[axis];
+            if (0..nodes - 1).any(|k| node(k + 1) <= node(k)) {
+                return Err(GridError::InvalidSpacing);
+            }
             counts.push(nodes);
         }
         Ok(Self {
