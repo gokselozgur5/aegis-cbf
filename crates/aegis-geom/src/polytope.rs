@@ -132,6 +132,29 @@ fn height(face: &Face, on_face: &ColVec<3>, point: &ColVec<3>) -> Result<f64, Po
     Ok(if height.abs() > rounding { height } else { 0.0 })
 }
 
+/// Orders directed `edges` into one closed cycle, keeping the first in place.
+///
+/// Fewer than three edges, a vertex left twice, an open chain or more than one
+/// loop is `InconsistentSurface`; the slice may then be partly reordered.
+pub fn order_horizon(edges: &mut [(usize, usize)]) -> Result<(), PolytopeError> {
+    let broken = PolytopeError::InconsistentSurface;
+    let mut starts = edges.iter().enumerate();
+    let forks = starts.any(|(i, a)| edges.iter().skip(i + 1).any(|b| a.0 == b.0));
+    if edges.len() < 3 || forks {
+        return Err(broken);
+    }
+    for next in 1..edges.len() {
+        let end = edges.get(next - 1).ok_or(broken)?.1;
+        let mut rest = edges.iter().skip(next);
+        let found = rest.position(|edge| edge.0 == end).ok_or(broken)?;
+        edges.swap(next, next + found);
+    }
+    match (edges.first(), edges.last()) {
+        (Some(first), Some(last)) if last.1 == first.0 => Ok(()),
+        _ => Err(broken),
+    }
+}
+
 /// Closed triangle mesh around a convex volume, with fixed capacity.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Polytope<const V: usize, const F: usize> {
