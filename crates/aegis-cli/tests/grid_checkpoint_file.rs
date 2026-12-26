@@ -1,9 +1,10 @@
-use aegis_cli::grid::Grid;
+use aegis_cli::grid::{Grid, GridError};
 use aegis_cli::viability::{
     checkpoint_viability, load_checkpoint, resume_viability, save_checkpoint, CheckpointFileError,
     ResumeError, MAX_CHECKPOINT_BYTES,
 };
 use serde_json::{json, Value};
+use std::error::Error;
 
 const ACTIONS: [f64; 2] = [-1.0, 0.0];
 
@@ -85,4 +86,20 @@ fn a_non_finite_action_is_not_saved() {
     let saved = checkpoint_viability(&line(), &[true; 8], &[f64::NAN], drift, 0).unwrap();
     let refused = save_checkpoint(&saved);
     assert!(matches!(refused, Err(CheckpointFileError::NonFiniteAction)));
+}
+
+#[test]
+fn the_inner_error_is_the_source() {
+    let error = load_checkpoint("{").unwrap_err();
+    let inner = error
+        .source()
+        .and_then(|e| e.downcast_ref::<serde_json::Error>());
+    assert!(inner.is_some_and(serde_json::Error::is_eof));
+
+    let error = edited("spacing", json!([0.0])).unwrap_err();
+    let inner = error.source().and_then(|e| e.downcast_ref::<GridError>());
+    assert_eq!(inner, Some(&GridError::InvalidSpacing));
+
+    let error = edited("version", json!(2)).unwrap_err();
+    assert!(error.source().is_none());
 }
