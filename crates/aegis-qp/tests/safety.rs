@@ -2,6 +2,20 @@
 
 use std::{ffi::OsString, fs, path::Path};
 
+/// Cuts a line at the first `#` that is not inside a quoted string.
+fn uncommented(line: &str) -> &str {
+    let mut quote = None;
+    let end = line.find(|c: char| {
+        match quote {
+            Some(open) if c == open => quote = None,
+            None if c == '"' || c == '\'' => quote = Some(c),
+            _ => {}
+        }
+        quote.is_none() && c == '#'
+    });
+    &line[..end.unwrap_or(line.len())]
+}
+
 /// Lists the workspace crates a manifest mentions outside `[package]`.
 ///
 /// Matching names rather than keys also catches renamed and path dependencies.
@@ -9,7 +23,7 @@ fn dependencies(manifest: &str) -> Vec<&str> {
     let mut section = "";
     let mut found = Vec::new();
     for line in manifest.lines() {
-        let line = line.split('#').next().unwrap_or_default().trim();
+        let line = uncommented(line).trim();
         if line.starts_with('[') {
             section = line;
         }
@@ -27,7 +41,7 @@ fn dependencies(manifest: &str) -> Vec<&str> {
 fn renamed_in_workspace(root: &str) -> Option<&str> {
     let part = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
     root.lines().find_map(|line| {
-        let line = line.split('#').next().unwrap_or_default();
+        let line = uncommented(line);
         line.match_indices("package").find_map(|(at, key)| {
             if line[..at].ends_with(part) {
                 return None;
