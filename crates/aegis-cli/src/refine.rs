@@ -44,3 +44,40 @@ impl From<GridError> for RefineError {
         Self::Grid(error)
     }
 }
+
+/// Relative slack for rounding in node coordinates.
+const SLACK: f64 = 1e-9;
+
+/// Node layout of one axis, recovered from the grid's nodes.
+struct Axis {
+    lower: f64,
+    upper: f64,
+    spacing: Option<f64>,
+    stride: usize,
+    count: usize,
+}
+
+fn axes(grid: &Grid) -> Result<Vec<Axis>, GridError> {
+    let first = grid.point(0)?;
+    let last = grid.point(grid.cell_count() - 1)?;
+    let mut stride = 1;
+    let mut axes = Vec::with_capacity(first.len());
+    for (&lower, &upper) in first.iter().zip(&last).rev() {
+        let spacing = if upper > lower {
+            Some(grid.point(stride)?[first.len() - 1 - axes.len()] - lower)
+        } else {
+            None
+        };
+        let count = spacing.map_or(1, |step| ((upper - lower) / step).round() as usize + 1);
+        axes.push(Axis {
+            lower,
+            upper,
+            spacing,
+            stride,
+            count,
+        });
+        stride *= count;
+    }
+    axes.reverse();
+    Ok(axes)
+}
