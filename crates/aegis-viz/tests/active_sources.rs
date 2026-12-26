@@ -68,3 +68,14 @@ fn mismatched_ids_and_missing_faces_select_nothing() {
     assert_eq!(Selection::select(&volume, &[1; 7], 0), None);
     assert_eq!(Selection::select(&volume, &IDS, 6), None);
 }
+
+#[test]
+fn repeated_row_ids_select_nothing() {
+    let volume = clip_halfspaces(&cube_rows()).unwrap();
+    let repeated = [70, 10, 20, 10, 40, 50];
+    let pick = |ids: &[u32], row| Selection::select(&volume, ids, face_of(&volume, row));
+    assert_eq!(pick(&repeated, 1), None);
+    assert_eq!(pick(&repeated, 0).map(|s| s.row_id()), Some(70));
+    let selected = pick(&IDS, 1).unwrap();
+    assert_eq!(selected.refresh(&volume, &repeated), None);
+}
