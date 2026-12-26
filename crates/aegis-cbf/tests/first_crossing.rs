@@ -1,4 +1,4 @@
-use aegis_cbf::first_crossing::{first_crossing, Crossing};
+use aegis_cbf::first_crossing::{first_crossing, Crossing, CrossingError};
 use core::cell::Cell;
 
 /// One classical RK4 step of `x' = f(t, x)`.
@@ -68,4 +68,21 @@ fn reports_positive_and_initially_negative_samples() {
         first_crossing(&[(3.0, -1.0), (4.0, 1.0)], |_| 1.0, 20),
         Ok(Some(Crossing::InitiallyNegative { time: 3.0 }))
     );
+}
+
+#[test]
+fn rejects_nan_margins_and_unordered_times() {
+    let nan_sample = [(0.0, 1.0), (1.0, f64::NAN), (2.0, -1.0)];
+    let result = first_crossing(&nan_sample, |_| 1.0, 20);
+    assert_eq!(result, Err(CrossingError::NanMargin { time: 1.0 }));
+
+    let samples = [(0.0, 1.0), (1.0, -1.0)];
+    let result = first_crossing(&samples, |_| f64::NAN, 20);
+    assert_eq!(result, Err(CrossingError::NanMargin { time: 0.5 }));
+
+    for time in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        let samples = [(0.0, 1.0), (time, -1.0)];
+        let result = first_crossing(&samples, |_| 1.0, 20);
+        assert_eq!(result, Err(CrossingError::InvalidTime { index: 1 }));
+    }
 }
