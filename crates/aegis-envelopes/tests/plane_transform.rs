@@ -64,3 +64,19 @@ fn rotated_convex_region_keeps_every_sign() {
         }
     }
 }
+
+#[test]
+fn rejects_transforms_that_lose_the_offset() {
+    let plane = KeepInPlane::new([1.0, 1.0, 0.0], f64::MAX).unwrap();
+    let unrepresentable = Err(PlaneError::UnrepresentablePlane);
+    let identity = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    for shift in [f64::MAX, f64::MAX / 2.0] {
+        assert_eq!(
+            plane.transform(identity, [shift, 0.0, 0.0]),
+            unrepresentable
+        );
+    }
+    let tiny = f64::from_bits(1);
+    let small = KeepInPlane::new([1.0, 0.5, 0.0], 1.0).unwrap();
+    assert_eq!(small.transform(identity, [0.0, tiny, 0.0]), unrepresentable);
+}

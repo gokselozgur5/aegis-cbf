@@ -102,8 +102,15 @@ impl KeepInPlane {
         if !is_rotation(rotation) {
             return Err(PlaneError::NotRotation);
         }
-        let outward = rotation.map(|row| dot(row, self.outward));
-        Self::new(outward, self.offset + dot(outward, translation))
+        let mut outward = [0.0; 3];
+        for (rotated, row) in outward.iter_mut().zip(rotation) {
+            *rotated = checked_dot(row, self.outward)?;
+        }
+        let offset = self.offset + checked_dot(outward, translation)?;
+        if !offset.is_finite() {
+            return Err(PlaneError::UnrepresentablePlane);
+        }
+        Self::new(outward, offset)
     }
 
     /// Returns the first-order inequality `a * velocity <= b`.
@@ -135,6 +142,15 @@ impl KeepInPlane {
 
 fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+fn checked_dot(a: [f64; 3], b: [f64; 3]) -> Result<f64, PlaneError> {
+    let lost = |(x, y)| x * y == 0.0 && x != 0.0 && y != 0.0;
+    let sum = dot(a, b);
+    if !sum.is_finite() || a.into_iter().zip(b).any(lost) {
+        return Err(PlaneError::UnrepresentablePlane);
+    }
+    Ok(sum)
 }
 
 fn is_rotation(m: [[f64; 3]; 3]) -> bool {
