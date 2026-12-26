@@ -17,6 +17,8 @@ pub enum PolytopeError {
     NonFiniteResult,
     /// A face or the initial tetrahedron has no measurable extent.
     DegenerateFace,
+    /// The new point does not extend the polytope.
+    PointNotOutside,
 }
 
 /// Triangle wound counter-clockwise when seen from outside.
@@ -142,5 +144,55 @@ impl<const V: usize, const F: usize> Polytope<V, F> {
     /// Faces of the closed surface.
     pub fn faces(&self) -> &[Face] {
         self.faces.get(..self.face_count).unwrap_or(&[])
+    }
+    /// Adds `point`, replacing the faces it sees. A refusal changes nothing.
+    pub fn expand(&mut self, point: ColVec<3>) -> Result<(), PolytopeError> {
+        if !finite_vec(&point) {
+            return Err(PolytopeError::NonFiniteInput);
+        }
+        let mut next = *self;
+        let new = next.vertex_count;
+        let slot = next.vertices.get_mut(new);
+        *slot.ok_or(PolytopeError::VertexCapacity)? = point;
+        next.vertex_count += 1;
+        let mut seen = [false; F];
+        next.face_count = 0;
+        for (face, seen) in self.faces().iter().zip(&mut seen) {
+            *seen = height(face, self.corner(face.vertices[0])?, &point)? > 0.0;
+            if !*seen {
+                next.push(*face)?;
+            }
+        }
+        if next.face_count == self.face_count {
+            return Err(PolytopeError::PointNotOutside);
+        }
+        let visible = || {
+            let faces = self.faces().iter().zip(&seen);
+            faces.filter(|(_, &seen)| seen).flat_map(|(face, _)| {
+                let [a, b, c] = face.vertices;
+                [(a, b), (b, c), (c, a)]
+            })
+        };
+        // A visible edge without a visible reverse lies on the horizon.
+        for (a, b) in visible().filter(|&(a, b)| !visible().any(|edge| edge == (b, a))) {
+            let face = Face::through(self.corner(a)?, self.corner(b)?, &point, [a, b, new])?;
+            next.push(face)?;
+        }
+        *self = next;
+        Ok(())
+    }
+
+    fn corner(&self, index: usize) -> Result<&ColVec<3>, PolytopeError> {
+        // Faces only hold stored indices, so this refusal is unreachable.
+        self.vertices()
+            .get(index)
+            .ok_or(PolytopeError::VertexCapacity)
+    }
+
+    fn push(&mut self, face: Face) -> Result<(), PolytopeError> {
+        let slot = self.faces.get_mut(self.face_count);
+        *slot.ok_or(PolytopeError::FaceCapacity)? = face;
+        self.face_count += 1;
+        Ok(())
     }
 }
