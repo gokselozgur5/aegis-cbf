@@ -1,5 +1,6 @@
 use aegis_geom::{
-    gjk_distance, gjk_distance_with_touching, GjkOutcome, GjkStop, OrientedBox, Sphere,
+    gjk_distance, gjk_distance_with_touching, GjkError, GjkOutcome, GjkStop, OrientedBox, Sphere,
+    SupportError, SupportWitness, SupportWitnessMap,
 };
 use aegis_linalg::{ColVec, Mat};
 
@@ -83,4 +84,26 @@ fn small_gaps_report_touching_in_both_units_with_a_scaled_threshold() {
         gjk_distance(&cube, &ball, 64),
         Ok(GjkOutcome::Unresolved(GjkStop::IterationLimit))
     );
+}
+
+/// A shape that fails the test when the query asks it for a point.
+struct Unused;
+
+impl SupportWitnessMap for Unused {
+    fn support_witness(&self, _: &ColVec<3>) -> Result<SupportWitness, SupportError> {
+        panic!("support requested for a rejected threshold")
+    }
+}
+
+#[test]
+fn unusable_thresholds_are_rejected_before_any_support_call() {
+    for touching in [-1e-9, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert_eq!(
+            gjk_distance_with_touching(&Unused, &Unused, 64, touching),
+            Err(GjkError::InvalidTouching),
+            "{touching}"
+        );
+    }
+    let (cube, ball) = pair(2.5, 1.0);
+    assert!(gjk_distance_with_touching(&cube, &ball, 64, 0.0).is_ok());
 }
