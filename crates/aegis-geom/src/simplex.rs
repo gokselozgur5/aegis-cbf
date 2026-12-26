@@ -269,8 +269,13 @@ fn projected_interior(simplex: &Simplex) -> Result<Option<ClosestFeature>, Simpl
     if height_sq <= 0.0 {
         return Ok(None);
     }
-    let w = -dot(a, &height)? / height_sq;
-    let v = -dot(a, &ab)? / ab_sq - w * along;
+    let mut w = -dot(a, &height)? / height_sq;
+    let mut v = -dot(a, &ab)? / ab_sq - w * along;
+    // One correction step removes the rounding error of the first projection.
+    let rest = add(a, &add(&scale(&ab, v)?, &scale(&ac, w)?)?)?;
+    let correction = -dot(&rest, &height)? / height_sq;
+    w += correction;
+    v -= dot(&rest, &ab)? / ab_sq + correction * along;
     let u = 1.0 - v - w;
     if [u, v, w].iter().all(|x| x.is_finite() && *x > 0.0) {
         pack_feature(simplex, [u, v, w, 0.0]).map(Some)
