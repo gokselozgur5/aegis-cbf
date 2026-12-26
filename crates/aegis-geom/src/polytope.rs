@@ -248,7 +248,17 @@ impl<const V: usize, const F: usize> Polytope<V, F> {
             })
         };
         // A visible edge without a visible reverse lies on the horizon.
+        let mut horizon = [(0, 0); F];
+        let mut length = 0;
         for (a, b) in visible().filter(|&(a, b)| !visible().any(|edge| edge == (b, a))) {
+            let slot = horizon.get_mut(length);
+            *slot.ok_or(PolytopeError::FaceCapacity)? = (a, b);
+            length += 1;
+        }
+        let horizon = horizon.get_mut(..length);
+        let horizon = horizon.ok_or(PolytopeError::FaceCapacity)?;
+        order_horizon(horizon)?;
+        for &mut (a, b) in horizon {
             let face = Face::through(self.corner(a)?, self.corner(b)?, &point, [a, b, new])?;
             next.push(face)?;
         }
