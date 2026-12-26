@@ -51,3 +51,51 @@ pub fn viability_update<A>(
     }
     Ok(next)
 }
+
+/// Why an iteration stopped.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ViabilityStatus {
+    /// The last update left the set unchanged.
+    FixedPoint,
+    /// The update budget ran out before an unchanged update was seen.
+    LimitReached,
+}
+
+/// Set left by an iteration, with the number of updates applied.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Viability {
+    pub set: Vec<bool>,
+    pub updates: usize,
+    pub status: ViabilityStatus,
+}
+
+/// Updates the constraint set until it stops changing, at most `limit` times.
+///
+/// The update that confirms a fixed point counts towards `limit`.
+pub fn iterate_viability<A>(
+    grid: &Grid,
+    constraint: &[bool],
+    actions: &[A],
+    step: impl Fn(&[f64], &A) -> Vec<f64>,
+    limit: usize,
+) -> Result<Viability, ViabilityError> {
+    check_inputs(grid, constraint, actions)?;
+    let mut set = constraint.to_vec();
+    for updates in 1..=limit {
+        let next = viability_update(grid, &set, actions, &step)?;
+        let unchanged = next == set;
+        set = next;
+        if unchanged {
+            return Ok(Viability {
+                set,
+                updates,
+                status: ViabilityStatus::FixedPoint,
+            });
+        }
+    }
+    Ok(Viability {
+        set,
+        updates: limit,
+        status: ViabilityStatus::LimitReached,
+    })
+}
