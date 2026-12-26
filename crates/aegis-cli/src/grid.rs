@@ -156,11 +156,11 @@ impl Grid {
                 actual: point.len(),
             });
         }
+        if point.iter().any(|value| !value.is_finite()) {
+            return Err(GridError::NonFinite);
+        }
         let mut index = 0usize;
         for (axis, &value) in point.iter().enumerate() {
-            if !value.is_finite() {
-                return Err(GridError::NonFinite);
-            }
             let coord = ((value - self.lower[axis]) / self.spacing[axis]).round();
             if !coord.is_finite() || coord < 0.0 || coord >= self.counts[axis] as f64 {
                 return Err(GridError::OffGrid);
