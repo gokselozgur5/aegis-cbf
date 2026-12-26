@@ -1,4 +1,4 @@
-//! Quadratic slack for a single control Lyapunov inequality.
+//! Quadratic slack for soft control inequalities.
 
 use aegis_linalg::{ColVec, Mat};
 
@@ -122,6 +122,28 @@ impl<const N: usize, const M: usize> QpCoefficients<N, M> {
         };
         if N == 0 || N.checked_add(K) != Some(Z) {
             return Err(SlackError::InvalidDimensions);
+        }
+        for weight in weights {
+            if !weight.is_finite() || weight <= 0.0 {
+                return Err(SlackError::InvalidWeight);
+            }
+            if !(2.0 * weight).is_finite() {
+                return Err(SlackError::PenaltyOverflow);
+            }
+        }
+        if self
+            .h
+            .data
+            .iter()
+            .flatten()
+            .chain(self.c.data.iter().flatten())
+            .chain(self.a.data[..hard].iter().flatten())
+            .chain(self.b.data[..hard].iter().flatten())
+            .chain(rows.iter().flat_map(|row| &row.a.data[0]))
+            .chain(rows.iter().map(|row| &row.b))
+            .any(|value| !value.is_finite())
+        {
+            return Err(SlackError::NonFiniteInput);
         }
 
         let mut h = [[0.0; Z]; Z];
