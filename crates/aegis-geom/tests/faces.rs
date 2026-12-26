@@ -75,3 +75,46 @@ fn expansion_buries_a_vertex_that_sees_three_faces() {
     assert_eq!((body.vertices().len(), body.faces().len()), (5, 4));
     assert_closed_and_outward(&body);
 }
+
+/// A refused expansion must report `error` and leave the body untouched.
+fn assert_refused<const V: usize, const F: usize>(
+    points: [ColVec<3>; 4],
+    point: ColVec<3>,
+    error: PolytopeError,
+) {
+    let mut body = Polytope::<V, F>::from_tetrahedron(points).unwrap();
+    let before = body;
+    assert_eq!(body.expand(point), Err(error));
+    assert_eq!(body, before);
+}
+
+#[test]
+fn refused_expansion_leaves_the_polytope_unchanged() {
+    let (start, outside) = (tetrahedron(), vec3(-1.0, -1.0, -1.0));
+    assert_refused::<4, 8>(start, outside, PolytopeError::VertexCapacity);
+    assert_refused::<5, 4>(start, outside, PolytopeError::FaceCapacity);
+    assert_refused::<5, 6>(start, vec3(0.0, 0.0, 0.0), PolytopeError::PointNotOutside);
+    let nan = vec3(f64::NAN, 0.0, 0.0);
+    assert_refused::<5, 6>(start, nan, PolytopeError::NonFiniteInput);
+
+    // Barely above one face and almost in line with one of its edges.
+    let corner = [
+        vec3(0.0, 0.0, 0.0),
+        vec3(1.0, 0.0, 0.0),
+        vec3(0.0, 1.0, 0.0),
+        vec3(0.0, 0.0, 1.0),
+    ];
+    let sliver = vec3(-1.0, 0.0, -1.5e-12);
+    assert_refused::<5, 6>(corner, sliver, PolytopeError::DegenerateFace);
+}
+
+#[test]
+fn tetrahedron_refuses_flat_input_and_small_capacity() {
+    let [a, b, c, _] = tetrahedron();
+    let flat = Polytope::<4, 4>::from_tetrahedron([a, b, c, a]);
+    assert_eq!(flat, Err(PolytopeError::DegenerateFace));
+    let few_vertices = Polytope::<3, 4>::from_tetrahedron(tetrahedron());
+    assert_eq!(few_vertices, Err(PolytopeError::VertexCapacity));
+    let few_faces = Polytope::<4, 3>::from_tetrahedron(tetrahedron());
+    assert_eq!(few_faces, Err(PolytopeError::FaceCapacity));
+}
