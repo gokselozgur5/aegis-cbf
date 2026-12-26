@@ -51,6 +51,11 @@ fn length(vector: &ColVec<3>) -> Result<f64, PolytopeError> {
 
 impl Face {
     /// Builds the face through `a`, `b` and `c`, listed counter-clockwise.
+    ///
+    /// A cross product whose squared length is below `f64::MIN_POSITIVE` keeps
+    /// too few bits to be scaled to unit length and is refused as
+    /// `DegenerateFace`. For a well-shaped triangle this means edges shorter
+    /// than about `1.2e-77`.
     pub fn through(
         a: &ColVec<3>,
         b: &ColVec<3>,
@@ -63,7 +68,11 @@ impl Face {
         let normal = Mat {
             data: cross.map(|value| [value]),
         };
-        let size = length(&normal)?;
+        let squared = dot(&normal, &normal).map_err(|_| PolytopeError::NonFiniteResult)?;
+        if squared < f64::MIN_POSITIVE {
+            return Err(PolytopeError::DegenerateFace);
+        }
+        let size = positive_sqrt(squared);
         if size <= FLATNESS * length(&u)? * length(&v)? {
             return Err(PolytopeError::DegenerateFace);
         }
