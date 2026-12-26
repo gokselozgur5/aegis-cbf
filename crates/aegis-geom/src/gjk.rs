@@ -37,10 +37,11 @@ pub enum GjkOutcome {
     /// above the rounding error, about 1e-15 times the shape size. Below it,
     /// contact and overlap can end as `Unresolved`. On curved shapes,
     /// contact and overlaps shallower than about 1e-5 times the size can also
-    /// end as `Unresolved` when the threshold is smaller than that. Contact
-    /// with a box edge does so for about half of the positions at a threshold
-    /// of 3e-9 times the size, and more iterations do not help. The witnesses
-    /// of a grazing contact on curved shapes are accurate to about 1e-5.
+    /// end as `Unresolved` when the threshold is smaller than that. Contact of
+    /// a unit sphere with an edge of a unit box does so for about half of the
+    /// positions at a threshold of 3e-9, and more iterations do not help. The
+    /// witnesses of a grazing contact on curved shapes are accurate to about
+    /// 1e-5.
     Touching { left: ColVec<3>, right: ColVec<3> },
     /// No distance is available. Gaps below about 1e-6 between shapes of unit
     /// size can end here. Rotated unit boxes can also do so far above that: at
