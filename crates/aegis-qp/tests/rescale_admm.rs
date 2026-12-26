@@ -42,7 +42,7 @@ fn penalty_changes_keep_the_unscaled_multiplier() {
         assert!(large >= 10.0 * small);
         let before = rho * next.u.data[0][0];
         assert!(before != 0.0);
-        let updated = AdmmPrimal::rescale_penalty(rho, &residuals, &mut next);
+        let updated = AdmmPrimal::rescale_penalty(rho, &residuals, &mut next, problem.active_rows);
         assert_eq!(updated > rho, increases);
         assert!(updated != rho);
         assert!((updated * next.u.data[0][0] - before).abs() < 1e-12);
