@@ -80,3 +80,33 @@ fn fresh_workspace_solves_the_sparse_case() {
     let optimal = ShieldStatus::Optimal as i32;
     assert_eq!(step(&fresh), (optimal, [0.25, 0.5, 0.0, -0.5]));
 }
+
+/// Fills every coefficient group that the sparse case leaves unwritten.
+fn write_case_a(workspace: &mut ShieldWorkspace) {
+    workspace.h = [[0.5; 4]; 4];
+    for (axis, row) in workspace.h.iter_mut().enumerate() {
+        row[axis] = 4.0;
+    }
+    workspace.c = [-1.0; 4];
+    workspace.a[0] = [1.0; 4];
+    workspace.a[1][1] = 1.0;
+    workspace.b[1] = 0.1;
+    workspace.active_rows = 2;
+}
+
+#[test]
+fn reused_workspace_matches_a_fresh_one_after_reset() {
+    let mut fresh = ShieldWorkspace::default();
+    write_case_b(&mut fresh);
+    let expected = step(&fresh);
+
+    let mut reused = ShieldWorkspace::default();
+    write_case_a(&mut reused);
+    assert_eq!(step(&reused).0, ShieldStatus::Optimal as i32);
+    write_case_b(&mut reused);
+    assert_ne!(step(&reused), expected, "stale coefficients must matter");
+
+    reused.reset();
+    write_case_b(&mut reused);
+    assert_eq!(step(&reused), expected);
+}
