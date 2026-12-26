@@ -35,3 +35,37 @@ fn refines_a_sign_change_between_rk4_samples() {
         }
     }
 }
+
+#[test]
+fn marks_grazing_contact_apart_from_a_sign_change() {
+    // h = (t - 1)^2, so h' = 2 (t - 1).
+    let h = |t| rk4(|t, _| 2.0 * (t - 1.0), 0.0, 1.0, t);
+    let samples = [(0.0, h(0.0)), (1.0, h(1.0)), (2.0, h(2.0))];
+    assert_eq!(samples.map(|(_, value)| value), [1.0, 0.0, 1.0]);
+    let grazing = Ok(Some(Crossing::Grazing { time: 1.0 }));
+    assert_eq!(first_crossing(&samples, h, 20), grazing);
+    assert_eq!(first_crossing(&samples[..2], h, 20), grazing);
+}
+
+#[test]
+fn a_zero_sample_before_a_negative_one_is_a_sign_change() {
+    let samples = [(0.0, 1.0), (1.0, 0.0), (2.0, 0.0), (3.0, -1.0)];
+    assert_eq!(
+        first_crossing(&samples, |_| 0.0, 0),
+        Ok(Some(Crossing::SignChange {
+            before: 2.0,
+            after: 3.0
+        }))
+    );
+}
+
+#[test]
+fn reports_positive_and_initially_negative_samples() {
+    let positive = [(0.0, 1.0), (1.0, 0.5), (2.0, 2.0)];
+    assert_eq!(first_crossing(&positive, |_| -1.0, 20), Ok(None));
+    assert_eq!(first_crossing(&[], |_| -1.0, 20), Ok(None));
+    assert_eq!(
+        first_crossing(&[(3.0, -1.0), (4.0, 1.0)], |_| 1.0, 20),
+        Ok(Some(Crossing::InitiallyNegative { time: 3.0 }))
+    );
+}
