@@ -100,4 +100,36 @@ impl<const N: usize> PiecewiseLinearGain<N> {
         }
         Ok(Self { knots })
     }
+
+    /// Evaluates the gain, rejecting overflow and loss of sign through underflow.
+    pub fn evaluate(&self, h: f64) -> Result<f64, GainError> {
+        if !h.is_finite() {
+            return Err(GainError::NonFiniteInput);
+        }
+        if h == 0.0 {
+            return Ok(h);
+        }
+
+        let upper = self.knots.partition_point(|&(input, _)| input < h);
+        if let Some(&(input, value)) = self.knots.get(upper) {
+            if h == input {
+                return Ok(value);
+            }
+        }
+
+        let right = upper.clamp(1, N - 1);
+        let (left_input, left_value) = self.knots[right - 1];
+        let (right_input, right_value) = self.knots[right];
+        let slope = (right_value - left_value) / (right_input - left_input);
+        // Anchor at the nearer knot to limit cancellation, especially near zero.
+        let value = if h - left_input <= right_input - h {
+            left_value + slope * (h - left_input)
+        } else {
+            right_value + slope * (h - right_input)
+        };
+        if !value.is_finite() || value == 0.0 {
+            return Err(GainError::UnrepresentableResult);
+        }
+        Ok(value)
+    }
 }
