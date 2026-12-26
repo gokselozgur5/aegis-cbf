@@ -3,6 +3,7 @@ use crate::{ClippedVolume, Face};
 /// An active face remembered by the caller's identifier for its source row.
 ///
 /// `row_ids` is parallel to `ClippedVolume::halfspaces`.
+/// Identifiers must be unique; a repeated one selects nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Selection {
     row_id: u32,
@@ -12,7 +13,9 @@ fn face_row_id(volume: &ClippedVolume, row_ids: &[u32], face: &Face) -> Option<u
     if row_ids.len() != volume.halfspaces.len() || face.vertex_indices.len() < 3 {
         return None;
     }
-    row_ids.get(face.halfspace_index).copied()
+    let row_id = *row_ids.get(face.halfspace_index)?;
+    let copies = row_ids.iter().filter(|id| **id == row_id).count();
+    (copies == 1).then_some(row_id)
 }
 
 impl Selection {
