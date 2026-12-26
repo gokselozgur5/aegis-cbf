@@ -35,8 +35,11 @@ pub enum GjkOutcome {
     /// [`gjk_distance_with_touching`]. Overlapping shapes also end here
     /// because penetration depth is not computed, provided the threshold is
     /// above the rounding error, about 1e-15 times the shape size. Below it,
-    /// contact and overlap can end as `Unresolved`. On curved shapes the
-    /// witnesses of a grazing contact are accurate to about 1e-5.
+    /// contact and overlap can end as `Unresolved`. On curved shapes,
+    /// contact and overlaps shallower than about 1e-9 times the size can also
+    /// end as `Unresolved` unless the threshold is at least about 3e-9 times
+    /// the size; more iterations do not help. The witnesses of a grazing
+    /// contact on curved shapes are accurate to about 1e-5.
     Touching { left: ColVec<3>, right: ColVec<3> },
     /// No distance is available. Gaps below about 1e-6 between shapes of unit
     /// size can end here. Rotated unit boxes can also do so far above that: at
@@ -109,6 +112,10 @@ impl Vertices {
 /// Computes the separating distance and witnesses of two convex shapes.
 ///
 /// At most `max_iter` support points are requested after the initial one.
+///
+/// The touching threshold is fixed at 1e-9, so for curved shapes of unit size
+/// a contact, or an overlap shallower than about 1e-9, can end as
+/// [`GjkOutcome::Unresolved`] instead of [`GjkOutcome::Touching`].
 pub fn gjk_distance<L, R>(left: &L, right: &R, max_iter: usize) -> Result<GjkOutcome, GjkError>
 where
     L: SupportWitnessMap,
@@ -125,6 +132,9 @@ where
 /// A threshold below the rounding error of the shape size, about 1e-15 times
 /// the size, can leave contact and overlap as [`GjkOutcome::Unresolved`].
 /// A threshold of 0.0 is valid but falls under this limit.
+/// On curved shapes, contact and overlaps shallower than about 1e-9 times the
+/// size need a threshold of at least about 3e-9 times the size, or they can
+/// end as `Unresolved` however large `max_iter` is.
 ///
 /// # Errors
 ///
