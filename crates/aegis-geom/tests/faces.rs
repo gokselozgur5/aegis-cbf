@@ -212,17 +212,23 @@ fn scaled_triangle(s: f64) -> Result<Face, PolytopeError> {
     face_from_origin(vec3(0.0, 0.0, s), vec3(4.0 * s, -3.0 * s, 0.0))
 }
 
+fn assert_normal(face: Result<Face, PolytopeError>, expected: [f64; 3]) {
+    for (value, expected) in face.unwrap().normal.data.iter().zip(expected) {
+        assert!((value[0] - expected).abs() <= 4.0 * f64::EPSILON);
+    }
+}
+
 #[test]
-fn face_refuses_a_normal_that_cannot_reach_unit_length() {
+fn face_gives_a_unit_normal_to_small_and_large_triangles() {
     let s = 2f64.powi(-269);
     let halved = face_from_origin(vec3(1.5 * s, 0.0, 0.0), vec3(0.0, s, 0.0));
-    assert_eq!(halved, Err(PolytopeError::DegenerateFace));
-    assert_eq!(scaled_triangle(s), Err(PolytopeError::DegenerateFace));
-    for exponent in [-256, 254] {
-        let face = scaled_triangle(2f64.powi(exponent)).unwrap();
-        for (value, expected) in face.normal.data.iter().zip([0.6, 0.8, 0.0]) {
-            assert!((value[0] - expected).abs() <= 4.0 * f64::EPSILON);
-        }
+    assert_normal(halved, [0.0, 0.0, 1.0]);
+    // At 2^-600 the unscaled cross product is exactly zero.
+    // `powi` cannot reach the subnormal 2^-1070, so it is built from bits.
+    assert_normal(scaled_triangle(f64::from_bits(1 << 4)), [0.6, 0.8, 0.0]);
+    for exponent in [-600, -269, -257, -256, 254] {
+        let face = scaled_triangle(2f64.powi(exponent));
+        assert_normal(face, [0.6, 0.8, 0.0]);
     }
     let huge = scaled_triangle(2f64.powi(255));
     assert_eq!(huge, Err(PolytopeError::NonFiniteResult));
