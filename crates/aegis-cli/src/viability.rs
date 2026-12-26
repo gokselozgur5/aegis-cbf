@@ -394,3 +394,44 @@ pub fn save_checkpoint(
     };
     serde_json::to_string(&file).map_err(CheckpointFileError::Json)
 }
+
+/// Decodes text written by [`save_checkpoint`]. The grid is rebuilt through
+/// [`Grid::new`], and [`resume_viability`] still compares it with the caller's.
+pub fn load_checkpoint(json: &str) -> Result<ViabilityCheckpoint<f64>, CheckpointFileError> {
+    if json.len() > MAX_CHECKPOINT_BYTES {
+        return Err(CheckpointFileError::TooLarge);
+    }
+    let file: CheckpointFile = serde_json::from_str(json).map_err(CheckpointFileError::Json)?;
+    if file.version != CHECKPOINT_VERSION {
+        return Err(CheckpointFileError::Version {
+            found: file.version,
+        });
+    }
+    let grid =
+        Grid::new(&file.lower, &file.upper, &file.spacing).map_err(CheckpointFileError::Grid)?;
+    let counts = (0..grid.dimension()).map(|axis| grid.axis(axis).3);
+    if !counts.eq(file.counts.iter().copied()) {
+        return Err(CheckpointFileError::CountMismatch);
+    }
+    if file.set.len() != grid.cell_count() {
+        return Err(CheckpointFileError::MaskLength {
+            expected: grid.cell_count(),
+            actual: file.set.len(),
+        });
+    }
+    if !(1..=MAX_CHECKPOINT_ACTIONS).contains(&file.actions.len()) {
+        return Err(CheckpointFileError::ActionCount {
+            actual: file.actions.len(),
+        });
+    }
+    let run = Viability {
+        set: file.set,
+        updates: file.updates,
+        status: file.status,
+    };
+    Ok(ViabilityCheckpoint {
+        grid,
+        actions: file.actions,
+        run,
+    })
+}
