@@ -3,11 +3,13 @@ use aegis_linalg::AegisError;
 
 /// A problem rescaled by powers of two, with the scales that undo it.
 ///
-/// The variables are `z = D y` for the diagonal variable scales `D`.
+/// The variables are `z = D y` and row `i` of `A z <= b` is multiplied by
+/// `E[i]`, for diagonal scales `D` and `E`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Equilibrated<const N: usize, const M: usize> {
     problem: QpProblem<N, M>,
     variables: [f64; N],
+    rows: [f64; M],
 }
 
 impl<const N: usize, const M: usize> Equilibrated<N, M> {
@@ -20,12 +22,18 @@ impl<const N: usize, const M: usize> Equilibrated<N, M> {
     pub fn variable_scales(&self) -> &[f64; N] {
         &self.variables
     }
+
+    /// The diagonal of `E`, one for unpopulated rows.
+    pub fn row_scales(&self) -> &[f64; M] {
+        &self.rows
+    }
 }
 
 impl<const N: usize, const M: usize> QpProblem<N, M> {
-    /// Brings each positive diagonal entry of `H` into `[1, 4)`.
+    /// Brings each positive diagonal entry of `H` into `[1, 4)`, then the
+    /// largest coefficient of each populated row into `[1, 2)`.
     ///
-    /// Other diagonal entries keep scale one. Returns `NonFiniteInput` when a
+    /// Other diagonal entries and all-zero rows keep scale one. Returns `NonFiniteInput` when a
     /// scaled coefficient cannot be represented exactly.
     pub fn equilibrate(&self) -> Result<Equilibrated<N, M>, AegisError> {
         self.validate()?;
@@ -45,7 +53,26 @@ impl<const N: usize, const M: usize> QpProblem<N, M> {
         for ([value], &scale) in problem.c.data.iter_mut().zip(&variables) {
             *value = scaled(*value, scale)?;
         }
-        Ok(Equilibrated { problem, variables })
+        let mut rows = [1.0; M];
+        let populated = problem.a.data.iter_mut().zip(&mut problem.b.data);
+        for ((row, [bound]), scale) in populated.zip(&mut rows).take(self.active_rows) {
+            for (value, &right) in row.iter_mut().zip(&variables) {
+                *value = scaled(*value, right)?;
+            }
+            let norm = row.iter().fold(0.0_f64, |max, a| max.max(a.abs()));
+            if norm > 0.0 {
+                *scale = power_of_two((-exponent(norm)).clamp(-1022, 1023));
+            }
+            for value in row.iter_mut() {
+                *value = scaled(*value, *scale)?;
+            }
+            *bound = scaled(*bound, *scale)?;
+        }
+        Ok(Equilibrated {
+            problem,
+            variables,
+            rows,
+        })
     }
 }
 
