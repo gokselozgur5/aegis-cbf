@@ -111,3 +111,24 @@ fn nan_objective_is_an_error_at_exhaustion() {
     assert_eq!(solve(&problem, 1), (Some(error), None));
     assert_eq!(solve(&problem, 2), (None, None));
 }
+
+#[test]
+fn small_descent_after_long_travel_is_not_cycling() {
+    // The first transition gains about 3.75e17; the second gains 0.5.
+    let problem = QpProblem {
+        h: Mat {
+            data: [[1.0, 0.0], [0.0, 1.0]],
+        },
+        c: Mat {
+            data: [[-1e9], [-2.0]],
+        },
+        a: Mat { data: [[1.0, 0.0]] },
+        b: Mat { data: [[5e8]] },
+        active_rows: 1,
+    };
+    let limit = Some(ActiveSetError::IterationLimitReached);
+    assert_eq!(solve_with(&problem, 8, 2), (limit, None));
+    assert_eq!(solve_with(&problem, 8, 3), (None, None));
+    let solution = problem.solve_active_set(8, 3).unwrap();
+    assert_eq!(solution.primal.data, [[5e8], [2.0]]);
+}
