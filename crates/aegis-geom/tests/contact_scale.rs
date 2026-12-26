@@ -128,3 +128,60 @@ fn overlap_is_never_separated_down_to_a_zero_threshold() {
         );
     }
 }
+
+/// Face contacts, at or just inside contact, that stall the search below `3e-9`.
+const CURVED_CONTACTS: [[f64; 3]; 3] = [
+    [1.5, 0.0, 0.0],
+    [1.5, 0.0513, 0.02052],
+    [1.4999999999, 0.05265, 0.02106],
+];
+
+#[test]
+fn face_contact_is_touching_at_3e_9_of_the_size_and_never_separated() {
+    for unit in [1.0, SCALE] {
+        for center in CURVED_CONTACTS {
+            let (cube, mut ball) = pair(center[0], unit);
+            ball.center = vec3(center[0] * unit, center[1] * unit, center[2] * unit);
+            let at = |touching: f64| {
+                gjk_distance_with_touching(&cube, &ball, 64, touching * unit).unwrap()
+            };
+            let outcome = at(3e-9);
+            assert!(
+                matches!(outcome, GjkOutcome::Touching { .. }),
+                "unit {unit} {center:?}: {outcome:?}"
+            );
+            // `Unresolved` is allowed here, and so is a better solver's `Touching`.
+            for touching in [1e-12, 1e-9] {
+                let outcome = at(touching);
+                assert!(
+                    !matches!(outcome, GjkOutcome::Separated { .. }),
+                    "unit {unit} {center:?} {touching}: {outcome:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn edge_contact_is_touching_at_1e_5_of_the_size_and_never_separated() {
+    for unit in [1.0, SCALE] {
+        // Offset (0.6, 0.8) from the cube edge at (0.5, 0.5): exact contact.
+        let (cube, mut ball) = pair(1.1, unit);
+        ball.center = vec3(1.1 * unit, 1.3 * unit, 0.0);
+        let at =
+            |touching: f64| gjk_distance_with_touching(&cube, &ball, 64, touching * unit).unwrap();
+        let outcome = at(1e-5);
+        assert!(
+            matches!(outcome, GjkOutcome::Touching { .. }),
+            "unit {unit}: {outcome:?}"
+        );
+        // `Unresolved` is allowed here, and so is a better solver's `Touching`.
+        for touching in [1e-9, 3e-9, 3e-8] {
+            let outcome = at(touching);
+            assert!(
+                !matches!(outcome, GjkOutcome::Separated { .. }),
+                "unit {unit} {touching}: {outcome:?}"
+            );
+        }
+    }
+}
