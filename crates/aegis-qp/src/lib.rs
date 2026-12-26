@@ -23,7 +23,7 @@ mod warm;
 pub use active::{ActiveSetError, ActiveSetSolution, ActiveSetStep, ActiveSetWorkspace};
 pub use admm::AdmmPrimal;
 pub use blockers::{BlockingStep, BlockingStepError};
-pub use constant_rows::ConstantRowError;
+pub use constant_rows::{ConstantRowError, RowClasses};
 pub use direction::{DirectionError, SearchDirection};
 pub use factor::AdmmError;
 pub use kkt::KktResiduals;
