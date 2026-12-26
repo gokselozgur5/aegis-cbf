@@ -277,6 +277,17 @@ fn face_flatness_does_not_depend_on_the_corner_order() {
     }
 }
 
+/// `from_tetrahedron` accepts the four points in all 24 orders.
+fn assert_every_order_accepted(points: [ColVec<3>; 4]) {
+    for code in 0..256 {
+        let order = [code % 4, code / 4 % 4, code / 16 % 4, code / 64];
+        if (0..4).all(|index| order.contains(&index)) {
+            let body = Polytope::<4, 4>::from_tetrahedron(order.map(|index| points[index]));
+            assert!(body.is_ok(), "{order:?}: {body:?}");
+        }
+    }
+}
+
 #[test]
 fn tetrahedron_flatness_does_not_depend_on_the_point_order() {
     let points = [
@@ -285,11 +296,15 @@ fn tetrahedron_flatness_does_not_depend_on_the_point_order() {
         vec3(0.0, 1.0, 0.0),
         vec3(1e-6, 1e-6, 1e-13),
     ];
-    for code in 0..256 {
-        let order = [code % 4, code / 4 % 4, code / 16 % 4, code / 64];
-        if (0..4).all(|index| order.contains(&index)) {
-            let body = Polytope::<4, 4>::from_tetrahedron(order.map(|index| points[index]));
-            assert!(body.is_ok(), "{order:?}: {body:?}");
-        }
-    }
+    assert_every_order_accepted(points);
+}
+
+#[test]
+fn needle_tetrahedron_does_not_depend_on_the_point_order() {
+    assert_every_order_accepted([
+        vec3(0.0, 0.0, 0.0),
+        vec3(0.0, 1.0, 0.0),
+        vec3(1.0, 0.0, 0.0),
+        vec3(1e8, 3e8, 1e8),
+    ]);
 }
