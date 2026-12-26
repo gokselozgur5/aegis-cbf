@@ -80,3 +80,19 @@ fn three_visible_faces_leave_four() -> Result<(), PolytopeError> {
     assert_eq!((faces.len(), new.count()), (4, 3));
     Ok(())
 }
+
+#[test]
+fn a_refused_expansion_changes_nothing() -> Result<(), PolytopeError> {
+    let mut body = tetrahedron::<5>()?;
+    let before = body;
+    let refusals = [
+        (point(0.1, 0.1, 0.1), PolytopeError::PointNotOutside),
+        (point(0.4, 0.4, 0.4), PolytopeError::FaceCapacity),
+    ];
+    for (outside, refusal) in refusals {
+        assert_eq!(body.expand(outside), Err(refusal));
+        assert_eq!(body.vertices(), before.vertices());
+        assert_eq!(body.faces(), before.faces());
+    }
+    Ok(())
+}
