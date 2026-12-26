@@ -24,4 +24,4 @@ pub use prediction::predict_states;
 pub use recede::{
     shift_controls, RecedingError, RecedingHorizon, RecedingPlan, RecedingSettings, RecedingStatus,
 };
-pub use sparse::{SparseError, SparseHorizon};
+pub use sparse::{SparseError, SparseHorizon, SparseSolution};

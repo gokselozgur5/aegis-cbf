@@ -1,6 +1,6 @@
-use aegis_linalg::{AegisError, ColVec, Mat};
+use aegis_linalg::{ldlt, AegisError, ColVec, Mat};
 
-use crate::{LinearModel, PredictionError, TrackingTerm};
+use crate::{riccati::backward_step, LinearModel, PredictionError, TrackingTerm};
 
 /// Failure to evaluate or minimize a sparse horizon objective.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -9,7 +9,7 @@ pub enum SparseError {
     StageCountMismatch,
     NonSymmetricWeight,
     NonFinite,
-    /// A linear algebra operation failed.
+    /// A control block is not positive definite or the recursion overflowed.
     Numerical(AegisError),
 }
 
@@ -25,6 +25,15 @@ impl From<PredictionError> for SparseError {
     }
 }
 
+/// Minimizing controls and the successor states they produce.
+///
+/// Unused entries are zero.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SparseSolution<const NX: usize, const NU: usize, const H: usize> {
+    pub states: [ColVec<NX>; H],
+    pub controls: [ColVec<NU>; H],
+}
+
 /// Computes `weight * (value - reference)`, rejecting asymmetric weights.
 fn gradient<const D: usize>(
     term: &TrackingTerm<D>,
@@ -38,6 +47,18 @@ fn gradient<const D: usize>(
         *entry -= target;
     }
     Ok(term.weight.matmul(&delta)?)
+}
+
+fn add<const R: usize, const C: usize>(mut left: Mat<R, C>, right: &Mat<R, C>) -> Mat<R, C> {
+    for (value, delta) in left
+        .data
+        .iter_mut()
+        .flatten()
+        .zip(right.data.iter().flatten())
+    {
+        *value += delta;
+    }
+    left
 }
 
 fn penalty<const D: usize>(term: &TrackingTerm<D>, value: &ColVec<D>) -> Result<f64, SparseError> {
@@ -150,5 +171,89 @@ impl<const NX: usize, const NU: usize, const H: usize> SparseHorizon<NX, NU, H> 
         Some(total)
             .filter(|value| value.is_finite())
             .ok_or(SparseError::NonFinite)
+    }
+
+    /// Minimizes `objective` subject to the stage equalities.
+    ///
+    /// A backward Riccati pass and a forward rollout use one block per stage.
+    /// State weights must be positive semidefinite and each effective control
+    /// block positive definite.
+    pub fn minimize(
+        &self,
+        state_terms: &[TrackingTerm<NX>],
+        input_terms: &[TrackingTerm<NU>],
+        terminal: &TrackingTerm<NX>,
+    ) -> Result<SparseSolution<NX, NU, H>, SparseError> {
+        let h = self.horizon;
+        if [state_terms.len(), input_terms.len()] != [h; 2] {
+            return Err(SparseError::StageCountMismatch);
+        }
+        let mut gains = [Mat {
+            data: [[0.0; NX]; NU],
+        }; H];
+        let mut shifts = [ColVec { data: [[0.0]; NU] }; H];
+        let zero_x = ColVec { data: [[0.0]; NX] };
+        let zero_u = ColVec { data: [[0.0]; NU] };
+        // Cost-to-go of the successor state: `0.5 x' value x + slope' x`.
+        let mut value = add(terminal.weight, &state_terms[h - 1].weight);
+        let mut slope = add(
+            gradient(terminal, &zero_x)?,
+            &gradient(&state_terms[h - 1], &zero_x)?,
+        );
+        for (k, stage) in self.stages().iter().enumerate().rev() {
+            let (a, b) = (&stage.a, &stage.b);
+            let bt = b.transpose()?;
+            let shifted = add(value.matmul(&stage.offset)?, &slope);
+            let linear = add(bt.matmul(&shifted)?, &gradient(&input_terms[k], &zero_u)?);
+            let block = add(input_terms[k].weight, &bt.matmul(&value.matmul(b)?)?);
+            // Mirror one triangle so roundoff cannot break symmetry.
+            let block = Mat {
+                data: core::array::from_fn(|i| {
+                    core::array::from_fn(|j| block.data[i.max(j)][i.min(j)])
+                }),
+            };
+            shifts[k] = ldlt(&block)?.solve(&linear)?;
+            shifts[k]
+                .data
+                .iter_mut()
+                .for_each(|[entry]| *entry = -*entry);
+            // The first stage has no free state, so only its shift is needed.
+            if k > 0 {
+                let mut next = state_terms[k - 1].weight;
+                backward_step(
+                    a,
+                    b,
+                    &mut next,
+                    input_terms[k].weight,
+                    &value,
+                    &mut gains[k],
+                )?;
+                slope = add(
+                    a.transpose()?.matmul(&shifted)?,
+                    &gains[k].transpose()?.matmul(&linear)?,
+                );
+                slope = add(slope, &gradient(&state_terms[k - 1], &zero_x)?);
+                value = next;
+            }
+        }
+        self.rollout(&gains, &shifts)
+    }
+
+    fn rollout(
+        &self,
+        gains: &[Mat<NU, NX>; H],
+        shifts: &[ColVec<NU>; H],
+    ) -> Result<SparseSolution<NX, NU, H>, SparseError> {
+        let mut solution = SparseSolution {
+            states: [ColVec { data: [[0.0]; NX] }; H],
+            controls: [ColVec { data: [[0.0]; NU] }; H],
+        };
+        let mut state = ColVec { data: [[0.0]; NX] };
+        for (k, stage) in self.stages().iter().enumerate() {
+            solution.controls[k] = add(gains[k].matmul(&state)?, &shifts[k]);
+            state = stage.step(&state, &solution.controls[k])?;
+            solution.states[k] = state;
+        }
+        Ok(solution)
     }
 }
