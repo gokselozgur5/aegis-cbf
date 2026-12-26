@@ -134,6 +134,8 @@ pub struct SharedNode {
     pub point: Vec<f64>,
     pub coarse_safe: bool,
     pub fine_safe: bool,
+    /// Whether an axis neighbor on the coarse grid has the other membership.
+    pub on_boundary: bool,
 }
 
 /// Differences found on the shared nodes of two grids.
@@ -147,6 +149,25 @@ pub struct Refinement {
     pub out_of_domain: Vec<SharedNode>,
     /// Fine nodes unsafe because no control is available.
     pub missing_control: Vec<SharedNode>,
+}
+
+impl Refinement {
+    /// Number of resolution changes that touch the coarse safe boundary.
+    pub fn boundary_changes(&self) -> usize {
+        self.resolution
+            .iter()
+            .filter(|node| node.on_boundary)
+            .count()
+    }
+}
+
+/// Whether a face neighbor of `index` differs from it in `mask`.
+fn on_boundary(axes: &[Axis], mask: &[bool], index: usize) -> bool {
+    axes.iter().any(|axis| {
+        let node = index / axis.stride % axis.count;
+        let below = node > 0 && mask[index - axis.stride] != mask[index];
+        below || node + 1 < axis.count && mask[index + axis.stride] != mask[index]
+    })
 }
 
 /// Compares the safe masks of two nested grids on their shared nodes.
@@ -180,6 +201,7 @@ pub fn compare(
             point,
             coarse_safe: before,
             fine_safe: fine_safe[shared],
+            on_boundary: on_boundary(&wide, coarse_safe, index),
         };
         report.shared += 1;
         match fine_causes[shared] {
