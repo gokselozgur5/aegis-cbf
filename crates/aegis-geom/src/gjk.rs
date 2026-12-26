@@ -7,6 +7,10 @@ use aegis_linalg::{ColVec, Mat};
 const TOUCHING_DISTANCE: f64 = 1e-9;
 /// Relative support gap at which the closest point is accepted.
 const RELATIVE_GAP: f64 = 1e-12;
+/// Support gap attributed to rounding, per squared length of the support point.
+const ROUNDING_GAP: f64 = 8.0 * f64::EPSILON;
+/// Largest share of the squared length the support gap may ever take.
+const MAX_GAP_SHARE: f64 = 1e-3;
 
 /// Reason a query ended without an answer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,7 +34,8 @@ pub enum GjkOutcome {
     /// because penetration depth is not computed. On curved shapes the
     /// witnesses of a grazing contact are accurate to about 1e-5.
     Touching { left: ColVec<3>, right: ColVec<3> },
-    /// No distance is available.
+    /// No distance is available. Gaps below about 1e-6 between shapes of unit
+    /// size can end here.
     Unresolved(GjkStop),
 }
 
@@ -124,7 +129,11 @@ where
             data: closest.data.map(|[value]| [-value]),
         })?;
         let reach = dot(&closest, &next.difference).map_err(GjkError::Support)?;
-        if length_sq - reach <= RELATIVE_GAP * length_sq {
+        let size_sq = dot(&next.difference, &next.difference).map_err(GjkError::Support)?;
+        // The cap keeps a separating plane close behind every accepted distance.
+        let tolerance =
+            (RELATIVE_GAP * length_sq + ROUNDING_GAP * size_sq).min(MAX_GAP_SHARE * length_sq);
+        if length_sq - reach <= tolerance {
             return Ok(GjkOutcome::Separated {
                 distance: positive_sqrt(length_sq),
                 left: on_left,
