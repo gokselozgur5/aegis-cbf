@@ -33,6 +33,21 @@ fn solve(limit: f64) -> [f64; 3] {
         _ => qp.a.data[i][0] * u - qp.b.data[i][0],
     });
 
+    // Certify the candidate with the KKT conditions.
+    let dual1 = qp.h.data[1][1] * z[1];
+    let dual2 = qp.h.data[2][2] * z[2];
+    let upper = -(qp.h.data[0][0] * u + qp.a.data[1][0] * dual1 + qp.a.data[2][0] * dual2);
+    let dual = [if u < limit { 0.0 } else { upper }, dual1, dual2, 0.0, 0.0];
+    for ((row, [bound]), multiplier) in qp.a.data.into_iter().zip(qp.b.data).zip(dual) {
+        let residual: f64 = row.iter().zip(z).map(|(a, z)| a * z).sum::<f64>() - bound;
+        assert!(residual <= 1e-12 && multiplier >= 0.0);
+        assert!((residual * multiplier).abs() <= 1e-12);
+    }
+    for (column, row) in qp.h.data.iter().enumerate() {
+        let objective: f64 = row.iter().zip(z).map(|(h, z)| h * z).sum();
+        let constraints: f64 = qp.a.data.iter().zip(dual).map(|(a, d)| a[column] * d).sum();
+        assert!((objective + qp.c.data[column][0] + constraints).abs() <= 1e-12);
+    }
     z
 }
 
@@ -46,4 +61,9 @@ fn assert_close(actual: [f64; 3], expected: [f64; 3]) {
 #[test]
 fn cheaper_slack_absorbs_more_deviation() {
     assert_close(solve(2.0), [18.0 / 23.0, 41.0 / 23.0, 5.0 / 23.0]);
+}
+
+#[test]
+fn hard_limit_is_not_relaxed() {
+    assert_close(solve(0.5), [0.5, 1.5, 0.5]);
 }
