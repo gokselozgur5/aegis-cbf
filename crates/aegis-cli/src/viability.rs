@@ -234,3 +234,29 @@ pub fn checkpoint_viability<A: Copy>(
         run,
     })
 }
+
+/// Continues a checkpoint on an identical grid and action list.
+///
+/// `limit` bounds the total updates, including those already applied. A fixed
+/// point, or a limit already spent, returns the checkpoint unchanged.
+pub fn resume_viability<A: Copy + PartialEq>(
+    checkpoint: &ViabilityCheckpoint<A>,
+    grid: &Grid,
+    actions: &[A],
+    step: impl Fn(&[f64], &A) -> Vec<f64>,
+    limit: usize,
+) -> Result<ViabilityCheckpoint<A>, ResumeError> {
+    if *grid != checkpoint.grid {
+        return Err(ResumeError::GridMismatch);
+    }
+    if actions != checkpoint.actions {
+        return Err(ResumeError::ActionsMismatch);
+    }
+    let done = checkpoint.run.updates;
+    if checkpoint.run.status == ViabilityStatus::FixedPoint || done >= limit {
+        return Ok(checkpoint.clone());
+    }
+    let mut next = checkpoint_viability(grid, &checkpoint.run.set, actions, step, limit - done)?;
+    next.run.updates += done;
+    Ok(next)
+}
