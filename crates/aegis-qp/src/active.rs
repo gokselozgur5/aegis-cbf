@@ -1,6 +1,6 @@
 use crate::{
-    BlockingStepError, ConstantRowError, CycleReport, DirectionError, KktResiduals, ReleaseError,
-    WarmStartError,
+    BlockingStepError, ConstantRowError, CycleReport, CycleTrace, DirectionError, KktResiduals,
+    ReleaseError, WarmStartError,
 };
 use aegis_linalg::{AegisError, ColVec};
 
@@ -72,6 +72,8 @@ impl<const N: usize, const M: usize> Default for ActiveSetWorkspace<N, M> {
 
 const TIGHTNESS: f64 = 1e-7;
 const RANK: f64 = 1e-12;
+// Accepted transitions retained for cycle detection; longer cycles go unseen.
+const CYCLE_WINDOW: usize = 16;
 
 impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
     /// Solves with separate budgets for phase-one projections and search iterations.
@@ -156,6 +158,15 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
             .feasible_start(phase_one_budget)
             .map_err(FeasibleStart)?;
         let mut count = 0;
+        let mut visits = CycleTrace::<M, CYCLE_WINDOW>::new();
+        let (mut first, mut nan) = (None, false);
+        let mut record = |x: &ColVec<N>, set: &[usize]| {
+            match visits.record(set, self.objective(x)) {
+                Ok(report) => first = first.or(report),
+                // Working rows are always in range, so only NaN is rejected.
+                Err(_) => nan = true,
+            }
+        };
         for _ in 0..max_iter {
             let active = &rows[..count];
             let direction = self
@@ -183,6 +194,7 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
                         .ok_or(Step(WarmStartError::RowOutOfRange { row }))?;
                     rows.copy_within(slot + 1..count, slot);
                     count -= 1;
+                    record(primal, &rows[..count]);
                     trace(ActiveSetStep::Release { row });
                     continue;
                 }
@@ -196,12 +208,29 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
             }
             let fraction =
                 self.advance_feasibly(primal, &direction.step, &rows[..count], step.fraction)?;
+            record(primal, &rows[..count]);
             trace(ActiveSetStep::Advance {
                 fraction,
                 blocker: step.row,
             });
         }
+        if nan {
+            return Err(Certificate(AegisError::NonFiniteInput));
+        }
+        *cycle = first;
         Err(IterationLimitReached)
+    }
+
+    /// Evaluates `0.5 x'Hx + c'x`.
+    fn objective(&self, x: &ColVec<N>) -> f64 {
+        let terms = self.h.data.iter().zip(&self.c.data).zip(&x.data);
+        let (mut quadratic, mut linear) = (0.0, 0.0);
+        for ((row, &[c]), &[value]) in terms {
+            let product: f64 = row.iter().zip(&x.data).map(|(&h, &[z])| h * z).sum();
+            quadratic += value * product;
+            linear += c * value;
+        }
+        0.5 * quadratic + linear
     }
 
     fn advance_feasibly(
