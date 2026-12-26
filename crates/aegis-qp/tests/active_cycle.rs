@@ -4,13 +4,21 @@ use aegis_qp::{ActiveSetError, ActiveSetWorkspace, CycleReport, QpProblem};
 type Outcome = (Option<ActiveSetError>, Option<CycleReport>);
 
 fn solve<const N: usize, const M: usize>(problem: &QpProblem<N, M>, max_iter: usize) -> Outcome {
+    solve_with(problem, 4, max_iter)
+}
+
+fn solve_with<const N: usize, const M: usize>(
+    problem: &QpProblem<N, M>,
+    phase_one_budget: usize,
+    max_iter: usize,
+) -> Outcome {
     let mut cycle = Some(CycleReport {
         step: 9,
         first_visit: 9,
     });
     let mut workspace = ActiveSetWorkspace::new();
     let result = problem.solve_active_set_with_trace_and_cycle_in(
-        4,
+        phase_one_budget,
         max_iter,
         &mut workspace,
         &mut cycle,
@@ -59,6 +67,29 @@ fn exhaustion_while_descending_is_not_cycling() {
     assert_eq!(solve(&line(2.0, 1.0), 1), (limit, None));
     assert_eq!(solve(&line(2.0, 1.0), 0), (limit, None));
     assert_eq!(solve(&line(2.0, 1.0), 2), (None, None));
+}
+
+#[test]
+fn descent_hidden_by_a_large_objective_is_not_cycling() {
+    // Near 5e17 adjacent values are 64 apart; the second transition gains 2.
+    let problem = QpProblem {
+        h: Mat {
+            data: [[1.0, 0.0], [0.0, 1.0]],
+        },
+        c: Mat {
+            data: [[0.0], [-2.0]],
+        },
+        a: Mat {
+            data: [[-1.0, 0.0]],
+        },
+        b: Mat { data: [[-1e9]] },
+        active_rows: 1,
+    };
+    let limit = Some(ActiveSetError::IterationLimitReached);
+    assert_eq!(solve_with(&problem, 8, 2), (limit, None));
+    assert_eq!(solve_with(&problem, 8, 3), (None, None));
+    let solution = problem.solve_active_set(8, 3).unwrap();
+    assert_eq!(solution.primal.data, [[1e9], [2.0]]);
 }
 
 #[test]
