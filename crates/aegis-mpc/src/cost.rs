@@ -33,7 +33,7 @@ impl<const N: usize> Default for CondensedCost<N> {
 impl<const D: usize> TrackingTerm<D> {
     /// Substitutes one affine prediction into this tracking penalty.
     ///
-    /// A zero input dimension is rejected before the weight is examined.
+    /// Rejects `D == 0`, whether the term penalizes states or inputs.
     pub fn condense<const N: usize>(
         &self,
         state: &crate::AffineState<D, N>,
