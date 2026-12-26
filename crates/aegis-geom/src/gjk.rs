@@ -3,7 +3,7 @@ use crate::witness::{minkowski_support, MinkowskiSupport, SupportWitnessMap};
 use crate::{reduce_simplex, ClosestFeature, Simplex, SimplexError};
 use aegis_linalg::{ColVec, Mat};
 
-/// Separation at or below this length is reported as touching.
+/// Default length at or below which a separation is reported as touching.
 const TOUCHING_DISTANCE: f64 = 1e-9;
 /// Relative support gap at which the closest point is accepted.
 const RELATIVE_GAP: f64 = 1e-12;
@@ -30,7 +30,9 @@ pub enum GjkOutcome {
         left: ColVec<3>,
         right: ColVec<3>,
     },
-    /// The separation is zero within 1e-9. Overlapping shapes also end here
+    /// The separation is zero within the touching threshold, which is 1e-9 for
+    /// [`gjk_distance`] and the caller's value for
+    /// [`gjk_distance_with_touching`]. Overlapping shapes also end here
     /// because penetration depth is not computed. On curved shapes the
     /// witnesses of a grazing contact are accurate to about 1e-5.
     Touching { left: ColVec<3>, right: ColVec<3> },
@@ -108,6 +110,23 @@ where
     L: SupportWitnessMap,
     R: SupportWitnessMap,
 {
+    gjk_distance_with_touching(left, right, max_iter, TOUCHING_DISTANCE)
+}
+
+/// Like [`gjk_distance`], with a caller-supplied touching threshold.
+///
+/// `touching` is a length in the unit of the shapes. A separation at or below
+/// it is reported as [`GjkOutcome::Touching`].
+pub fn gjk_distance_with_touching<L, R>(
+    left: &L,
+    right: &R,
+    max_iter: usize,
+    touching: f64,
+) -> Result<GjkOutcome, GjkError>
+where
+    L: SupportWitnessMap,
+    R: SupportWitnessMap,
+{
     let support = |direction: &ColVec<3>| {
         minkowski_support(left, right, direction).map_err(GjkError::Support)
     };
@@ -124,7 +143,7 @@ where
         let closest = feature.point;
         let length_sq = dot(&closest, &closest).map_err(GjkError::Support)?;
         // Four retained vertices enclose the origin.
-        if vertices.count == 4 || length_sq <= TOUCHING_DISTANCE * TOUCHING_DISTANCE {
+        if vertices.count == 4 || length_sq <= touching * touching {
             return Ok(GjkOutcome::Touching {
                 left: on_left,
                 right: on_right,

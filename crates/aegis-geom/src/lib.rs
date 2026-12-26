@@ -9,7 +9,7 @@ mod simplex;
 mod support;
 mod witness;
 
-pub use gjk::{gjk_distance, GjkError, GjkOutcome, GjkStop};
+pub use gjk::{gjk_distance, gjk_distance_with_touching, GjkError, GjkOutcome, GjkStop};
 pub use polytope::{Face, Polytope, PolytopeError};
 pub use simplex::{reduce_simplex, ClosestFeature, Simplex, SimplexError};
 pub use support::{ConvexShape, Hull, OrientedBox, Sphere, SupportError};
