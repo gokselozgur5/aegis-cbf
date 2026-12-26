@@ -21,6 +21,8 @@ pub enum PlaneError {
     InvalidGain,
     /// The velocity bound overflowed or rounded a nonzero value to zero.
     UnrepresentableBound,
+    /// A rotation or translation component is NaN or infinite.
+    NonFiniteTransform,
 }
 
 /// The half-space defined by an outward normal and an upper offset.
@@ -84,12 +86,16 @@ impl KeepInPlane {
 
     /// Returns this half-space in the frame `p' = rotation * p + translation`.
     ///
-    /// The rotation is row-major.
+    /// The rotation is row-major and must be finite.
     pub fn transform(
         &self,
         rotation: [[f64; 3]; 3],
         translation: [f64; 3],
     ) -> Result<Self, PlaneError> {
+        let mut values = rotation.iter().flatten().chain(&translation);
+        if values.any(|value| !value.is_finite()) {
+            return Err(PlaneError::NonFiniteTransform);
+        }
         let outward = rotation.map(|row| dot(row, self.outward));
         Self::new(outward, self.offset + dot(outward, translation))
     }
