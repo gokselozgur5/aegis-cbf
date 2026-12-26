@@ -131,12 +131,16 @@ impl BarrierConstraint<1> for Scalar {
 
 #[test]
 fn row_normalization_at_zero_and_extreme_denominators() {
-    for drift in EXTREMES {
-        println!("input: drift={drift:e} authority=0");
-        let model = Scalar(drift, 0.0);
+    for (drift, authority) in EXTREMES.iter().flat_map(|&d| EXTREMES.map(|g| (d, g))) {
+        println!("input: drift={drift:e} authority={authority:e}");
+        let model = Scalar(drift, authority);
         match first_order_row(&model, &model, &Mat { data: [[0.0]] }, |h| h) {
-            Ok(None) => assert!(drift >= 0.0),
-            Err(LieError::NoControlAuthority) => assert!(drift < 0.0),
+            Ok(Some(row)) if authority != 0.0 && row.b.is_finite() => {
+                assert_eq!(row.a.data[0][0], -authority.signum())
+            }
+            Ok(None) => assert!(authority == 0.0 && drift >= 0.0),
+            Err(LieError::NoControlAuthority) => assert!(authority == 0.0 && drift < 0.0),
+            Err(LieError::UnrepresentableRow) => assert!(authority != 0.0 && drift != 0.0),
             other => panic!("unexpected {other:?}"),
         }
     }
