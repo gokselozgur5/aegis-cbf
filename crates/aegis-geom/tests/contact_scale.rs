@@ -26,19 +26,32 @@ fn query(center_x: f64, unit: f64) -> GjkOutcome {
     gjk_distance(&cube, &ball, 64).unwrap()
 }
 
-/// Distance of the separated pair, converted to the first unit.
-fn separation(unit: f64) -> f64 {
+/// Distance in the first unit and the dimensionless normal.
+fn separation(unit: f64) -> (f64, [f64; 3]) {
     let outcome = query(2.5, unit);
-    let GjkOutcome::Separated { distance, .. } = outcome else {
+    let GjkOutcome::Separated {
+        distance,
+        left,
+        right,
+    } = outcome
+    else {
         panic!("unit {unit}: expected separation, got {outcome:?}");
     };
-    distance / unit
+    let normal = core::array::from_fn(|i| (right.data[i][0] - left.data[i][0]) / distance);
+    (distance / unit, normal)
 }
 
 #[test]
 fn separation_is_the_same_in_both_units() {
-    let distance = separation(1.0);
-    let converted = separation(SCALE);
+    let (distance, normal) = separation(1.0);
+    let (converted, scaled_normal) = separation(SCALE);
     assert!((distance - 1.0).abs() < 1e-9, "{distance}");
     assert!((converted - distance).abs() < 1e-9, "{converted}");
+    for (i, expected) in [1.0, 0.0, 0.0].into_iter().enumerate() {
+        assert!((normal[i] - expected).abs() < 1e-9, "{normal:?}");
+        assert!(
+            (scaled_normal[i] - normal[i]).abs() < 1e-9,
+            "{scaled_normal:?}"
+        );
+    }
 }
