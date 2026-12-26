@@ -1,4 +1,4 @@
-use aegis_linalg::Mat;
+use aegis_linalg::{AegisError, Mat};
 use aegis_qp::QpProblem;
 
 /// Variables whose units differ by six orders of magnitude, plus a zero row.
@@ -30,4 +30,15 @@ fn balances_variables_with_powers_of_two() {
     }
     assert_eq!(equilibrated.problem().c.data[0], [-2.0]);
     assert_eq!(equilibrated.problem().c.data[1], [-2e6 * scales[1]]);
+}
+
+#[test]
+fn rejects_invalid_or_unrepresentable_coefficients() {
+    let mut qp = problem();
+    qp.active_rows = 4;
+    assert_eq!(qp.equilibrate(), Err(AegisError::ActiveRowCapacityExceeded));
+    let mut qp = problem();
+    qp.h.data[0][0] = 1e-300;
+    qp.c.data[0] = [1e300];
+    assert_eq!(qp.equilibrate(), Err(AegisError::NonFiniteInput));
 }

@@ -25,7 +25,8 @@ impl<const N: usize, const M: usize> Equilibrated<N, M> {
 impl<const N: usize, const M: usize> QpProblem<N, M> {
     /// Brings each positive diagonal entry of `H` into `[1, 4)`.
     ///
-    /// Other diagonal entries keep scale one.
+    /// Other diagonal entries keep scale one. Returns `NonFiniteInput` when a
+    /// scaled coefficient cannot be represented exactly.
     pub fn equilibrate(&self) -> Result<Equilibrated<N, M>, AegisError> {
         self.validate()?;
         let mut problem = *self;
@@ -38,11 +39,11 @@ impl<const N: usize, const M: usize> QpProblem<N, M> {
         }
         for (row, &left) in problem.h.data.iter_mut().zip(&variables) {
             for (value, &right) in row.iter_mut().zip(&variables) {
-                *value = *value * left * right;
+                *value = scaled(scaled(*value, left)?, right)?;
             }
         }
         for ([value], &scale) in problem.c.data.iter_mut().zip(&variables) {
-            *value *= scale;
+            *value = scaled(*value, scale)?;
         }
         Ok(Equilibrated { problem, variables })
     }
@@ -54,4 +55,13 @@ fn exponent(value: f64) -> i32 {
 
 fn power_of_two(exponent: i32) -> f64 {
     f64::from_bits(((1023 + exponent) as u64) << 52)
+}
+
+/// Multiplies by a power of two, refusing overflow and lost low bits.
+fn scaled(value: f64, scale: f64) -> Result<f64, AegisError> {
+    let product = value * scale;
+    if !product.is_finite() || product / scale != value {
+        return Err(AegisError::NonFiniteInput);
+    }
+    Ok(product)
 }
