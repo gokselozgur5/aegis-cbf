@@ -43,3 +43,39 @@ fn zero_iterations_ask_each_shape_once() {
     assert_eq!(outcome, Ok(limit));
     assert_eq!((left.1.get(), right.1.get()), (1, 1));
 }
+
+type Status = fn(&GjkOutcome) -> bool;
+
+fn assert_within_budget<R: SupportWitnessMap + Copy>(
+    name: &str,
+    other: R,
+    cases: [(usize, Status); 3],
+) {
+    for (max_iter, expected) in cases {
+        let left = Counted(unit_box(0.0), Cell::new(0));
+        let right = Counted(other, Cell::new(0));
+        let outcome = gjk_distance(&left, &right, max_iter);
+        let calls = (left.1.get(), right.1.get());
+        assert!(
+            matches!(&outcome, Ok(status) if expected(status))
+                && calls.0.max(calls.1) <= max_iter + 1,
+            "{name}, max_iter {max_iter}: {calls:?} calls, {outcome:?}"
+        );
+    }
+}
+
+#[test]
+fn near_touching_pair_stays_within_the_support_budget() {
+    let limit: Status = |o| *o == GjkOutcome::Unresolved(GjkStop::IterationLimit);
+    let touching: Status = |o| matches!(o, GjkOutcome::Touching { .. });
+    let cases = [(1, limit), (8, touching), (64, touching)];
+    assert_within_budget("gap 1e-12", unit_sphere(1.5 + 1e-12), cases);
+}
+
+#[test]
+fn repeated_vertex_pair_stays_within_the_support_budget() {
+    // The gap rounds to slightly more than the touching threshold.
+    let apart: Status = |o| matches!(o, GjkOutcome::Separated { .. });
+    let cases = [(1, apart), (8, apart), (64, apart)];
+    assert_within_budget("box faces", unit_box(1.0 + 1e-9), cases);
+}
