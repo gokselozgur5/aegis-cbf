@@ -32,6 +32,73 @@ fn query<R: SupportWitnessMap>(other: &R, offset: f64) -> GjkOutcome {
     gjk_distance(&unit_box(offset), other, 64).unwrap()
 }
 
+/// Deterministic values in [-1.0, 1.0).
+fn random(seed: &mut u64) -> f64 {
+    *seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+    2.0 * ((*seed >> 11) as f64 / (1u64 << 53) as f64) - 1.0
+}
+
+/// A unit sphere whose surface is `gap` from the box surface at the origin.
+/// A negative gap makes them overlap by that much.
+fn ball(seed: &mut u64, gap: f64) -> Sphere {
+    let (near, away) = loop {
+        let q = [(); 3].map(|()| 1.5 * random(seed));
+        let near = q.map(|v| v.clamp(-0.5, 0.5));
+        let away = [q[0] - near[0], q[1] - near[1], q[2] - near[2]];
+        if away.iter().any(|v| *v != 0.0) {
+            break (near, away);
+        }
+    };
+    let norm = away.iter().map(|v| v * v).sum::<f64>().sqrt();
+    let [x, y, z] = [0, 1, 2].map(|i| near[i] + (1.0 + gap) * away[i] / norm);
+    Sphere {
+        center: vec3(x, y, z),
+        radius: 1.0,
+    }
+}
+
+/// Queries the pair with both shapes translated by `offset`.
+fn ball_at(mut ball: Sphere, offset: f64) -> GjkOutcome {
+    ball.center = shift(ball.center, offset);
+    query(&ball, offset)
+}
+
+#[test]
+fn sphere_sweep_keeps_every_separation_far_from_the_origin() {
+    let mut seed = 5862_u64;
+    let mut compared = 0;
+    for case in 0..3000 {
+        let pair = ball(&mut seed, GAP);
+        // Some pairs exceed the iteration bound even at the origin.
+        let GjkOutcome::Separated { distance, .. } = ball_at(pair, 0.0) else {
+            continue;
+        };
+        compared += 1;
+        let far = ball_at(pair, OFFSET);
+        let GjkOutcome::Separated {
+            distance: moved, ..
+        } = far
+        else {
+            panic!("case {case}: {pair:?} gave {far:?}");
+        };
+        assert!((moved - distance).abs() < 1e-9, "case {case}: {moved}");
+    }
+    assert!(compared > 2500, "compared {compared}");
+}
+
+#[test]
+fn overlapping_spheres_are_never_separated_far_from_the_origin() {
+    let mut seed = 5862_u64;
+    for case in 0..3000 {
+        let pair = ball(&mut seed, -GAP);
+        let far = ball_at(pair, OFFSET);
+        assert!(
+            !matches!(far, GjkOutcome::Separated { .. }),
+            "case {case}: {pair:?} gave {far:?}"
+        );
+    }
+}
+
 /// First failing pair of the sweep below: case 1542.
 #[test]
 fn sphere_near_a_box_corner_resolves_far_from_the_origin() {
