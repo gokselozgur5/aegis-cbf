@@ -31,6 +31,22 @@ fn assert_near(actual: ColVec<3>, expected: ColVec<3>, tolerance: f64) {
 }
 
 #[test]
+fn separated_box_and_sphere_report_distance_and_witnesses() {
+    let outcome = gjk_distance(&unit_box(), &sphere(2.5), 64).unwrap();
+    let GjkOutcome::Separated {
+        distance,
+        left,
+        right,
+    } = outcome
+    else {
+        panic!("expected separation, got {outcome:?}");
+    };
+    assert!((distance - 1.0).abs() < 1e-9, "distance {distance}");
+    assert_near(left, vec3(0.5, 0.0, 0.0), 1e-9);
+    assert_near(right, vec3(1.5, 0.0, 0.0), 1e-9);
+}
+
+#[test]
 fn grazing_sphere_is_touching() {
     let outcome = gjk_distance(&unit_box(), &sphere(1.5), 64).unwrap();
     let GjkOutcome::Touching { left, right } = outcome else {
