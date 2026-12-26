@@ -42,6 +42,37 @@ fn check_inputs<A>(grid: &Grid, set: &[bool], actions: &[A]) -> Result<(), Viabi
     Ok(())
 }
 
+/// Whether `successor` is exactly a node still in `set`.
+fn stays(grid: &Grid, set: &[bool], successor: &[f64]) -> Result<bool, ViabilityError> {
+    match grid.index_of(successor) {
+        Ok(index) => Ok(set[index]),
+        Err(GridError::OffGrid) => Ok(false),
+        Err(error) => Err(ViabilityError::Grid(error)),
+    }
+}
+
+/// For each node of `set`, the index in `actions` of the first action leading
+/// back into `set`. Other nodes, and nodes with no such action, hold `None`.
+pub fn control_witnesses<A>(
+    grid: &Grid,
+    set: &[bool],
+    actions: &[A],
+    step: impl Fn(&[f64], &A) -> Vec<f64>,
+) -> Result<Vec<Option<usize>>, ViabilityError> {
+    check_inputs(grid, set, actions)?;
+    let mut witnesses = vec![None; set.len()];
+    for (index, _) in set.iter().enumerate().filter(|(_, &member)| member) {
+        let point = grid.point(index).map_err(ViabilityError::Grid)?;
+        for (choice, action) in actions.iter().enumerate() {
+            if stays(grid, set, &step(&point, action))? {
+                witnesses[index] = Some(choice);
+                break;
+            }
+        }
+    }
+    Ok(witnesses)
+}
+
 /// Keeps each node of `set` that has an action leading back into `set`.
 /// `step` gives the successor; actions are tried in order until one stays.
 pub fn viability_update<A>(
@@ -50,22 +81,8 @@ pub fn viability_update<A>(
     actions: &[A],
     step: impl Fn(&[f64], &A) -> Vec<f64>,
 ) -> Result<Vec<bool>, ViabilityError> {
-    check_inputs(grid, set, actions)?;
-    let mut next = vec![false; set.len()];
-    for (index, _) in set.iter().enumerate().filter(|(_, &member)| member) {
-        let point = grid.point(index).map_err(ViabilityError::Grid)?;
-        for action in actions {
-            match grid.index_of(&step(&point, action)) {
-                Ok(successor) if set[successor] => {
-                    next[index] = true;
-                    break;
-                }
-                Ok(_) | Err(GridError::OffGrid) => {}
-                Err(error) => return Err(ViabilityError::Grid(error)),
-            }
-        }
-    }
-    Ok(next)
+    let witnesses = control_witnesses(grid, set, actions, step)?;
+    Ok(witnesses.iter().map(Option::is_some).collect())
 }
 
 /// Why an iteration stopped.
