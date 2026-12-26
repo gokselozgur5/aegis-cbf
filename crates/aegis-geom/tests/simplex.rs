@@ -266,3 +266,24 @@ fn falls_back_to_faces_when_flat_tetra_weights_are_negative() {
         vec3(-0.1011453113815319, -0.2561918396564066, 0.9130279169649249),
     );
 }
+
+#[test]
+fn keeps_the_closest_point_of_a_flat_tetrahedron() {
+    let inside_hull = [
+        vec3(-0.6, 0.9, -1.29),
+        vec3(0.5, -1.0, 1.3),
+        vec3(0.2, 0.5, -0.29),
+        vec3(-0.0, 0.1, -0.09000000000000001),
+    ];
+    let outside_hull = [
+        vec3(-0.5, 0.9, -0.15000000000000002),
+        vec3(-0.8, 0.7, 0.13),
+        vec3(-0.1, 0.1, 0.009999999999999995),
+        vec3(0.1, 0.5, -0.31),
+    ];
+    for (points, expected) in [(inside_hull, 0.0), (outside_hull, 0.14177446878757827)] {
+        let feature = reduce_simplex(&simplex(points, 4)).expect("flat tetra");
+        let squared: f64 = feature.point.data.iter().map(|row| row[0] * row[0]).sum();
+        assert!((squared.sqrt() - expected).abs() <= 1e-12);
+    }
+}
