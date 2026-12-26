@@ -67,3 +67,32 @@ fn a_gap_above_the_threshold_is_measured_in_both_orders() {
         }
     }
 }
+
+#[test]
+fn contact_and_shallow_overlap_are_never_separated() {
+    // The first gap is positive but below the threshold.
+    for offset in [1e-7, 0.0, -1e-7] {
+        for (outcome, up) in both_orders(offset).0 {
+            // Neither variant carries a distance, so none is read from it.
+            assert!(
+                matches!(
+                    outcome,
+                    GjkOutcome::Touching { .. } | GjkOutcome::Unresolved(_)
+                ),
+                "offset {offset} up {up}: {outcome:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn overlap_far_above_the_threshold_is_touching() {
+    for offset in [-1e-3, -0.25] {
+        for (outcome, up) in both_orders(offset).0 {
+            assert!(
+                matches!(outcome, GjkOutcome::Touching { .. }),
+                "offset {offset} up {up}: {outcome:?}"
+            );
+        }
+    }
+}
