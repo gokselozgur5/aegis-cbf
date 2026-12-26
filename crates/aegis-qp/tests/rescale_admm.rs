@@ -48,3 +48,50 @@ fn penalty_changes_keep_the_unscaled_multiplier() {
         assert!((updated * next.u.data[0][0] - before).abs() < 1e-12);
     }
 }
+
+#[test]
+fn adaptive_solve_reaches_the_fixed_penalty_solution() {
+    let (problem, bounds, zero) = setup();
+    for rho in [1e-3, 100.0] {
+        let fixed = AdmmPrimal::default()
+            .solve(&problem, &bounds, (rho, 0.5), 1e-8, 100_000, zero)
+            .unwrap();
+        let (adaptive, updated) = AdmmPrimal::default()
+            .solve_adaptive(
+                &problem,
+                &bounds,
+                (rho, 0.5),
+                (1e-8, 100_000),
+                (1, 32),
+                zero,
+            )
+            .unwrap();
+        assert!(updated != rho);
+        let (x, expected) = (adaptive.iterates.x.data[0][0], fixed.iterates.x.data[0][0]);
+        assert!((x - expected).abs() < 1e-6);
+    }
+}
+
+#[test]
+fn refactorizations_stop_at_the_configured_limit() {
+    let (problem, bounds, zero) = setup();
+    let count = |limit| {
+        let mut solver = AdmmPrimal::default();
+        solver.factor(&problem, 1e-3, 0.5).unwrap();
+        let initial = solver.factorizations();
+        solver
+            .solve_adaptive(
+                &problem,
+                &bounds,
+                (1e-3, 0.5),
+                (1e-8, 100_000),
+                (1, limit),
+                zero,
+            )
+            .unwrap();
+        solver.factorizations() - initial
+    };
+    assert!(count(usize::MAX) >= 5);
+    assert_eq!(count(2), 2);
+    assert_eq!(count(0), 0);
+}
