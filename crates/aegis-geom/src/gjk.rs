@@ -53,6 +53,8 @@ pub enum GjkError {
     Support(SupportError),
     /// The simplex reduction failed.
     Simplex(SimplexError),
+    /// The touching threshold is negative or not finite.
+    InvalidTouching,
 }
 
 /// Live simplex vertices with the source points that produced them.
@@ -117,6 +119,11 @@ where
 ///
 /// `touching` is a length in the unit of the shapes. A separation at or below
 /// it is reported as [`GjkOutcome::Touching`].
+///
+/// # Errors
+///
+/// A negative or non-finite `touching` returns [`GjkError::InvalidTouching`]
+/// before any support point is requested.
 pub fn gjk_distance_with_touching<L, R>(
     left: &L,
     right: &R,
@@ -127,6 +134,9 @@ where
     L: SupportWitnessMap,
     R: SupportWitnessMap,
 {
+    if !touching.is_finite() || touching < 0.0 {
+        return Err(GjkError::InvalidTouching);
+    }
     let support = |direction: &ColVec<3>| {
         minkowski_support(left, right, direction).map_err(GjkError::Support)
     };
