@@ -67,3 +67,19 @@ fn padded_row_change_keeps_the_cached_factor() {
     assert_eq!(second, first);
     assert_eq!(cache.factorizations(), 1);
 }
+
+#[test]
+fn active_entry_change_refactors() {
+    let (mut p, mut cache) = (problem(), AdmmPrimal::default());
+    check(&mut cache, &p, 1.0, SIGMA, 1);
+    p.a.data[0][0] = 7.0;
+    check(&mut cache, &p, 1.0, SIGMA, 2);
+}
+
+#[test]
+fn active_row_count_change_refactors() {
+    let (mut p, mut cache) = (problem(), AdmmPrimal::default());
+    check(&mut cache, &p, 1.0, SIGMA, 1);
+    p.active_rows = 2;
+    check(&mut cache, &p, 1.0, SIGMA, 2);
+}
