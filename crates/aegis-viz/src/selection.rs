@@ -30,11 +30,26 @@ impl Selection {
         self.row_id
     }
 
+    /// The face of `volume` bounded by the selected row, if it has one.
+    pub fn face<'a>(&self, volume: &'a ClippedVolume, row_ids: &[u32]) -> Option<&'a Face> {
+        let mut faces = volume.faces.iter();
+        faces.find(|face| face_row_id(volume, row_ids, face) == Some(self.row_id))
+    }
+
+    /// `offset - dot(normal, point)` for the selected row, in the units of that row.
+    ///
+    /// Positive inside, zero on the plane, negative outside.
+    /// The value is not divided by the length of the normal.
+    /// `None` when the row bounds no face or the result is not finite.
+    pub fn margin(&self, volume: &ClippedVolume, row_ids: &[u32], point: [f64; 3]) -> Option<f64> {
+        let index = self.face(volume, row_ids)?.halfspace_index;
+        let row = volume.halfspaces.get(index)?;
+        let dot: f64 = row.normal.iter().zip(point).map(|(n, p)| n * p).sum();
+        Some(row.offset - dot).filter(|margin| margin.is_finite())
+    }
+
     /// Keeps the selection only while its row still bounds a face of `volume`.
     pub fn refresh(&self, volume: &ClippedVolume, row_ids: &[u32]) -> Option<Self> {
-        let mut faces = volume.faces.iter();
-        faces
-            .any(|face| face_row_id(volume, row_ids, face) == Some(self.row_id))
-            .then_some(*self)
+        self.face(volume, row_ids).map(|_| *self)
     }
 }
