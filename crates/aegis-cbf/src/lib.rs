@@ -8,6 +8,7 @@ pub mod ecbf;
 pub mod first_crossing;
 pub mod lie;
 pub mod poles;
+pub mod row_units;
 
 pub mod slack;
 
