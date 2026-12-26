@@ -58,11 +58,13 @@ impl<const N: usize, const M: usize> AdmmPrimal<N, M> {
     ///
     /// The penalty doubles when the primal residual is at least ten times the
     /// dual one and halves in the mirrored case. The multiplier `y` is kept.
+    /// Only the first `active_rows` of `u` are rescaled; unused rows are left unchanged.
     /// Nothing changes if the new penalty would not be finite and positive.
     pub fn rescale_penalty(
         rho: f64,
         residuals: &AdmmResiduals,
         iterates: &mut AdmmIterates<N, M>,
+        active_rows: usize,
     ) -> f64 {
         let AdmmResiduals { primal, dual } = *residuals;
         let updated = if primal > 0.0 && primal >= 10.0 * dual {
@@ -75,7 +77,7 @@ impl<const N: usize, const M: usize> AdmmPrimal<N, M> {
         if !(updated.is_finite() && updated > 0.0) {
             return rho;
         }
-        for [value] in &mut iterates.u.data {
+        for [value] in iterates.u.data.iter_mut().take(active_rows) {
             *value *= rho / updated;
         }
         updated
@@ -118,7 +120,8 @@ impl<const N: usize, const M: usize> AdmmPrimal<N, M> {
             }
             let due = interval != 0 && iterations % interval == 0 && iterations < max_iter;
             if due && updates < limit {
-                let updated = Self::rescale_penalty(rho, &residuals, &mut current);
+                let rows = problem.active_rows;
+                let updated = Self::rescale_penalty(rho, &residuals, &mut current, rows);
                 updates += usize::from(updated != rho);
                 rho = updated;
             }
