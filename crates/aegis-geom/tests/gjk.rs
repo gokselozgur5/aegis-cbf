@@ -204,3 +204,32 @@ fn rotated_box_at_a_gap_of_1e_4_can_end_on_a_repeated_support_point() {
         );
     }
 }
+
+#[test]
+fn nearly_face_aligned_box_can_stay_unresolved_at_a_gap_of_0_1() {
+    let mut right = unit_box();
+    right.axes.data = [
+        [
+            0.999_998_908_238_722_3,
+            -0.001_477_662_233_695_140_7,
+            5.973_826_079_979_919e-6,
+        ],
+        [
+            -0.001_477_654_389_621_263_8,
+            -0.999_956_265_178_571_5,
+            0.009_234_948_165_910_561,
+        ],
+        [
+            -7.672_569_319_135_177e-6,
+            -0.009_234_946_910_802_082,
+            -0.999_957_356_939_127_9,
+        ],
+    ];
+    right.center = vec3(1.100_741_272_149_248_7, 0.0, 0.0);
+    for max_iter in [64, 256] {
+        assert_eq!(
+            gjk_distance(&unit_box(), &right, max_iter),
+            Ok(GjkOutcome::Unresolved(GjkStop::DuplicateSupport))
+        );
+    }
+}
