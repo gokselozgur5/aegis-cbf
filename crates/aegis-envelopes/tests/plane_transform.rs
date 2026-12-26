@@ -37,3 +37,30 @@ fn rejects_matrices_that_are_not_rotations() {
         assert_eq!(result, Err(PlaneError::NotRotation));
     }
 }
+
+#[test]
+fn rotated_convex_region_keeps_every_sign() {
+    // A yaw with cosine 0.6 and sine 0.8, followed by a shift.
+    let yaw = [[0.6, -0.8, 0.0], [0.8, 0.6, 0.0], [0.0, 0.0, 1.0]];
+    let shift = [2.0, -3.0, 0.5];
+    // Faces of the box from -5 to 10 on every axis.
+    for (axis, side, offset) in [0, 1, 2]
+        .iter()
+        .flat_map(|&a| [(a, 1.0, 10.0), (a, -1.0, 5.0)])
+    {
+        let mut normal = [0.0; 3];
+        normal[axis] = side;
+        let plane = KeepInPlane::new(normal, offset).unwrap();
+        let moved = plane.transform(yaw, shift).unwrap();
+        for point in [[0.0, 0.0, 0.0], [20.0, 20.0, 20.0], [-20.0, -20.0, -20.0]] {
+            let mapped = [0, 1, 2].map(|i| {
+                let row: [f64; 3] = yaw[i];
+                row[0] * point[0] + row[1] * point[1] + row[2] * point[2] + shift[i]
+            });
+            let before = plane.signed_margin(point).unwrap();
+            let after = moved.signed_margin(mapped).unwrap();
+            assert_eq!(before > 0.0, after > 0.0);
+            assert_eq!(before < 0.0, after < 0.0);
+        }
+    }
+}
