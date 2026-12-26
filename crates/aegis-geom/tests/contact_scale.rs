@@ -57,31 +57,42 @@ fn separation_is_the_same_in_both_units() {
 }
 
 #[test]
-fn smallest_decade_gap_that_changes_class_is_1e_12() {
-    let mut smallest = None;
-    // Gaps from 1e-4 down to 1e-15, one per decade, in the first unit.
-    // The extra last step is exact contact.
-    let mut divisor = 1e4;
-    for exponent in 4..=16 {
-        let gap = if exponent == 16 { 0.0 } else { 1.0 / divisor };
-        let center_x = 1.5 + gap;
-        let (first, second) = (query(center_x, 1.0), query(center_x, SCALE));
-        let class = |outcome| match outcome {
-            GjkOutcome::Separated { .. } => (0, None),
-            GjkOutcome::Touching { .. } => (1, None),
-            GjkOutcome::Unresolved(stop) => (2, Some(stop)),
-        };
+fn small_gaps_change_class_with_the_unit() {
+    // Decreasing gaps in the first unit. The last one is exact contact.
+    let gaps = [
+        1e-4, 1e-5, 1e-6, 1e-7, 1e-8, 1e-9, 1e-10, 1e-11, 1e-12, 1e-13, 1e-14, 1e-15, 0.0,
+    ];
+    let class = |outcome| match outcome {
+        GjkOutcome::Separated { .. } => (0, None),
+        GjkOutcome::Touching { .. } => (1, None),
+        GjkOutcome::Unresolved(stop) => (2, Some(stop)),
+    };
+    let mut changed = [None; 2];
+    for gap in gaps {
+        let (first, second) = (query(1.5 + gap, 1.0), query(1.5 + gap, SCALE));
         if class(first) != class(second) {
-            smallest = Some((exponent, first, second));
+            changed = [changed[1], Some((gap, first, second))];
         }
-        divisor *= 10.0;
     }
-    let (exponent, first, second) = smallest.expect("no gap changed class");
-    assert_eq!(exponent, 12);
-    // The touching threshold is an absolute 1e-9 length. The gap of 1e-12 is
-    // below it in the first unit.
-    assert!(matches!(first, GjkOutcome::Touching { .. }), "{first:?}");
-    // The same gap rounds to just above 1e-9 in the second unit, so the query
-    // goes on and stops on a repeated support point of the curved shape.
-    assert_eq!(second, GjkOutcome::Unresolved(GjkStop::DuplicateSupport));
+    let [Some(positive), Some(contact)] = changed else {
+        panic!("expected two changed gaps, got {changed:?}");
+    };
+
+    // Exact contact. The touching threshold is an absolute 1e-9 length. The
+    // distance estimate stays below it in the first unit and at or above
+    // 5.4e-9 in the second, where no iteration accepts it.
+    assert_eq!(contact.0, 0.0);
+    assert!(matches!(contact.1, GjkOutcome::Touching { .. }));
+    assert_eq!(contact.2, GjkOutcome::Unresolved(GjkStop::IterationLimit));
+
+    // The scaled gap itself is just below 1e-9. The support points on the
+    // sphere lie slightly off the contact axis, so the estimate is 1.0045e-9
+    // and misses the threshold before a support point repeats.
+    assert_eq!(positive.0, 1e-12);
+    assert!((1.5 + positive.0) * SCALE - 1500.0 < 1e-9);
+    assert!(matches!(positive.1, GjkOutcome::Touching { .. }));
+    assert_eq!(
+        positive.2,
+        GjkOutcome::Unresolved(GjkStop::DuplicateSupport)
+    );
 }
