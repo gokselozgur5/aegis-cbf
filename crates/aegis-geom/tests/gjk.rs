@@ -314,3 +314,37 @@ fn tilted_box_resolves_at_a_gap_of_1e_3() {
         "distance {distance} above {upper}"
     );
 }
+
+#[test]
+fn tilted_boxes_at_a_gap_of_1e_2_all_resolve() {
+    let mut seed = 55_u64;
+    // Deterministic values in [0.0, 1.0).
+    let mut next = || {
+        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        (seed >> 11) as f64 / (1u64 << 53) as f64
+    };
+    for case in 0..2000 {
+        let d = [2.0 * next() - 1.0, 2.0 * next() - 1.0, 2.0 * next() - 1.0];
+        let norm = d.iter().map(|v| v * v).sum::<f64>().sqrt();
+        let [x, y, z] = d.map(|v| v / norm);
+        let (s, c) = (0.01 * next()).sin_cos();
+        let t = 1.0 - c;
+        let mut right = unit_box();
+        right.axes.data = [
+            [c + x * x * t, x * y * t - z * s, x * z * t + y * s],
+            [y * x * t + z * s, c + y * y * t, y * z * t - x * s],
+            [z * x * t - y * s, z * y * t + x * s, c + z * z * t],
+        ];
+        let reach: f64 = right.axes.data[0].iter().map(|v| v.abs()).sum();
+        right.center = vec3(0.5 + 0.5 * reach + 1e-2, 0.0, 0.0);
+        let outcome = gjk_distance(&unit_box(), &right, 64).unwrap();
+        let GjkOutcome::Separated { distance, .. } = outcome else {
+            panic!("case {case}: {right:?} gave {outcome:?}");
+        };
+        let upper = corner_distance(&right);
+        assert!(
+            distance > 1e-2 - 1e-9 && distance < upper + 1e-9,
+            "case {case}: {distance} above {upper}"
+        );
+    }
+}
