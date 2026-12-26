@@ -160,3 +160,44 @@ fn point_within_rounding_of_a_hidden_face_keeps_the_surface_convex() {
         Err(_) => assert_eq!(body, before),
     }
 }
+
+/// Lattice point in `{-1, 0, 1}` with offsets between `1e-15` and `1e-9`.
+fn noisy_lattice_point(state: &mut u64) -> ColVec<3> {
+    let mut draw = |range: u64| {
+        *state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1);
+        (*state >> 33) % range
+    };
+    let [x, y, z] = [(); 3].map(|()| {
+        let base = draw(3) as f64 - 1.0;
+        let scale = [0.0, 1e-15, 1e-14, 1e-13, 1e-12, 1e-11, 1e-10, 1e-9][draw(8) as usize];
+        base + scale * (draw(11) as f64 - 5.0) / 2.0
+    });
+    vec3(x, y, z)
+}
+
+#[test]
+fn noisy_lattice_expansions_stay_convex_or_change_nothing() {
+    let (mut state, mut accepted, mut inconsistent) = (1, 0, 0);
+    for _ in 0..2_000 {
+        let start = [(); 4].map(|()| noisy_lattice_point(&mut state));
+        let Ok(mut body) = Polytope::<12, 20>::from_tetrahedron(start) else {
+            continue;
+        };
+        assert_bounds(&body);
+        for _ in 0..8 {
+            let before = body;
+            match body.expand(noisy_lattice_point(&mut state)) {
+                Ok(()) => accepted += 1,
+                Err(error) => {
+                    assert_eq!(body, before);
+                    inconsistent += usize::from(error == PolytopeError::InconsistentSurface);
+                }
+            }
+            assert_bounds(&body);
+        }
+    }
+    assert!(accepted > 1_000 && inconsistent > 0);
+    println!("accepted {accepted}, inconsistent {inconsistent}");
+}
