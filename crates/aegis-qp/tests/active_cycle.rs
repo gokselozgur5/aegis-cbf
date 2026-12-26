@@ -132,3 +132,41 @@ fn small_descent_after_long_travel_is_not_cycling() {
     let solution = problem.solve_active_set(8, 3).unwrap();
     assert_eq!(solution.primal.data, [[5e8], [2.0]]);
 }
+
+#[test]
+fn stall_after_the_window_rotates_keeps_step_numbers() {
+    // Sixteen bounds are met first, then two copies of one face stall.
+    let mut problem = QpProblem::<18, 18> {
+        h: Mat {
+            data: [[0.0; 18]; 18],
+        },
+        c: Mat {
+            data: [[-64.0]; 18],
+        },
+        a: Mat {
+            data: [[0.0; 18]; 18],
+        },
+        b: Mat {
+            data: [[1e8 / 3.0]; 18],
+        },
+        active_rows: 18,
+    };
+    for i in 0..18 {
+        problem.h.data[i][i] = 1.0;
+        if i < 2 {
+            problem.h.data[i][i] = 3.0;
+            problem.c.data[i] = [-1e8];
+            problem.a.data[i][..2].fill(1.0);
+        } else {
+            problem.a.data[i][i] = 1.0;
+            problem.b.data[i] = [(i - 1) as f64];
+        }
+    }
+    let report = CycleReport {
+        step: 17,
+        first_visit: 16,
+    };
+    let limit = Some(ActiveSetError::IterationLimitReached);
+    assert_eq!(solve(&problem, 17), (limit, None));
+    assert_eq!(solve(&problem, 18), (limit, Some(report)));
+}
