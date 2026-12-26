@@ -196,3 +196,20 @@ fn a_gap_of_half_the_threshold_is_touching_in_both_units() {
         );
     }
 }
+
+#[test]
+fn sphere_on_a_box_edge_is_touching_in_both_argument_orders() {
+    // Offset (0.75, 1.0) from the cube edge: the radius of 1.25 exactly.
+    let (cube, mut ball) = pair(1.25, 1.0);
+    ball.center = vec3(1.25, 1.5, 0.0);
+    ball.radius = 1.25;
+    for outcome in [
+        gjk_distance_with_touching(&cube, &ball, 64, 1e-9),
+        gjk_distance_with_touching(&ball, &cube, 64, 1e-9),
+    ] {
+        assert!(
+            matches!(outcome, Ok(GjkOutcome::Touching { .. })),
+            "{outcome:?}"
+        );
+    }
+}
