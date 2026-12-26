@@ -1,5 +1,6 @@
 use crate::{
-    BlockingStepError, ConstantRowError, DirectionError, KktResiduals, ReleaseError, WarmStartError,
+    BlockingStepError, ConstantRowError, CycleReport, DirectionError, KktResiduals, ReleaseError,
+    WarmStartError,
 };
 use aegis_linalg::{AegisError, ColVec};
 
@@ -114,8 +115,34 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
         phase_one_budget: usize,
         max_iter: usize,
         workspace: &mut ActiveSetWorkspace<N, M>,
+        trace: impl FnMut(ActiveSetStep),
+    ) -> Result<ActiveSetSolution<N, M>, ActiveSetError> {
+        self.solve_active_set_with_trace_and_cycle_in(
+            phase_one_budget,
+            max_iter,
+            workspace,
+            &mut None,
+            trace,
+        )
+    }
+
+    /// Like [`Self::solve_active_set_with_trace_in`], and also reports cycling.
+    ///
+    /// `cycle` is cleared, then set only with `IterationLimitReached`, to the
+    /// first working set seen again without a strictly lower objective. Steps
+    /// are zero-based accepted transitions, within the last 16. The comparison
+    /// is that of [`CycleTrace::record`], with no tolerance, so a stall that
+    /// rounds strictly lower is not reported. A NaN objective is never recorded
+    /// and turns exhaustion into `Certificate(NonFiniteInput)`.
+    pub fn solve_active_set_with_trace_and_cycle_in(
+        &self,
+        phase_one_budget: usize,
+        max_iter: usize,
+        workspace: &mut ActiveSetWorkspace<N, M>,
+        cycle: &mut Option<CycleReport>,
         mut trace: impl FnMut(ActiveSetStep),
     ) -> Result<ActiveSetSolution<N, M>, ActiveSetError> {
+        *cycle = None;
         use ActiveSetError::*;
         if max_iter == 0 {
             return Err(IterationLimitReached);

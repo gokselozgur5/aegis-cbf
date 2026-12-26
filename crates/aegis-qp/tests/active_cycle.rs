@@ -9,8 +9,13 @@ fn solve<const N: usize, const M: usize>(problem: &QpProblem<N, M>, max_iter: us
         first_visit: 9,
     });
     let mut workspace = ActiveSetWorkspace::new();
-    let result =
-        problem.solve_active_set_with_trace_and_cycle_in(4, max_iter, &mut workspace, &mut cycle, |_| {});
+    let result = problem.solve_active_set_with_trace_and_cycle_in(
+        4,
+        max_iter,
+        &mut workspace,
+        &mut cycle,
+        |_| {},
+    );
     (result.err(), cycle)
 }
 
