@@ -6,15 +6,14 @@ use core::mem::size_of;
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use std::hint::black_box;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 const SAMPLES: usize = 1000;
-
-static ALLOCATIONS: AtomicUsize = AtomicUsize::new(0);
 
 thread_local! {
     // The test harness may allocate on its own threads while a sample runs.
     static MEASURING: Cell<bool> = const { Cell::new(false) };
+    // Per thread, so that tests running side by side do not share a count.
+    static ALLOCATIONS: Cell<usize> = const { Cell::new(0) };
 }
 
 struct Counting;
@@ -23,7 +22,7 @@ struct Counting;
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         if MEASURING.get() {
-            ALLOCATIONS.fetch_add(1, Ordering::SeqCst);
+            ALLOCATIONS.set(ALLOCATIONS.get() + 1);
         }
         System.alloc(layout)
     }
@@ -38,11 +37,11 @@ static ALLOCATOR: Counting = Counting;
 
 /// Allocation requests made by this thread while `work` runs.
 fn allocations(work: impl FnOnce()) -> usize {
-    let before = ALLOCATIONS.load(Ordering::SeqCst);
+    let before = ALLOCATIONS.get();
     MEASURING.set(true);
     work();
     MEASURING.set(false);
-    ALLOCATIONS.load(Ordering::SeqCst) - before
+    ALLOCATIONS.get() - before
 }
 
 fn vec3(x: f64, y: f64, z: f64) -> ColVec<3> {
