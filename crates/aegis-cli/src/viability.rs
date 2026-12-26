@@ -120,25 +120,55 @@ pub fn first_counterexample<A>(
     Ok(None)
 }
 
+/// Whether `successor` is outside the configured bounds. A grid node is inside,
+/// even when rounding puts it past the upper bound.
+fn leaves_domain(grid: &Grid, successor: &[f64]) -> Result<bool, ViabilityError> {
+    match grid.index_of(successor) {
+        Ok(_) => Ok(false),
+        Err(GridError::OffGrid) => Ok(successor.iter().enumerate().any(|(axis, &value)| {
+            let (lower, upper, ..) = grid.axis(axis);
+            value < lower || value > upper
+        })),
+        Err(error) => Err(ViabilityError::Grid(error)),
+    }
+}
+
 /// Why each node outside `set`, the final safe mask, is unsafe. In order:
 ///
 /// - a node in `set` has no cause;
 /// - with no actions, every other node is [`UnsafeCause::MissingControl`];
+/// - otherwise a node is [`UnsafeCause::OutOfDomain`] when every action leads
+///   outside the configured bounds, and has no cause when one does not. A
+///   successor between nodes is inside the domain.
 pub fn unsafe_causes<A>(
     grid: &Grid,
     set: &[bool],
     actions: &[A],
-    _step: impl Fn(&[f64], &A) -> Vec<f64>,
+    step: impl Fn(&[f64], &A) -> Vec<f64>,
 ) -> Result<Vec<Option<UnsafeCause>>, ViabilityError> {
     match check_inputs(grid, set, actions) {
         Ok(()) | Err(ViabilityError::NoActions) => {}
         Err(error) => return Err(error),
     }
-    let cause = actions.is_empty().then_some(UnsafeCause::MissingControl);
-    Ok(set
-        .iter()
-        .map(|&member| cause.filter(|_| !member))
-        .collect())
+    let mut causes = vec![None; set.len()];
+    for (index, _) in set.iter().enumerate().filter(|(_, &member)| !member) {
+        if actions.is_empty() {
+            causes[index] = Some(UnsafeCause::MissingControl);
+            continue;
+        }
+        let point = grid.point(index).map_err(ViabilityError::Grid)?;
+        let mut all_leave = true;
+        for action in actions {
+            if !leaves_domain(grid, &step(&point, action))? {
+                all_leave = false;
+                break;
+            }
+        }
+        if all_leave {
+            causes[index] = Some(UnsafeCause::OutOfDomain);
+        }
+    }
+    Ok(causes)
 }
 
 /// Why an iteration stopped.
