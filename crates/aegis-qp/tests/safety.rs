@@ -133,6 +133,10 @@ fn workspace_renames_are_detected() {
     assert_eq!(renamed_in_workspace(dotted), Some("aegis-ffi"));
     let spaced = "[ workspace.dependencies ]\nbridge = { package = \"aegis-ffi\" }\n";
     assert_eq!(renamed_in_workspace(spaced), Some("aegis-ffi"));
+    let metadata = "[workspace]\npackage.repository = \"https://example.com/aegis-cbf\"\n";
+    assert_eq!(renamed_in_workspace(metadata), None);
+    let profile = "[profile.release]\npackage.aegis-qp.opt-level = 3\n";
+    assert_eq!(renamed_in_workspace(profile), None);
 }
 
 #[test]
