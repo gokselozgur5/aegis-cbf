@@ -1,5 +1,5 @@
 use aegis_linalg::{ColVec, Mat};
-use aegis_mpc::{reference_errors, LinearModel};
+use aegis_mpc::{reference_errors, LinearModel, PredictionError, ReferenceError};
 
 fn scalar(value: f64) -> ColVec<1> {
     Mat { data: [[value]] }
@@ -32,4 +32,25 @@ fn errors_match_direct_simulation_with_a_separate_terminal_reference() {
     assert_eq!(predicted.stages, expected);
     assert_eq!(predicted.terminal, scalar(state - 10.0));
     assert_eq!(predicted.terminal, scalar(-7.0));
+}
+
+#[test]
+fn non_finite_references_and_errors_are_rejected() {
+    let run = |initial: f64, reference: f64, terminal: f64| {
+        reference_errors::<1, 1, 1>(
+            &scalar(initial),
+            &[model(0.0)],
+            &[scalar(0.0)],
+            &[scalar(reference)],
+            &scalar(terminal),
+        )
+    };
+    for bad in [f64::NAN, f64::INFINITY] {
+        let rejected = Err(ReferenceError::NonFiniteReference);
+        assert_eq!(run(0.0, bad, 0.0), rejected);
+        assert_eq!(run(0.0, 0.0, bad), rejected);
+    }
+    let overflow = Err(ReferenceError::Prediction(PredictionError::NonFinite));
+    assert_eq!(run(f64::MAX, -f64::MAX, 0.0), overflow);
+    assert_eq!(run(f64::MAX, 0.0, -f64::MAX), overflow);
 }
