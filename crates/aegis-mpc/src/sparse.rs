@@ -1,4 +1,4 @@
-use aegis_linalg::{ColVec, Mat};
+use aegis_linalg::{AegisError, ColVec, Mat};
 
 use crate::{LinearModel, PredictionError, TrackingTerm};
 
@@ -9,6 +9,14 @@ pub enum SparseError {
     StageCountMismatch,
     NonSymmetricWeight,
     NonFinite,
+    /// A linear algebra operation failed.
+    Numerical(AegisError),
+}
+
+impl From<AegisError> for SparseError {
+    fn from(error: AegisError) -> Self {
+        Self::Numerical(error)
+    }
 }
 
 impl From<PredictionError> for SparseError {
@@ -17,24 +25,32 @@ impl From<PredictionError> for SparseError {
     }
 }
 
-fn penalty<const D: usize>(term: &TrackingTerm<D>, value: &ColVec<D>) -> Result<f64, SparseError> {
-    let transpose = term
-        .weight
-        .transpose()
-        .map_err(|_| SparseError::NonFinite)?;
-    if term.weight != transpose {
+/// Computes `weight * (value - reference)`, rejecting asymmetric weights.
+fn gradient<const D: usize>(
+    term: &TrackingTerm<D>,
+    value: &ColVec<D>,
+) -> Result<ColVec<D>, SparseError> {
+    if term.weight != term.weight.transpose()? {
         return Err(SparseError::NonSymmetricWeight);
     }
     let mut delta = *value;
     for ([entry], [target]) in delta.data.iter_mut().zip(term.reference.data) {
         *entry -= target;
     }
-    let weighted = term
-        .weight
-        .matmul(&delta)
-        .map_err(|_| SparseError::NonFinite)?;
-    let pairs = delta.data.iter().zip(weighted.data);
-    Ok(0.5 * pairs.map(|([d], [w])| d * w).sum::<f64>())
+    Ok(term.weight.matmul(&delta)?)
+}
+
+fn penalty<const D: usize>(term: &TrackingTerm<D>, value: &ColVec<D>) -> Result<f64, SparseError> {
+    let weighted = gradient(term, value).map_err(|error| match error {
+        SparseError::Numerical(_) => SparseError::NonFinite,
+        other => other,
+    })?;
+    let pairs = value
+        .data
+        .iter()
+        .zip(term.reference.data)
+        .zip(weighted.data);
+    Ok(0.5 * pairs.map(|(([v], [r]), [w])| (v - r) * w).sum::<f64>())
 }
 
 /// Stage equalities `x[k+1] - A[k] x[k] - B[k] u[k] = c[k]`, one block per step.
