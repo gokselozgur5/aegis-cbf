@@ -32,7 +32,7 @@ fn solve(t: f64, initial: AdmmIterates<1, 1>) -> AdmmSolution<1, 1> {
 }
 
 fn warm(t: f64, previous: Option<AdmmSolution<1, 1>>) -> AdmmSolution<1, 1> {
-    previous.unwrap_or_else(|| solve(t, zero()))
+    solve(t, previous.map_or_else(zero, |solution| solution.iterates))
 }
 
 fn zero() -> AdmmIterates<1, 1> {
