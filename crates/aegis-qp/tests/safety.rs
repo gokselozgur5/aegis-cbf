@@ -24,7 +24,11 @@ fn dependencies(manifest: &str) -> Vec<&str> {
 /// Returns the first policy violation of one crate, naming the crate.
 fn check(name: &str, lib: &str, manifest: &str) -> Result<(), String> {
     // Only the FFI crate may downgrade the ban, so that it can export symbols.
-    let banned = lib.lines().map(str::trim).any(|line| {
+    let mut header = lib
+        .lines()
+        .map(str::trim)
+        .take_while(|line| line.is_empty() || line.starts_with("//") || line.starts_with("#!["));
+    let banned = header.any(|line| {
         line == "#![forbid(unsafe_code)]"
             || (name == "aegis-ffi" && line.starts_with("#![deny(unsafe_code,"))
     });
