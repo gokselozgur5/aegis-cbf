@@ -316,6 +316,9 @@ pub fn resume_viability<A: Copy + PartialEq>(
     Ok(next)
 }
 
+/// Maximum size of a JSON checkpoint in bytes, above what a full grid needs.
+pub const MAX_CHECKPOINT_BYTES: usize = 8 * 1024 * 1024;
+
 const CHECKPOINT_VERSION: u32 = 1;
 
 /// Stored form of a checkpoint. Loading rechecks every field.
@@ -338,6 +341,12 @@ struct CheckpointFile {
 pub enum CheckpointFileError {
     NonFiniteAction,
     Json(serde_json::Error),
+    TooLarge,
+    Version { found: u32 },
+    Grid(GridError),
+    CountMismatch,
+    MaskLength { expected: usize, actual: usize },
+    ActionCount { actual: usize },
 }
 
 impl fmt::Display for CheckpointFileError {
@@ -345,6 +354,17 @@ impl fmt::Display for CheckpointFileError {
         match self {
             Self::NonFiniteAction => f.write_str("expected finite actions"),
             Self::Json(error) => write!(f, "invalid checkpoint JSON: {error}"),
+            Self::TooLarge => write!(f, "checkpoint exceeds {MAX_CHECKPOINT_BYTES} bytes"),
+            Self::Version { found } => write!(f, "unsupported checkpoint version {found}"),
+            Self::Grid(error) => error.fmt(f),
+            Self::CountMismatch => f.write_str("node counts differ from the grid bounds"),
+            Self::MaskLength { expected, actual } => {
+                write!(f, "expected {expected} mask entries, found {actual}")
+            }
+            Self::ActionCount { actual } => write!(
+                f,
+                "expected 1..={MAX_CHECKPOINT_ACTIONS} actions, found {actual}"
+            ),
         }
     }
 }
