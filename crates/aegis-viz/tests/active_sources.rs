@@ -79,3 +79,23 @@ fn repeated_row_ids_select_nothing() {
     let selected = pick(&IDS, 1).unwrap();
     assert_eq!(selected.refresh(&volume, &repeated), None);
 }
+
+#[test]
+fn refresh_ignores_the_old_row_position() {
+    let mut rows = cube_rows();
+    let volume = clip_halfspaces(&rows).unwrap();
+    let selected = Selection::select(&volume, &IDS, face_of(&volume, 1)).unwrap();
+
+    // Row 10 moves to the end; the row now at its old index bounds no face.
+    rows.push(rows[1]);
+    rows[1].offset = 2.0;
+    let ids = [70, 60, 20, 30, 40, 50, 10];
+    let moved = clip_halfspaces(&rows).unwrap();
+    assert_eq!(selected.refresh(&moved, &ids), Some(selected));
+
+    // The old index bounds a face again, but row 10 does not.
+    rows[1].offset = 1.0;
+    rows[6].offset = 2.0;
+    let dropped = clip_halfspaces(&rows).unwrap();
+    assert_eq!(selected.refresh(&dropped, &ids), None);
+}
