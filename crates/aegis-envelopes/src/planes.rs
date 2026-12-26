@@ -82,6 +82,18 @@ impl KeepInPlane {
         Ok(margin)
     }
 
+    /// Returns this half-space in the frame `p' = rotation * p + translation`.
+    ///
+    /// The rotation is row-major.
+    pub fn transform(
+        &self,
+        rotation: [[f64; 3]; 3],
+        translation: [f64; 3],
+    ) -> Result<Self, PlaneError> {
+        let outward = rotation.map(|row| dot(row, self.outward));
+        Self::new(outward, self.offset + dot(outward, translation))
+    }
+
     /// Returns the first-order inequality `a * velocity <= b`.
     ///
     /// For `position_dot = velocity`, enforcing `h_dot + gain * h >= 0`
@@ -107,4 +119,8 @@ impl KeepInPlane {
             Mat { data: [[bound]] },
         ))
     }
+}
+
+fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
