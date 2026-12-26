@@ -41,7 +41,7 @@ Every pull request targeting `main` must pass all five automated gates before me
 | Formatting Gate | `cargo fmt --all -- --check` | Zero formatting diffs across workspace crates. |
 | Strict Lint Gate | `cargo clippy --workspace --all-targets -- -D warnings` | Zero compiler or Clippy warnings; `#![forbid(unsafe_code)]` intact in core crates. |
 | Host Mathematical Suite | `cargo test --workspace` | 100% pass across unit, KKT residual, GJK/EPA gradient, and Monte Carlo invariance tests. |
-| Bare-Metal `no_std` Gate | `cargo check --target thumbv7em-none-eabihf -p aegis-linalg -p aegis-qp -p aegis-cbf -p aegis-envelopes -p aegis-ffi` | Zero `std` or `alloc` leakage on ARM Cortex-M4F/M7F FPU targets (extended to `aegis-mpc` and `aegis-geom` upon creation). |
+| Bare-Metal `no_std` Gate | `cargo +stable check --target thumbv7em-none-eabihf --no-default-features -p aegis-linalg -p aegis-qp -p aegis-cbf -p aegis-mpc -p aegis-geom -p aegis-envelopes -p aegis-ffi` | Zero `std` or `alloc` leakage on ARM Cortex-M4F/M7F FPU targets. |
 | C-ABI Header & Layout Gate | `cargo test -p aegis-ffi` | `#[repr(C)]` struct size/alignment assertions and null-pointer boundary safety checks pass (`v0.4.0+`). |
 
 ## 5. Benchmark & Execution-Bound Telemetry (`v0.4.0`..`v1.0.0`)
