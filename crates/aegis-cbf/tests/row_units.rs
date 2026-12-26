@@ -21,6 +21,19 @@ fn positive_scaling_keeps_the_admissible_set() {
     }
 }
 
+#[test]
+fn residuals_return_to_the_units_of_each_scaled_row() {
+    for (factor, original) in SCALES.into_iter().zip([2.5, 10.0, 0.625]) {
+        assert_eq!(scaled(factor).original_residual(0.5), Ok(original));
+    }
+    let unit = scaled(4.0);
+    assert_eq!(
+        unit.original_residual(f64::NAN),
+        Err(RowError::NonFiniteInput)
+    );
+    assert_eq!(unit.original_residual(f64::MAX), Err(RowError::Overflow));
+}
+
 fn failure(a: [f64; 2], b: f64) -> RowError {
     normalize_row(&Mat { data: [a] }, b).unwrap_err()
 }
