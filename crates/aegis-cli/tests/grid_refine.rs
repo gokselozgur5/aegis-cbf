@@ -30,3 +30,36 @@ fn unsafe_causes_are_not_resolution_changes() {
     assert_eq!(report.missing_control.len(), 1);
     assert_eq!(report.missing_control[0].coarse, 2);
 }
+
+#[test]
+fn grids_that_do_not_nest_are_rejected() {
+    let coarse = line(1.0);
+    for spacing in [0.8, 0.4, 2.0] {
+        let fine = line(spacing);
+        let mask = vec![true; fine.cell_count()];
+        let causes = vec![None; fine.cell_count()];
+        let error = compare(&coarse, &[true; 3], &fine, &mask, &causes).unwrap_err();
+        assert_eq!(error, RefineError::Spacing { axis: 0 }, "spacing {spacing}");
+    }
+    for (lower, upper) in [(0.0, 3.0), (-1.0, 2.0)] {
+        let fine = Grid::new(&[lower], &[upper], &[0.5]).unwrap();
+        let mask = vec![true; fine.cell_count()];
+        let causes = vec![None; fine.cell_count()];
+        let error = compare(&coarse, &[true; 3], &fine, &mask, &causes).unwrap_err();
+        assert_eq!(error, RefineError::Bounds { axis: 0 });
+    }
+}
+
+#[test]
+fn inconsistent_inputs_are_rejected() {
+    let (coarse, fine) = (line(1.0), line(0.5));
+    let short = compare(&coarse, &[true; 2], &fine, &[true; 5], &[None; 5]);
+    let length = RefineError::Length {
+        expected: 3,
+        actual: 2,
+    };
+    assert_eq!(short.unwrap_err(), length);
+    let causes = [Some(UnsafeCause::MissingControl); 5];
+    let safe = compare(&coarse, &[true; 3], &fine, &[true; 5], &causes);
+    assert_eq!(safe.unwrap_err(), RefineError::SafeWithCause { index: 0 });
+}
