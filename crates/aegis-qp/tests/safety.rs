@@ -125,6 +125,11 @@ fn renamed_and_foreign_dependencies_are_rejected() {
         check("aegis-qp", banned, table),
         Err("aegis-qp: prohibited dependency on aegis-cbf".to_string())
     );
+    let hash = "[dependencies]\nbridge = { path = \"a#b\", package = \"aegis-ffi\" }\n";
+    assert_eq!(
+        check("aegis-mpc", banned, hash),
+        Err("aegis-mpc: prohibited dependency on aegis-ffi".to_string())
+    );
 }
 
 #[test]
@@ -147,6 +152,16 @@ fn workspace_renames_are_detected() {
     assert_eq!(renamed_in_workspace(quoted), Some("aegis-ffi"));
     let suffixed = "[workspace.metadata]\nold-package = \"aegis-ffi\"\n";
     assert_eq!(renamed_in_workspace(suffixed), None);
+    let hash = "[workspace.dependencies]\nbridge = { path = \"a#b\", package = \"aegis-ffi\" }\n";
+    assert_eq!(renamed_in_workspace(hash), Some("aegis-ffi"));
+    let comment = "x = 1 # package = \"aegis-ffi\"";
+    assert_eq!(renamed_in_workspace(comment), None);
+    let foreign = "[workspace.dependencies]\ns = { package = \"serde\", path = \"../aegis-x\" }\n";
+    assert_eq!(renamed_in_workspace(foreign), None);
+    let metadata = "[workspace]\npackage = { repository = \"https://example.com/aegis-cbf\" }\n";
+    assert_eq!(renamed_in_workspace(metadata), None);
+    let profile = "[profile.release]\npackage = { aegis-qp = { opt-level = 3 } }\n";
+    assert_eq!(renamed_in_workspace(profile), None);
 }
 
 #[test]
