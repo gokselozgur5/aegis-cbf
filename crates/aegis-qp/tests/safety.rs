@@ -68,8 +68,10 @@ fn renamed_in_workspace(root: &str) -> Option<&str> {
 }
 
 /// Returns the first line with TOML syntax that the line scanners do not read.
-fn unsupported(_manifest: &str) -> Option<&str> {
-    None
+fn unsupported(manifest: &str) -> Option<&str> {
+    let marks = ["\"\"\"", "'''", "\\"];
+    let mut lines = manifest.lines();
+    lines.find(|line| marks.iter().any(|mark| line.contains(mark)))
 }
 
 /// Returns the first policy violation of one crate, naming the crate.
@@ -232,9 +234,11 @@ fn real_crate_roots_respect_the_policy() {
     // A crate added without a policy entry must fail here.
     assert_eq!(crate_names(&crates), CRATES);
     let root = fs::read_to_string(crates.join("../Cargo.toml")).expect("root manifest");
+    assert_eq!(unsupported(&root), None, "root manifest");
     assert_eq!(renamed_in_workspace(&root), None, "renamed workspace crate");
     for name in CRATES {
         let read = |file: &str| fs::read_to_string(crates.join(name).join(file)).expect(name);
+        assert_eq!(unsupported(&read("Cargo.toml")), None, "{name}");
         let result = check(name, &read("src/lib.rs"), &read("Cargo.toml"));
         assert_eq!(result, Ok(()), "policy violation in {name}");
     }
