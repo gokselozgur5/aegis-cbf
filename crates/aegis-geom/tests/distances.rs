@@ -84,3 +84,41 @@ fn check(a: &impl SupportWitnessMap, b: &impl SupportWitnessMap, expected: Answe
     assert_near(right, expected.2, input);
 }
 
+/// A rotation about z (3-4-5) after one about x (5-12-13), then a shift.
+const ROTATION: [[f64; 3]; 3] = [
+    [0.6, -4.0 / 13.0, 9.6 / 13.0],
+    [0.8, 3.0 / 13.0, -7.2 / 13.0],
+    [0.0, 12.0 / 13.0, 5.0 / 13.0],
+];
+
+fn rotate(p: [f64; 3]) -> [f64; 3] {
+    core::array::from_fn(|i| (0..3).map(|j| ROTATION[i][j] * p[j]).sum())
+}
+
+fn transform(p: [f64; 3]) -> [f64; 3] {
+    let turned = rotate(p);
+    core::array::from_fn(|i| turned[i] + [3.0, -2.0, 0.5][i])
+}
+
+fn moved_ball(source: &Sphere) -> Sphere {
+    ball(transform(point(source.center)), source.radius)
+}
+
+/// Moves a box that starts axis aligned.
+fn moved_box(source: &OrientedBox) -> OrientedBox {
+    OrientedBox {
+        center: column(transform(point(source.center))),
+        axes: Mat { data: ROTATION },
+        half_extents: source.half_extents,
+    }
+}
+
+/// The same pair asked in the opposite order.
+fn swapped((distance, left, right): Answer) -> Answer {
+    (distance, right, left)
+}
+
+fn moved((distance, left, right): Answer) -> Answer {
+    (distance, transform(left), transform(right))
+}
+
