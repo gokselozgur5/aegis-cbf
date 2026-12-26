@@ -80,3 +80,20 @@ fn sphere_overlapping_a_box_edge_is_never_separated() {
         }
     }
 }
+
+#[test]
+fn sphere_near_a_box_corner_resolves_with_128_iterations() {
+    let sphere = Sphere {
+        center: vec3(0.7972409759811016, 1.0297240975981101, 1.0175168783829913),
+        radius: 0.4,
+    };
+    for outcome in [
+        gjk_distance(&sphere, &cube(), 128),
+        gjk_distance(&cube(), &sphere, 128),
+    ] {
+        let Ok(GjkOutcome::Separated { distance, .. }) = outcome else {
+            panic!("expected separation, got {outcome:?}");
+        };
+        assert!((distance - 0.001).abs() < 1e-9, "distance {distance}");
+    }
+}
