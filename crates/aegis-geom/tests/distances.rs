@@ -203,3 +203,38 @@ fn sphere_pairs_match_the_line_of_centers() {
     }
 }
 
+/// Closed form for axis-aligned boxes: the norm of the per-axis gaps.
+fn box_box_distance(a: &OrientedBox, b: &OrientedBox) -> f64 {
+    let (p, q) = (point(a.center), point(b.center));
+    norm(core::array::from_fn(|i| {
+        ((q[i] - p[i]).abs() - a.half_extents[i] - b.half_extents[i]).max(0.0)
+    }))
+}
+
+/// Closest points of parallel faces are not unique, so only distance is checked.
+#[test]
+fn aligned_box_pairs_match_the_per_axis_gaps() {
+    let (half, other) = ([0.5, 1.0, 0.75], [0.3, 0.4, 0.2]);
+    let a = cube([0.0; 3], half);
+    for signs in [
+        [1.0, 0.0, 0.0],
+        [0.0, -1.0, 0.0],
+        [1.0, 1.0, 0.0],
+        [-1.0, 1.0, -1.0],
+    ] {
+        for gap in GAPS {
+            let center = core::array::from_fn(|i| signs[i] * (half[i] + other[i] + gap));
+            let b = cube(center, other);
+            let expected = box_box_distance(&a, &b);
+            for (x, y) in [(&a, &b), (&b, &a)] {
+                let input = format!("{x:?} {y:?}");
+                let (distance, left, right) = measure(x, y, &input);
+                let apart = norm(core::array::from_fn(|i| right[i] - left[i]));
+                for value in [distance, apart] {
+                    let error = (value - expected).abs();
+                    assert!(error < BOUND, "{input}: {value}, expected {expected}");
+                }
+            }
+        }
+    }
+}
