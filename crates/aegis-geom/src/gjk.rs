@@ -61,6 +61,32 @@ pub enum GjkOutcome {
     Unresolved(GjkStop),
 }
 
+/// Certified interval around the separating distance of a bounded query.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum DistanceBound {
+    /// The lower bound is positive, so the shapes are apart.
+    Separated { lower: f64, upper: f64 },
+    /// The interval starts at zero: separation, contact and overlap are not
+    /// told apart.
+    Unresolved { lower: f64, upper: f64 },
+}
+
+impl DistanceBound {
+    /// Distance that the shapes are at least apart.
+    pub fn lower(&self) -> f64 {
+        match *self {
+            Self::Separated { lower, .. } | Self::Unresolved { lower, .. } => lower,
+        }
+    }
+
+    /// Distance that the shapes are at most apart.
+    pub fn upper(&self) -> f64 {
+        match *self {
+            Self::Separated { upper, .. } | Self::Unresolved { upper, .. } => upper,
+        }
+    }
+}
+
 /// Invalid input or arithmetic failure during a query.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GjkError {
