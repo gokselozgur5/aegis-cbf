@@ -46,3 +46,25 @@ fn selection_follows_its_row_until_the_face_disappears() {
     assert!(replaced.faces.iter().all(|f| f.halfspace_index != 1));
     assert_eq!(selected.refresh(&replaced, &ids), None);
 }
+
+#[test]
+fn face_position_is_not_the_row_index() {
+    let mut rows = cube_rows();
+    rows.insert(0, rows[1]);
+    rows[0].offset = 2.0;
+    let ids = [60, 70, 10, 20, 30, 40, 50];
+    let volume = clip_halfspaces(&rows).unwrap();
+    let selected = Selection::select(&volume, &ids, 1).unwrap();
+    assert_eq!(volume.faces[1].halfspace_index, 2);
+    assert_eq!(selected.row_id(), 10);
+}
+
+#[test]
+fn mismatched_ids_and_missing_faces_select_nothing() {
+    let volume = clip_halfspaces(&cube_rows()).unwrap();
+    let selected = Selection::select(&volume, &IDS, 0).unwrap();
+    assert_eq!(Selection::select(&volume, &IDS[..5], 0), None);
+    assert_eq!(selected.refresh(&volume, &IDS[..5]), None);
+    assert_eq!(Selection::select(&volume, &[1; 7], 0), None);
+    assert_eq!(Selection::select(&volume, &IDS, 6), None);
+}
