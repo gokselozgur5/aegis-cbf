@@ -42,3 +42,20 @@ fn rejects_invalid_or_unrepresentable_coefficients() {
     qp.c.data[0] = [1e300];
     assert_eq!(qp.equilibrate(), Err(AegisError::NonFiniteInput));
 }
+
+#[test]
+fn balances_rows_and_leaves_zero_and_unused_rows_alone() {
+    let mut qp = problem();
+    qp.a.data[0] = [4096.0, 0.0];
+    qp.b.data[0] = [4096.0];
+    let equilibrated = qp.equilibrate().unwrap();
+    assert_eq!(equilibrated.row_scales(), &[1.0 / 4096.0, 1.0, 1.0]);
+    assert_eq!(equilibrated.problem().a.data[0], [1.0, 0.0]);
+    assert_eq!(equilibrated.problem().b.data[0], [1.0]);
+    assert_eq!(equilibrated.problem().a.data[2], [0.0, 0.0]);
+
+    qp.active_rows = 0;
+    let unused = qp.equilibrate().unwrap();
+    assert_eq!(unused.row_scales(), &[1.0; 3]);
+    assert_eq!(unused.problem().a.data[0], [4096.0, 0.0]);
+}
