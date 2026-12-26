@@ -5,6 +5,8 @@
 
 use std::{error::Error, fmt};
 
+use serde::{Deserialize, Serialize};
+
 use crate::grid::{Grid, GridError};
 use crate::refine::UnsafeCause;
 
@@ -173,7 +175,7 @@ pub fn unsafe_causes<A>(
 }
 
 /// Why an iteration stopped.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ViabilityStatus {
     /// The last update left the set unchanged.
     FixedPoint,
@@ -313,3 +315,38 @@ pub fn resume_viability<A: Copy + PartialEq>(
     next.run.updates += done;
     Ok(next)
 }
+
+const CHECKPOINT_VERSION: u32 = 1;
+
+/// Stored form of a checkpoint. Loading rechecks every field.
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct CheckpointFile {
+    version: u32,
+    lower: Vec<f64>,
+    upper: Vec<f64>,
+    spacing: Vec<f64>,
+    counts: Vec<usize>,
+    actions: Vec<f64>,
+    set: Vec<bool>,
+    updates: usize,
+    status: ViabilityStatus,
+}
+
+/// Failure to save or load a checkpoint.
+#[derive(Debug)]
+pub enum CheckpointFileError {
+    NonFiniteAction,
+    Json(serde_json::Error),
+}
+
+impl fmt::Display for CheckpointFileError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NonFiniteAction => f.write_str("expected finite actions"),
+            Self::Json(error) => write!(f, "invalid checkpoint JSON: {error}"),
+        }
+    }
+}
+
+impl Error for CheckpointFileError {}
