@@ -49,6 +49,20 @@ fn scratch_names_differ_for_the_same_pid_and_timestamp() {
 }
 
 #[test]
+fn parallel_scratch_directories_are_distinct() {
+    let threads: Vec<_> = (0..32).map(|_| std::thread::spawn(Scratch::new)).collect();
+    let scratches: Vec<Scratch> = threads
+        .into_iter()
+        .map(|thread| thread.join().expect("create scratch in parallel"))
+        .collect();
+    let paths: std::collections::HashSet<&Path> = scratches
+        .iter()
+        .map(|scratch| scratch.0.as_path())
+        .collect();
+    assert_eq!(paths.len(), scratches.len());
+}
+
+#[test]
 fn public_header_compiles_as_cpp() {
     let scratch = Scratch::new();
     fs::write(scratch.0.join("header.cpp"), "#include \"aegis.h\"\n").expect("write header probe");
