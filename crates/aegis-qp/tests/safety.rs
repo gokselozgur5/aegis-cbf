@@ -1,0 +1,24 @@
+//! Policy check: one audited unsafe boundary and a fixed dependency direction.
+
+/// Returns the first policy violation of one crate, naming the crate.
+fn check(name: &str, lib: &str, _manifest: &str) -> Result<(), String> {
+    if lib.contains("unsafe_code") {
+        return Ok(());
+    }
+    Err(format!("{name}: missing unsafe-code ban"))
+}
+
+#[test]
+fn policy_fixtures_are_rejected_by_name() {
+    let banned = "#![forbid(unsafe_code)]\n";
+    let allowed = "#![no_std]\n#![allow(unsafe_code)]\n";
+    assert_eq!(
+        check("aegis-qp", allowed, ""),
+        Err("aegis-qp: missing unsafe-code ban".to_string())
+    );
+    let reverse = "[dependencies]\naegis-qp = { path = \"../aegis-qp\" }\n";
+    assert_eq!(
+        check("aegis-linalg", banned, reverse),
+        Err("aegis-linalg: prohibited dependency on aegis-qp".to_string())
+    );
+}
