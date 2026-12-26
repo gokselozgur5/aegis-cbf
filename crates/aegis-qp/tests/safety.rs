@@ -49,8 +49,10 @@ fn renamed_in_workspace(root: &str) -> Option<&str> {
             let value = line[at + key.len()..]
                 .trim_start_matches(['"', '\'', ' ', '\t'])
                 .strip_prefix('=')?;
-            let mut words = value.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-'));
-            words.find(|word| word.starts_with("aegis-"))
+            let name = value.trim_start().strip_prefix(['"', '\''])?;
+            name.split(['"', '\''])
+                .next()
+                .filter(|name| name.starts_with("aegis-"))
         })
     })
 }
