@@ -86,3 +86,30 @@ fn rejects_nan_margins_and_unordered_times() {
         assert_eq!(result, Err(CrossingError::InvalidTime { index: 1 }));
     }
 }
+
+#[test]
+fn a_negative_sample_after_a_grazing_contact_is_a_sign_change() {
+    let samples = [(0.0, 1.0), (1.0, 0.0), (2.0, 1.0), (3.0, -1.0)];
+    let Ok(Some(Crossing::SignChange { before, after })) =
+        first_crossing(&samples, |t| 5.0 - 2.0 * t, 20)
+    else {
+        panic!("expected a sign change");
+    };
+    assert!((2.0..=2.5).contains(&before));
+    assert!((2.5..=3.0).contains(&after));
+}
+
+#[test]
+fn a_nan_sample_after_a_grazing_contact_is_an_error() {
+    let samples = [(0.0, 1.0), (1.0, 0.0), (2.0, 1.0), (3.0, f64::NAN)];
+    let result = first_crossing(&samples, |_| 1.0, 20);
+    assert_eq!(result, Err(CrossingError::NanMargin { time: 3.0 }));
+}
+
+#[test]
+fn the_first_contact_is_reported_when_no_sample_is_negative() {
+    let samples = [(0.0, 1.0), (1.0, 0.0), (2.0, 1.0), (3.0, 0.0), (4.0, 1.0)];
+    let grazing = Ok(Some(Crossing::Grazing { time: 1.0 }));
+    assert_eq!(first_crossing(&samples[..3], |_| 1.0, 20), grazing);
+    assert_eq!(first_crossing(&samples, |_| 1.0, 20), grazing);
+}
