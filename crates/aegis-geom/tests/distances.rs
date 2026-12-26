@@ -160,10 +160,6 @@ fn box_sphere_pairs_match_the_clamped_center() {
         ([-0.5, -1.0, -0.75], [-2.0 / 7.0, -3.0 / 7.0, -6.0 / 7.0]),
     ] {
         for gap in GAPS {
-            // Left out: below a gap of 1 this edge pair can end Unresolved.
-            if outward == [0.6, 0.8, 0.0] && gap < 1.0 {
-                continue;
-            }
             let center = core::array::from_fn(|i| on_box[i] + outward[i] * (0.4 + gap));
             check_box_sphere(&cube, &ball(center, 0.4));
         }
