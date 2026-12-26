@@ -185,3 +185,14 @@ fn edge_contact_is_touching_at_1e_5_of_the_size_and_never_separated() {
         }
     }
 }
+
+#[test]
+fn a_gap_of_half_the_threshold_is_touching_in_both_units() {
+    for unit in [1.0, SCALE] {
+        let outcome = query(1.5 + 5e-10, unit);
+        assert!(
+            matches!(outcome, GjkOutcome::Touching { .. }),
+            "unit {unit}: {outcome:?}"
+        );
+    }
+}
