@@ -305,24 +305,31 @@ fn closest_triangle_edges(simplex: &Simplex) -> Result<ClosestFeature, SimplexEr
     closer_feature(closer_feature(ab, ac)?, bc)
 }
 
-fn triangle_interior(
-    simplex: &Simplex,
-    dots: &TriangleDots,
-) -> Result<ClosestFeature, SimplexError> {
-    let va = dots.d3 * dots.d6 - dots.d5 * dots.d4;
-    let vb = dots.d5 * dots.d2 - dots.d1 * dots.d6;
-    let vc = dots.d1 * dots.d4 - dots.d3 * dots.d2;
-    let denom = va + vb + vc;
-    if !denom.is_finite() || denom <= 0.0 {
-        return closest_triangle_edges(simplex);
+/// Orthogonal projection of the origin, if it falls inside the triangle.
+///
+/// Projecting along the triangle height keeps the weights accurate on slivers.
+fn projected_interior(simplex: &Simplex) -> Result<Option<ClosestFeature>, SimplexError> {
+    let a = &simplex.points[0];
+    let ab = sub(&simplex.points[1], a)?;
+    let ac = sub(&simplex.points[2], a)?;
+    let ab_sq = dot(&ab, &ab)?;
+    if ab_sq <= 0.0 {
+        return Ok(None);
     }
-    let v = vb / denom;
-    let w = vc / denom;
+    let along = dot(&ac, &ab)? / ab_sq;
+    let height = sub(&ac, &scale(&ab, along)?)?;
+    let height_sq = dot(&height, &height)?;
+    if height_sq <= 0.0 {
+        return Ok(None);
+    }
+    let w = -dot(a, &height)? / height_sq;
+    let v = -dot(a, &ab)? / ab_sq - w * along;
     let u = 1.0 - v - w;
-    if ![u, v, w].iter().all(|weight| weight.is_finite()) {
-        return Err(SimplexError::NonFiniteResult);
+    if [u, v, w].iter().all(|x| x.is_finite() && *x > 0.0) {
+        pack_feature(simplex, [u, v, w, 0.0]).map(Some)
+    } else {
+        Ok(None)
     }
-    pack_feature(simplex, [u, v, w, 0.0])
 }
 
 fn closest_triangle(simplex: &Simplex) -> Result<ClosestFeature, SimplexError> {
@@ -333,7 +340,10 @@ fn closest_triangle(simplex: &Simplex) -> Result<ClosestFeature, SimplexError> {
     if let Some(feature) = triangle_vertex_or_edge(simplex, &dots)? {
         return Ok(feature);
     }
-    triangle_interior(simplex, &dots)
+    match projected_interior(simplex)? {
+        Some(interior) => Ok(interior),
+        None => closest_triangle_edges(simplex),
+    }
 }
 
 fn three_point(a: ColVec<3>, b: ColVec<3>, c: ColVec<3>) -> Simplex {
