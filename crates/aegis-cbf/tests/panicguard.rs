@@ -40,11 +40,13 @@ fn problem() -> QpProblem<2, 6> {
 }
 
 /// Whether one hard row is satisfied within the relative tolerance.
+/// A row whose evaluation overflows cannot be checked and counts as violated.
 fn row_holds(row: [f64; 2], control: [f64; 2], bound: f64) -> bool {
     let terms = [row[0] * control[0], row[1] * control[1]];
     let size = terms[0].abs() + terms[1].abs() + bound.abs();
     let excess = terms[0] + terms[1] - bound;
-    excess <= 1e-6 * size.max(1.0)
+    let finite = terms.iter().all(|t| t.is_finite()) && excess.is_finite() && size.is_finite();
+    finite && excess <= 1e-6 * size.max(1.0)
 }
 
 /// Runs one input and checks the outcome without reusing solver arithmetic.
