@@ -63,3 +63,32 @@ fn inconsistent_inputs_are_rejected() {
     let safe = compare(&coarse, &[true; 3], &fine, &[true; 5], &causes);
     assert_eq!(safe.unwrap_err(), RefineError::SafeWithCause { index: 0 });
 }
+
+#[test]
+fn rounded_multiples_still_share_nodes() {
+    let coarse = Grid::new(&[0.0], &[0.9], &[0.3]).unwrap();
+    let fine = Grid::new(&[0.0], &[0.9], &[0.1]).unwrap();
+    let report = compare(&coarse, &[true; 4], &fine, &[true; 10], &[None; 10]).unwrap();
+    assert_eq!(report.shared, 4);
+    assert!(report.resolution.is_empty());
+}
+
+#[test]
+fn planar_changes_record_whether_they_touch_the_boundary() {
+    let coarse = Grid::new(&[0.0, 0.0], &[2.0, 2.0], &[1.0, 1.0]).unwrap();
+    let fine = Grid::new(&[0.0, 0.0], &[2.0, 2.0], &[0.5, 1.0]).unwrap();
+    let mut before = [true; 9];
+    before[0] = false;
+    let after = vec![false; 15];
+    let report = compare(&coarse, &before, &fine, &after, &[None; 15]).unwrap();
+    let flags: Vec<_> = report
+        .resolution
+        .iter()
+        .map(|node| (node.coarse, node.fine, node.on_boundary))
+        .collect();
+    assert_eq!(flags.len(), 8);
+    assert_eq!(flags[0], (1, 1, true));
+    assert_eq!(flags[2], (3, 6, true));
+    assert_eq!(flags[3], (4, 7, false));
+    assert_eq!(report.boundary_changes(), 2);
+}
