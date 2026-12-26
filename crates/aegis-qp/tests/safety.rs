@@ -67,6 +67,11 @@ fn renamed_in_workspace(root: &str) -> Option<&str> {
     })
 }
 
+/// Returns the first line with TOML syntax that the line scanners do not read.
+fn unsupported(_manifest: &str) -> Option<&str> {
+    None
+}
+
 /// Returns the first policy violation of one crate, naming the crate.
 fn check(name: &str, lib: &str, manifest: &str) -> Result<(), String> {
     // Only the FFI crate may downgrade the ban, so that it can export symbols.
@@ -196,6 +201,18 @@ fn workspace_renames_are_detected() {
     assert_eq!(renamed_in_workspace(literal), Some("aegis-ffi"));
     let triple = "[workspace.dependencies.bridge]\npackage = \"\"\"aegis-ffi\"\"\"\n";
     assert_eq!(renamed_in_workspace(triple), Some("aegis-ffi"));
+}
+
+#[test]
+fn unsupported_manifest_syntax_is_detected() {
+    let basic = "b = { path = \"\"\"a\"#b\"\"\", package = \"aegis-ffi\" }";
+    assert_eq!(unsupported(basic), Some(basic));
+    let literal = "b = { path = '''a'#b''', package = \"aegis-ffi\" }";
+    assert_eq!(unsupported(literal), Some(literal));
+    let unicode = "package = \"aegis\\u002Dffi\"";
+    assert_eq!(unsupported(unicode), Some(unicode));
+    let plain = "b = { path = \"a#b\", package = \"\" }";
+    assert_eq!(unsupported(plain), None);
 }
 
 #[test]
