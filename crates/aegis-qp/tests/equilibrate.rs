@@ -122,3 +122,11 @@ fn balances_subnormal_and_smallest_normal_diagonals() {
         assert_eq!(equilibrated.problem().h.data[0][0], expected);
     }
 }
+
+#[test]
+fn refuses_subnormal_diagonals_that_overflow_their_coupling() {
+    let mut qp = problem();
+    let tiny = f64::from_bits(1);
+    qp.h.data = [[tiny, 1.0], [1.0, tiny]];
+    assert_eq!(qp.equilibrate(), Err(AegisError::NonFiniteInput));
+}
