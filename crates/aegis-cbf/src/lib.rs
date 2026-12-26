@@ -5,6 +5,7 @@
 pub mod affine;
 pub mod alpha;
 pub mod ecbf;
+pub mod first_crossing;
 pub mod lie;
 pub mod poles;
 
