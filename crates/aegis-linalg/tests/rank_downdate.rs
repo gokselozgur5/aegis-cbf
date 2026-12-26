@@ -75,3 +75,23 @@ fn nonfinite_input_preserves_the_factor() {
     );
     assert_eq!(factors, original);
 }
+
+#[test]
+fn exactly_singular_downdate_is_refused_after_amplified_roundoff() {
+    let mut factors = ldlt(&Mat {
+        data: [[10.0, -7.0], [-7.0, 5.0]],
+    })
+    .unwrap();
+    let original = factors;
+
+    // The result [[9, -6], [-6, 4]] is singular, and larger scales are indefinite.
+    for scale in [1.0, 1.0 + 4.0 * f64::EPSILON] {
+        assert_eq!(
+            factors.rank_one_downdate(&Mat {
+                data: [[scale], [-scale]],
+            }),
+            Err(AegisError::NotPositiveDefinite)
+        );
+        assert_eq!(factors, original);
+    }
+}
