@@ -1,0 +1,42 @@
+use aegis_linalg::{ColVec, Mat};
+use aegis_mpc::{CondensedCost, TrackingTerm};
+
+fn scalar(value: f64) -> Mat<1, 1> {
+    Mat { data: [[value]] }
+}
+
+fn rate(weight: f64) -> TrackingTerm<1> {
+    TrackingTerm {
+        weight: scalar(weight),
+        reference: scalar(0.0),
+    }
+}
+
+fn evaluate<const N: usize>(cost: &CondensedCost<N>, controls: [f64; N]) -> f64 {
+    let mut total = cost.constant;
+    for ((row, &[linear]), u) in cost
+        .hessian
+        .data
+        .iter()
+        .zip(&cost.linear.data)
+        .zip(controls)
+    {
+        let product: f64 = row.iter().zip(controls).map(|(h, v)| h * v).sum();
+        total += u * (0.5 * product + linear);
+    }
+    total
+}
+
+#[test]
+fn objective_matches_the_stage_by_stage_sum() {
+    let cost = rate(1.0).condense_rates::<3>(&scalar(2.0), 3).unwrap();
+    let direct = 0.5 * (1.0 + 0.0 + 4.0);
+    assert_eq!(evaluate(&cost, [3.0, 3.0, 5.0]), direct);
+}
+
+#[test]
+fn horizon_one_penalizes_the_change_from_the_previous_control() {
+    let previous: ColVec<1> = scalar(2.0);
+    let cost = rate(1.0).condense_rates::<1>(&previous, 1).unwrap();
+    assert_eq!(evaluate(&cost, [3.0]), 0.5);
+}
