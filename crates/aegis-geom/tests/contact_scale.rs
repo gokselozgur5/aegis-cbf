@@ -60,9 +60,11 @@ fn separation_is_the_same_in_both_units() {
 fn smallest_decade_gap_that_changes_class_is_1e_12() {
     let mut smallest = None;
     // Gaps from 1e-4 down to 1e-15, one per decade, in the first unit.
+    // The extra last step is exact contact.
     let mut divisor = 1e4;
-    for exponent in 4..=15 {
-        let center_x = 1.5 + 1.0 / divisor;
+    for exponent in 4..=16 {
+        let gap = if exponent == 16 { 0.0 } else { 1.0 / divisor };
+        let center_x = 1.5 + gap;
         let (first, second) = (query(center_x, 1.0), query(center_x, SCALE));
         let class = |outcome| match outcome {
             GjkOutcome::Separated { .. } => (0, None),
