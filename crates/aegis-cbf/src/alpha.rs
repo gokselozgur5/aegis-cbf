@@ -102,6 +102,9 @@ impl<const N: usize> PiecewiseLinearGain<N> {
     }
 
     /// Evaluates the gain, rejecting overflow and loss of sign through underflow.
+    ///
+    /// Results never decrease as `h` increases, although rounding can map
+    /// neighboring inputs to the same value.
     pub fn evaluate(&self, h: f64) -> Result<f64, GainError> {
         if !h.is_finite() {
             return Err(GainError::NonFiniteInput);
@@ -121,12 +124,23 @@ impl<const N: usize> PiecewiseLinearGain<N> {
         let (left_input, left_value) = self.knots[right - 1];
         let (right_input, right_value) = self.knots[right];
         let slope = (right_value - left_value) / (right_input - left_input);
-        // Anchor at the nearer knot to limit cancellation, especially near zero.
-        let value = if h - left_input <= right_input - h {
-            left_value + slope * (h - left_input)
+        // One anchor per segment keeps rounding monotone. The knot closer to
+        // zero limits cancellation.
+        let (anchor_input, anchor_value) = if left_input.abs() <= right_input.abs() {
+            (left_input, left_value)
         } else {
-            right_value + slope * (h - right_input)
+            (right_input, right_value)
         };
+        let value = anchor_value + slope * (h - anchor_input);
+        // Rounding must not carry a result past the knots that bound it.
+        let (floor, ceiling) = if h > right_input {
+            (right_value, f64::INFINITY)
+        } else if h < left_input {
+            (f64::NEG_INFINITY, left_value)
+        } else {
+            (left_value, right_value)
+        };
+        let value = value.clamp(floor, ceiling);
         if !value.is_finite() || value == 0.0 {
             return Err(GainError::UnrepresentableResult);
         }
