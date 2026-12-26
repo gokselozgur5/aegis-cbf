@@ -179,3 +179,28 @@ fn rotated_box_at_a_tiny_gap_ends_on_a_repeated_support_point() {
         Ok(GjkOutcome::Unresolved(GjkStop::DuplicateSupport))
     );
 }
+
+#[test]
+fn rotated_box_at_a_gap_of_1e_4_can_end_on_a_repeated_support_point() {
+    let mut right = unit_box();
+    right.axes.data = [
+        [
+            -0.999_917_772_260_338_4,
+            0.000_116_530_412_277_467_02,
+            0.012_823_226_527_867_25,
+        ],
+        [
+            -0.012_823_755_999_003_721,
+            -0.009_086_326_210_052_353,
+            -0.999_876_487_351_354,
+        ],
+        [0.0, -0.999_958_711_695_971_7, 0.009_087_073_419_559_782],
+    ];
+    right.center = vec3(1.006_528_764_600_241_4, 0.0, 0.0);
+    for max_iter in [64, 256] {
+        assert_eq!(
+            gjk_distance(&unit_box(), &right, max_iter),
+            Ok(GjkOutcome::Unresolved(GjkStop::DuplicateSupport))
+        );
+    }
+}
