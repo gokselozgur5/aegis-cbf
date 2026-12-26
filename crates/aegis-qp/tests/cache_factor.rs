@@ -1,5 +1,5 @@
 use aegis_linalg::Mat;
-use aegis_qp::{AdmmPrimal, QpProblem};
+use aegis_qp::{AdmmError, AdmmPrimal, QpProblem};
 
 const SIGMA: f64 = 1e-6;
 
@@ -40,4 +40,25 @@ fn counts_only_factorizations() {
     p.a.data[0][1] = 3.0;
     check(&mut cache, &p, 1.0, SIGMA, 4);
     check(&mut cache, &p, 1.0, 2.0 * SIGMA, 5);
+}
+
+#[test]
+fn failed_calls_keep_the_count_and_the_cached_factor() {
+    let (p, mut cache) = (problem(), AdmmPrimal::default());
+    check(&mut cache, &p, 1.0, SIGMA, 1);
+    for rho in [0.0, f64::NAN] {
+        let error = cache.factor(&p, rho, SIGMA).err();
+        assert_eq!(error, Some(AdmmError::InvalidPenalty));
+        assert_eq!(cache.factorizations(), 1);
+        check(&mut cache, &p, 1.0, SIGMA, 1);
+    }
+}
+
+// The key holds all of `A`, so a padded row also invalidates the entry.
+#[test]
+fn padded_row_change_currently_refactors() {
+    let (mut p, mut cache) = (problem(), AdmmPrimal::default());
+    check(&mut cache, &p, 1.0, SIGMA, 1);
+    p.a.data[1][0] = 7.0;
+    check(&mut cache, &p, 1.0, SIGMA, 2);
 }
