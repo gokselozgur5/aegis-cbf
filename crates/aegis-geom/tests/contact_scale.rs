@@ -1,4 +1,4 @@
-use aegis_geom::{gjk_distance, GjkOutcome, OrientedBox, Sphere};
+use aegis_geom::{gjk_distance, GjkOutcome, GjkStop, OrientedBox, Sphere};
 use aegis_linalg::{ColVec, Mat};
 
 /// Lengths in the second unit per length in the first.
@@ -54,4 +54,32 @@ fn separation_is_the_same_in_both_units() {
             "{scaled_normal:?}"
         );
     }
+}
+
+#[test]
+fn smallest_decade_gap_that_changes_class_is_1e_12() {
+    let mut smallest = None;
+    // Gaps from 1e-4 down to 1e-15, one per decade, in the first unit.
+    let mut divisor = 1e4;
+    for exponent in 4..=15 {
+        let center_x = 1.5 + 1.0 / divisor;
+        let (first, second) = (query(center_x, 1.0), query(center_x, SCALE));
+        let class = |outcome| match outcome {
+            GjkOutcome::Separated { .. } => (0, None),
+            GjkOutcome::Touching { .. } => (1, None),
+            GjkOutcome::Unresolved(stop) => (2, Some(stop)),
+        };
+        if class(first) != class(second) {
+            smallest = Some((exponent, first, second));
+        }
+        divisor *= 10.0;
+    }
+    let (exponent, first, second) = smallest.expect("no gap changed class");
+    assert_eq!(exponent, 12);
+    // The touching threshold is an absolute 1e-9 length. The gap of 1e-12 is
+    // below it in the first unit.
+    assert!(matches!(first, GjkOutcome::Touching { .. }), "{first:?}");
+    // The same gap rounds to just above 1e-9 in the second unit, so the query
+    // goes on and stops on a repeated support point of the curved shape.
+    assert_eq!(second, GjkOutcome::Unresolved(GjkStop::DuplicateSupport));
 }
