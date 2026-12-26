@@ -199,3 +199,33 @@ fn small_downdate_is_accepted_after_a_long_chain() {
         assert!((actual - expected).abs() < 1e-5);
     }
 }
+
+fn refuse_singular_after_chain<const N: usize>(trials: usize) {
+    let mut state = 292;
+    for trial in 0..trials {
+        let b: [[f64; N]; N] =
+            core::array::from_fn(|_| core::array::from_fn(|_| integer(&mut state)));
+        let Some(mut factors) = chained(&b, &mut state) else {
+            continue;
+        };
+        let original = factors;
+        let rhs = Mat { data: [[1.0]; N] };
+        let solution = original.solve(&rhs).unwrap();
+        let column = Mat {
+            data: core::array::from_fn(|i| [b[i][trial % N]]),
+        };
+        assert_eq!(
+            factors.rank_one_downdate(&column),
+            Err(AegisError::NotPositiveDefinite),
+            "N = {N}, trial = {trial}, B = {b:?}"
+        );
+        assert_eq!(factors, original);
+        assert_eq!(factors.solve(&rhs).unwrap(), solution);
+    }
+}
+
+#[test]
+fn singular_downdates_are_refused_after_a_long_chain() {
+    refuse_singular_after_chain::<2>(1500);
+    refuse_singular_after_chain::<3>(600);
+}
