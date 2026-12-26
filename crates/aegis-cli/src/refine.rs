@@ -109,10 +109,29 @@ fn check_nested(coarse: &[Axis], fine: &[Axis]) -> Result<(), RefineError> {
 fn fine_index(fine: &Grid, axes: &[Axis], point: &[f64]) -> Result<usize, GridError> {
     let mut target = Vec::with_capacity(point.len());
     for (axis, (layout, &value)) in axes.iter().zip(point).enumerate() {
-        let node = layout.spacing.map_or(0.0, |step| {
-            ((value - layout.lower) / step).round()
-        });
+        let node = layout
+            .spacing
+            .map_or(0.0, |step| ((value - layout.lower) / step).round());
         target.push(fine.point(node as usize * layout.stride)?[axis]);
     }
     fine.index_of(&target)
+}
+
+/// One coarse node and the fine node at the same position.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SharedNode {
+    pub coarse: usize,
+    pub fine: usize,
+    pub point: Vec<f64>,
+    pub coarse_safe: bool,
+    pub fine_safe: bool,
+}
+
+/// Differences found on the shared nodes of two grids.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Refinement {
+    /// Number of nodes present on both grids.
+    pub shared: usize,
+    /// Nodes whose membership differs with no other reported cause.
+    pub resolution: Vec<SharedNode>,
 }
