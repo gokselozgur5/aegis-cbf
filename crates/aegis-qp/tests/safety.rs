@@ -190,6 +190,8 @@ fn workspace_renames_are_detected() {
     assert_eq!(renamed_in_workspace(closed), None);
     let literal = "b = { path = 'a\\', package = \"aegis-ffi\" } # c";
     assert_eq!(renamed_in_workspace(literal), Some("aegis-ffi"));
+    let triple = "[workspace.dependencies.bridge]\npackage = \"\"\"aegis-ffi\"\"\"\n";
+    assert_eq!(renamed_in_workspace(triple), Some("aegis-ffi"));
 }
 
 #[test]
