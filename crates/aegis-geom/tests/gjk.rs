@@ -117,3 +117,35 @@ fn near_grazing_sphere_never_reports_a_wrong_distance() {
         }
     }
 }
+
+#[test]
+fn sphere_pairs_at_small_gaps_resolve_within_128_iterations() {
+    let mut seed = 55_u64;
+    // Deterministic values in [-1.0, 1.0).
+    let mut component = || {
+        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        2.0 * ((seed >> 11) as f64 / (1u64 << 53) as f64) - 1.0
+    };
+    for (gap, over_64) in [(1e-3, 59), (1e-5, 936)] {
+        let mut limited = 0;
+        for case in 0..2000 {
+            let d = [component(), component(), component()];
+            let norm = d.iter().map(|v| v * v).sum::<f64>().sqrt();
+            let [x, y, z] = d.map(|v| (2.0 + gap) * (v / norm));
+            let mut ball = sphere(x);
+            ball.center = vec3(x, y, z);
+            let short = gjk_distance(&sphere(0.0), &ball, 64).unwrap();
+            limited += usize::from(short == GjkOutcome::Unresolved(GjkStop::IterationLimit));
+            let outcome = gjk_distance(&sphere(0.0), &ball, 128).unwrap();
+            let GjkOutcome::Separated { distance, .. } = outcome else {
+                panic!("gap {gap} case {case}: {ball:?} gave {outcome:?}");
+            };
+            let expected = (x * x + y * y + z * z).sqrt() - 2.0;
+            assert!(
+                (distance - expected).abs() < 1e-9,
+                "case {case}: {distance}"
+            );
+        }
+        assert_eq!(limited, over_64, "gap {gap}");
+    }
+}
