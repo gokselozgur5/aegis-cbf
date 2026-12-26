@@ -71,6 +71,46 @@ impl<const D: usize> TrackingTerm<D> {
             constant,
         })
     }
+
+    /// Penalizes each input change over `horizon`, starting from `previous`.
+    ///
+    /// The reference is the desired change between consecutive inputs.
+    pub fn condense_rates<const N: usize>(
+        &self,
+        previous: &ColVec<D>,
+        horizon: usize,
+    ) -> Result<CondensedCost<N>, crate::CondenseError> {
+        use crate::CondenseError;
+
+        if horizon == 0 {
+            return Err(crate::PredictionError::EmptyHorizon.into());
+        }
+        if horizon.checked_mul(D).is_none_or(|count| count > N) {
+            return Err(CondenseError::CapacityExceeded);
+        }
+        let mut cost = CondensedCost::default();
+        for step in 0..horizon {
+            let mut change = crate::AffineState {
+                gain: Mat {
+                    data: [[0.0; N]; D],
+                },
+                offset: ColVec { data: [[0.0]; D] },
+            };
+            for (axis, row) in change.gain.data.iter_mut().enumerate() {
+                row[step * D + axis] = 1.0;
+                if step > 0 {
+                    row[(step - 1) * D + axis] = -1.0;
+                }
+            }
+            if step == 0 {
+                for ([offset], [value]) in change.offset.data.iter_mut().zip(previous.data) {
+                    *offset = -value;
+                }
+            }
+            cost = cost.checked_add(self.condense(&change)?)?;
+        }
+        Ok(cost)
+    }
 }
 
 impl<const N: usize> CondensedCost<N> {
