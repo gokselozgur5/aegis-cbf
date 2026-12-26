@@ -72,7 +72,8 @@ impl From<aegis_qp::ActiveSetError> for FallbackReason {
         use aegis_qp::ActiveSetError;
 
         match error {
-            ActiveSetError::FeasibleStart(AegisError::PrimalInfeasible) => Self::PrimalInfeasible,
+            ActiveSetError::ConstantRowInfeasible { .. }
+            | ActiveSetError::FeasibleStart(AegisError::PrimalInfeasible) => Self::PrimalInfeasible,
             ActiveSetError::FeasibleStart(AegisError::IterationLimitReached) => {
                 Self::FeasibleStartLimit
             }

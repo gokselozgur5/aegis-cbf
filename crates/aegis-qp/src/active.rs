@@ -1,10 +1,16 @@
-use crate::{BlockingStepError, DirectionError, KktResiduals, ReleaseError, WarmStartError};
+use crate::{
+    BlockingStepError, ConstantRowError, DirectionError, KktResiduals, ReleaseError, WarmStartError,
+};
 use aegis_linalg::{AegisError, ColVec};
 
 /// Failure to obtain a checked active-set solution.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ActiveSetError {
     IterationLimitReached,
+    /// An all-zero row has a negative bound. The index is the original row.
+    ConstantRowInfeasible {
+        row: usize,
+    },
     FeasibleStart(AegisError),
     Direction(DirectionError),
     BlockingStep(BlockingStepError),
@@ -71,7 +77,8 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
     ///
     /// Each search iteration checks the current iterate and can perform one
     /// working-set transition. A zero search budget returns exhaustion before
-    /// phase one. Phase one requires strict feasibility for nonconstant rows.
+    /// any row is examined. Constant rows are classified before phase one,
+    /// and the first impossible one is reported by its original index. Phase one requires strict feasibility for nonconstant rows.
     pub fn solve_active_set(
         &self,
         phase_one_budget: usize,
@@ -113,6 +120,10 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
         if max_iter == 0 {
             return Err(IterationLimitReached);
         }
+        self.classify_constant_rows().map_err(|error| match error {
+            ConstantRowError::Input(error) => FeasibleStart(error),
+            ConstantRowError::Infeasible { row } => ConstantRowInfeasible { row },
+        })?;
         let ActiveSetWorkspace { primal, rows } = workspace;
         *primal = self
             .feasible_start(phase_one_budget)
