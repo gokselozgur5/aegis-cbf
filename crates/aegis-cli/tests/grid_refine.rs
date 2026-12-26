@@ -174,3 +174,12 @@ fn a_node_rounded_past_the_upper_bound_is_inside_the_domain() {
     let causes = unsafe_causes(&grid, &set, &[0.0], shifted);
     assert_eq!(causes.unwrap(), [None; 18]);
 }
+
+#[test]
+fn a_rounded_last_node_stays_inside_when_another_axis_is_between_nodes() {
+    let grid = Grid::new(&[0.0, 0.0], &[1.7, 1.0], &[0.1, 1.0]).unwrap();
+    let up = |x: &[f64], offset: &f64| vec![x[0], x[1] + offset];
+    let causes = unsafe_causes(&grid, &[false; 36], &[0.5], up).unwrap();
+    assert_eq!(causes[34], None);
+    assert_eq!(causes[35], Some(UnsafeCause::OutOfDomain));
+}
