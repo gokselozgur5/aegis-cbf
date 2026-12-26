@@ -63,3 +63,37 @@ fn exactly_full_and_one_past_full_capacity() {
     };
     assert_eq!(checked(0.0, 2.0, over), expected);
 }
+
+const SUBNORMAL: f64 = f64::from_bits(1);
+const EXTREMES: [f64; 7] = [
+    0.0,
+    SUBNORMAL,
+    -SUBNORMAL,
+    f64::MIN_POSITIVE,
+    -f64::MIN_POSITIVE,
+    f64::MAX,
+    -f64::MAX,
+];
+
+#[test]
+fn extreme_value_in_each_input_slot() {
+    let slots: [fn(&mut QpProblem<2, 6>, f64); 7] = [
+        |p, v| p.h.data[0][0] = v,
+        |p, v| (p.h.data[0][1], p.h.data[1][0]) = (v, v),
+        |p, v| p.c.data[0][0] = v,
+        |p, v| p.a.data[0][0] = v,
+        |p, v| p.a.data[0] = [v; 2],
+        |p, v| p.b.data[0][0] = v,
+        |p, v| p.b.data[1][0] = v,
+    ];
+    for value in EXTREMES {
+        checked(value, 2.0, problem());
+        checked(0.0, value.abs(), problem());
+        for slot in slots {
+            let mut input = problem();
+            slot(&mut input, value);
+            checked(value, 2.0, input);
+            checked(value, f64::MAX, input);
+        }
+    }
+}
