@@ -264,3 +264,21 @@ fn prediction_rejects_nonfinite_models_and_gain_overflow() {
         );
     }
 }
+
+#[test]
+fn condense_rejects_a_zero_input_dimension() {
+    use aegis_mpc::{AffineState, PredictionError};
+
+    let term = TrackingTerm::<0> {
+        weight: Mat { data: [] },
+        reference: Mat { data: [] },
+    };
+    let state = AffineState::<0, 1> {
+        gain: Mat { data: [] },
+        offset: Mat { data: [] },
+    };
+    assert_eq!(
+        term.condense(&state),
+        Err(CondenseError::Prediction(PredictionError::ZeroDimension))
+    );
+}
