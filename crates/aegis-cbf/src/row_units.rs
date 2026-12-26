@@ -11,6 +11,8 @@ pub enum RowError {
     ZeroRow,
     /// The scale, normalized bound or converted residual overflows `f64`.
     Overflow,
+    /// Scaling rounded a nonzero value to zero or the scale lost precision.
+    PrecisionLoss,
 }
 
 /// The row `a * u <= b` with a control row of unit Euclidean norm.
