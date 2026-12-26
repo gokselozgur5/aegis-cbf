@@ -25,3 +25,24 @@ fn adjacent_faces_report_their_own_row_ids() {
     let y = Selection::select(&volume, &IDS, face_of(&volume, 3)).unwrap();
     assert_eq!((x.row_id(), y.row_id()), (10, 30));
 }
+
+#[test]
+fn selection_follows_its_row_until_the_face_disappears() {
+    let mut rows = cube_rows();
+    let volume = clip_halfspaces(&rows).unwrap();
+    let selected = Selection::select(&volume, &IDS, face_of(&volume, 1)).unwrap();
+
+    let order = [4, 3, 0, 5, 2, 1];
+    let shuffled: Vec<_> = order.iter().map(|&i| rows[i]).collect();
+    let ids: Vec<_> = order.iter().map(|&i| IDS[i]).collect();
+    let reordered = clip_halfspaces(&shuffled).unwrap();
+    assert_eq!(selected.refresh(&reordered, &ids), Some(selected));
+
+    // A seventh row keeps the cube closed while row 10 moves outside it.
+    rows.push(rows[1]);
+    rows[1].offset = 2.0;
+    let ids = [70, 10, 20, 30, 40, 50, 60];
+    let replaced = clip_halfspaces(&rows).unwrap();
+    assert!(replaced.faces.iter().all(|f| f.halfspace_index != 1));
+    assert_eq!(selected.refresh(&replaced, &ids), None);
+}
