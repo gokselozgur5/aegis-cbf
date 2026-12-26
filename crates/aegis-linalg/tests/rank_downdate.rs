@@ -95,3 +95,60 @@ fn exactly_singular_downdate_is_refused_after_amplified_roundoff() {
         assert_eq!(factors, original);
     }
 }
+
+// Small deterministic generator for integers in [-9, 9].
+fn integer(state: &mut u64) -> f64 {
+    *state = state
+        .wrapping_mul(6_364_136_223_846_793_005)
+        .wrapping_add(1_442_695_040_888_963_407);
+    ((*state >> 33) % 19) as f64 - 9.0
+}
+
+// For A = B B^T + C C^T, removing every column of C and then one column of B
+// leaves an exactly singular matrix. Integer entries make A exact.
+fn refuse_random_singular_downdates<const N: usize>(state: &mut u64) {
+    for trial in 0..4000 {
+        let b: [[f64; N]; N] = core::array::from_fn(|_| core::array::from_fn(|_| integer(state)));
+        let extra: [f64; N] = core::array::from_fn(|_| 100.0 * integer(state));
+        let earlier = trial % 2 == 1;
+        let data: [[f64; N]; N] = core::array::from_fn(|i| {
+            core::array::from_fn(|j| {
+                let gram: f64 = (0..N).map(|k| b[i][k] * b[j][k]).sum();
+                gram + if earlier { extra[i] * extra[j] } else { 0.0 }
+            })
+        });
+        let Ok(mut factors) = ldlt(&Mat { data }) else {
+            continue;
+        };
+        if earlier {
+            let removed = Mat {
+                data: core::array::from_fn(|i| [extra[i]]),
+            };
+            if factors.rank_one_downdate(&removed).is_err() {
+                continue;
+            }
+        }
+        let original = factors;
+        let column = Mat {
+            data: core::array::from_fn(|i| [b[i][trial % N]]),
+        };
+        assert_eq!(
+            factors.rank_one_downdate(&column),
+            Err(AegisError::NotPositiveDefinite),
+            "N = {N}, trial = {trial}, A = {data:?}, v = {column:?}"
+        );
+        assert_eq!(factors, original);
+    }
+}
+
+#[test]
+fn random_exactly_singular_downdates_are_refused() {
+    let mut state = 80;
+    refuse_random_singular_downdates::<2>(&mut state);
+    refuse_random_singular_downdates::<3>(&mut state);
+    refuse_random_singular_downdates::<4>(&mut state);
+    refuse_random_singular_downdates::<5>(&mut state);
+    refuse_random_singular_downdates::<6>(&mut state);
+    refuse_random_singular_downdates::<7>(&mut state);
+    refuse_random_singular_downdates::<8>(&mut state);
+}
