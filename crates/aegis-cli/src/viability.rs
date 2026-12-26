@@ -120,14 +120,15 @@ pub fn first_counterexample<A>(
     Ok(None)
 }
 
-/// Whether `successor` is outside the configured bounds. A grid node is inside,
-/// even when rounding puts it past the upper bound.
+/// Whether `successor` is outside the configured bounds. On each axis, the last
+/// grid node is inside, even when rounding puts it past the upper bound.
 fn leaves_domain(grid: &Grid, successor: &[f64]) -> Result<bool, ViabilityError> {
     match grid.index_of(successor) {
         Ok(_) => Ok(false),
         Err(GridError::OffGrid) => Ok(successor.iter().enumerate().any(|(axis, &value)| {
-            let (lower, upper, ..) = grid.axis(axis);
-            value < lower || value > upper
+            let (lower, upper, spacing, count) = grid.axis(axis);
+            let last = lower + (count - 1) as f64 * spacing;
+            value < lower || value > upper.max(last)
         })),
         Err(error) => Err(ViabilityError::Grid(error)),
     }
