@@ -35,3 +35,33 @@ fn wide_interval_is_flagged_as_unresolved_separation() {
         assert!(bound.lower() <= 0.0 && 0.0 < bound.upper(), "{bound:?}");
     }
 }
+
+#[test]
+fn large_shape_near_the_origin_stays_inside_the_interval() {
+    let ball = |x: f64, y: f64, z: f64, radius: f64| Sphere {
+        center: Mat {
+            data: [[x], [y], [z]],
+        },
+        radius,
+    };
+    // Exact distances come from 50-digit decimal arithmetic.
+    for (left, right, exact) in [
+        (
+            ball(-10000.671875, 0.0, 0.0, 10000.0),
+            ball(0.375, 0.015625, -0.01171875, 0.0),
+            1.046_875_019_071_489_8,
+        ),
+        (
+            ball(-100.6875, 0.0, 0.0, 100.0),
+            ball(0.328125, 0.00390625, -0.00390625, 0.0),
+            1.015_625_151_053_750_9,
+        ),
+    ] {
+        for budget in [1, 2, 4, 8, 64] {
+            let bound = gjk_distance_bound(&left, &right, budget).unwrap();
+            assert!(bound.lower() <= exact, "budget {budget}: {bound:?}");
+            assert!(exact <= bound.upper(), "budget {budget}: {bound:?}");
+            assert!(bound.lower() <= bound.upper(), "budget {budget}: {bound:?}");
+        }
+    }
+}
