@@ -54,11 +54,16 @@ fn failed_calls_keep_the_count_and_the_cached_factor() {
     }
 }
 
-// The key holds all of `A`, so a padded row also invalidates the entry.
+// Only the active rows of `A` take part in the key.
 #[test]
-fn padded_row_change_currently_refactors() {
+fn padded_row_change_keeps_the_cached_factor() {
     let (mut p, mut cache) = (problem(), AdmmPrimal::default());
-    check(&mut cache, &p, 1.0, SIGMA, 1);
+    let rhs = Mat {
+        data: [[1.0], [-2.0]],
+    };
+    let first = cache.factor(&p, 1.0, SIGMA).unwrap().solve(&rhs);
     p.a.data[1][0] = 7.0;
-    check(&mut cache, &p, 1.0, SIGMA, 2);
+    let second = cache.factor(&p, 1.0, SIGMA).unwrap().solve(&rhs);
+    assert_eq!(second, first);
+    assert_eq!(cache.factorizations(), 1);
 }
