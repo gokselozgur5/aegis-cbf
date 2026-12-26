@@ -194,3 +194,43 @@ impl fmt::Display for ResumeError {
 }
 
 impl Error for ResumeError {}
+
+/// An iteration held in memory with the discretization that produced it.
+///
+/// Holds at most one mask entry per grid node and [`MAX_CHECKPOINT_ACTIONS`]
+/// actions. The dynamics are not recorded: resume with the same `step`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ViabilityCheckpoint<A> {
+    grid: Grid,
+    actions: Vec<A>,
+    run: Viability,
+}
+
+impl<A> ViabilityCheckpoint<A> {
+    /// The mask, total update count and status reached so far.
+    pub fn run(&self) -> &Viability {
+        &self.run
+    }
+}
+
+/// Runs [`iterate_viability`] and keeps what is needed to continue it.
+pub fn checkpoint_viability<A: Copy>(
+    grid: &Grid,
+    constraint: &[bool],
+    actions: &[A],
+    step: impl Fn(&[f64], &A) -> Vec<f64>,
+    limit: usize,
+) -> Result<ViabilityCheckpoint<A>, ResumeError> {
+    if actions.len() > MAX_CHECKPOINT_ACTIONS {
+        return Err(ResumeError::TooManyActions {
+            actual: actions.len(),
+        });
+    }
+    let run = iterate_viability(grid, constraint, actions, step, limit)
+        .map_err(ResumeError::Viability)?;
+    Ok(ViabilityCheckpoint {
+        grid: grid.clone(),
+        actions: actions.to_vec(),
+        run,
+    })
+}
