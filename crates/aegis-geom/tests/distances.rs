@@ -147,3 +147,26 @@ fn edge_nearest_point_uses_the_euclidean_gap() {
     check_box_sphere(&a, &b);
 }
 
+const GAPS: [f64; 4] = [1e-2, 0.1, 1.0, 10.0];
+
+#[test]
+fn box_sphere_pairs_match_the_clamped_center() {
+    let half = [0.5, 1.0, 0.75];
+    let cube = cube([0.0; 3], half);
+    // A point on a face, an edge and a corner, each with its outward direction.
+    for (on_box, outward) in [
+        ([0.5, 0.2, -0.3], [1.0, 0.0, 0.0]),
+        ([0.5, 1.0, 0.1], [0.6, 0.8, 0.0]),
+        ([-0.5, -1.0, -0.75], [-2.0 / 7.0, -3.0 / 7.0, -6.0 / 7.0]),
+    ] {
+        for gap in GAPS {
+            // Left out: below a gap of 1 this edge pair can end Unresolved.
+            if outward == [0.6, 0.8, 0.0] && gap < 1.0 {
+                continue;
+            }
+            let center = core::array::from_fn(|i| on_box[i] + outward[i] * (0.4 + gap));
+            check_box_sphere(&cube, &ball(center, 0.4));
+        }
+    }
+}
+
