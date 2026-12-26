@@ -9,6 +9,8 @@ const TOUCHING_DISTANCE: f64 = 1e-9;
 const RELATIVE_GAP: f64 = 1e-12;
 /// Support gap attributed to rounding, per squared length of the support point.
 const ROUNDING_GAP: f64 = 8.0 * f64::EPSILON;
+/// Relative support gap accepted once the closest point stops improving.
+const STALLED_GAP: f64 = 1e-9;
 /// Largest share of the squared length the support gap may ever take.
 const MAX_GAP_SHARE: f64 = 1e-3;
 
@@ -165,6 +167,7 @@ where
         items: [first; 4],
         count: 1,
     };
+    let mut previous_sq = f64::INFINITY;
     for _ in 0..max_iter {
         let feature = vertices.reduce()?;
         let (on_left, on_right) = vertices.retain(&feature.weights);
@@ -185,7 +188,12 @@ where
         // The cap keeps a separating plane close behind every accepted distance.
         let tolerance =
             (RELATIVE_GAP * length_sq + ROUNDING_GAP * size_sq).min(MAX_GAP_SHARE * length_sq);
-        if length_sq - reach <= tolerance {
+        // A query that stopped closing in is accepted if the support gap,
+        // which bounds the distance error, is already small.
+        let stalled = length_sq >= previous_sq;
+        previous_sq = length_sq;
+        let gap = length_sq - reach;
+        if gap <= tolerance || (stalled && gap <= STALLED_GAP * length_sq) {
             return Ok(GjkOutcome::Separated {
                 distance: positive_sqrt(length_sq),
                 left: on_left,
