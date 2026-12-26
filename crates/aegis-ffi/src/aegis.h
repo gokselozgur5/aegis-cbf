@@ -70,6 +70,13 @@ AEGIS_STATIC_ASSERT(AEGIS_ALIGNOF(ShieldInput) == 8, "ShieldInput alignment");
  * finite. The cost is 0.5 (u - nominal)^T H (u - nominal) + c^T u.
  * Each budget may range from zero to AEGIS_SHIELD_MAX_BUDGET.
  *
+ * To reuse a workspace for an independent case, zero exactly
+ * sizeof(ShieldWorkspace) bytes while no call is reading it, for example
+ * memset(workspace, 0, sizeof(ShieldWorkspace)) from <string.h>, then write
+ * the new coefficients. The workspace holds only h, c, a, b and active_rows.
+ * Each step builds its filter anew, so no multipliers, diagnostics or input
+ * history persist between calls.
+ *
  * INVALID_INPUT leaves output untouched. OPTIMAL writes the checked control.
  * FALLBACK, INFEASIBLE, and EXHAUSTED write the configured braking control.
  */

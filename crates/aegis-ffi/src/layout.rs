@@ -40,6 +40,18 @@ pub enum WorkspaceInitError {
 }
 
 impl ShieldWorkspace {
+    /// Returns the workspace to the state left by [`Self::initialize`].
+    ///
+    /// Call it before writing an independent case into reused storage. All
+    /// [`Self::SIZE`] bytes become zero and nothing outside them is written.
+    ///
+    /// The workspace holds only the coefficients `h`, `c`, `a`, `b` and
+    /// `active_rows`. Each step builds its filter anew, so no multipliers,
+    /// diagnostics or input history persist between calls.
+    pub fn reset(&mut self) {
+        *self = Self::default();
+    }
+
     /// Zeroes exactly one workspace at the start of an initialized byte slice.
     ///
     /// Capacity is checked before alignment. On error, the slice is unchanged.
