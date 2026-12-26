@@ -31,6 +31,10 @@ fn solve(t: f64, initial: AdmmIterates<1, 1>) -> AdmmSolution<1, 1> {
     solution
 }
 
+fn warm(t: f64, previous: Option<AdmmSolution<1, 1>>) -> AdmmSolution<1, 1> {
+    previous.unwrap_or_else(|| solve(t, zero()))
+}
+
 fn zero() -> AdmmIterates<1, 1> {
     AdmmIterates {
         x: col(0.0),
@@ -40,10 +44,15 @@ fn zero() -> AdmmIterates<1, 1> {
 }
 
 #[test]
-fn cold_reaches_the_analytical_solution() {
+fn cold_and_warm_reach_the_analytical_solution() {
+    let mut previous = None;
     for t in SWEEP {
         let cold = solve(t, zero());
-        let x = cold.iterates.x.data[0][0];
-        assert!((x - t.min(1.0)).abs() <= 1e-7, "t = {t}: x = {x}");
+        let hot = warm(t, previous);
+        for (label, solution) in [("cold", cold), ("warm", hot)] {
+            let x = solution.iterates.x.data[0][0];
+            assert!((x - t.min(1.0)).abs() <= 1e-7, "{label} t = {t}: x = {x}");
+        }
+        previous = Some(hot);
     }
 }
