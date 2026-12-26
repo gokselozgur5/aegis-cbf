@@ -350,3 +350,27 @@ impl fmt::Display for CheckpointFileError {
 }
 
 impl Error for CheckpointFileError {}
+
+/// Encodes a checkpoint as JSON. Non-finite actions are refused, since JSON
+/// cannot hold them. The dynamics are not recorded.
+pub fn save_checkpoint(
+    checkpoint: &ViabilityCheckpoint<f64>,
+) -> Result<String, CheckpointFileError> {
+    if !checkpoint.actions.iter().all(|action| action.is_finite()) {
+        return Err(CheckpointFileError::NonFiniteAction);
+    }
+    let grid = &checkpoint.grid;
+    let axes: Vec<_> = (0..grid.dimension()).map(|axis| grid.axis(axis)).collect();
+    let file = CheckpointFile {
+        version: CHECKPOINT_VERSION,
+        lower: axes.iter().map(|axis| axis.0).collect(),
+        upper: axes.iter().map(|axis| axis.1).collect(),
+        spacing: axes.iter().map(|axis| axis.2).collect(),
+        counts: axes.iter().map(|axis| axis.3).collect(),
+        actions: checkpoint.actions.clone(),
+        set: checkpoint.run.set.clone(),
+        updates: checkpoint.run.updates,
+        status: checkpoint.run.status,
+    };
+    serde_json::to_string(&file).map_err(CheckpointFileError::Json)
+}
