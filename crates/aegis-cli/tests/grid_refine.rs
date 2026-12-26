@@ -164,3 +164,13 @@ fn derived_causes_are_accepted_by_compare() {
     assert_eq!(report.out_of_domain[0].fine, 4);
     assert!(report.resolution.is_empty());
 }
+
+#[test]
+fn a_node_rounded_past_the_upper_bound_is_inside_the_domain() {
+    let grid = Grid::new(&[0.0], &[1.7], &[0.1]).unwrap();
+    assert!(grid.point(17).unwrap()[0] > 1.7);
+    let mut set = [true; 18];
+    set[17] = false;
+    let causes = unsafe_causes(&grid, &set, &[0.0], shifted);
+    assert_eq!(causes.unwrap(), [None; 18]);
+}
