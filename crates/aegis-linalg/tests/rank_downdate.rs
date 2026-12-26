@@ -49,3 +49,29 @@ fn singular_and_indefinite_downdates_preserve_the_factor() {
         assert_eq!(factors.solve(&rhs).unwrap().data, [[2.0], [3.0]]);
     }
 }
+
+#[test]
+fn nonfinite_input_preserves_the_factor() {
+    let mut factors = ldlt(&Mat {
+        data: [[2.0, 0.0], [0.0, 2.0]],
+    })
+    .unwrap();
+    let original = factors;
+
+    assert_eq!(
+        factors.rank_one_downdate(&Mat {
+            data: [[1.0], [f64::NAN]],
+        }),
+        Err(AegisError::NonFiniteInput)
+    );
+    assert_eq!(factors, original);
+
+    // Bad input is reported even when an earlier entry alone would be refused.
+    assert_eq!(
+        factors.rank_one_downdate(&Mat {
+            data: [[2.0], [f64::NAN]],
+        }),
+        Err(AegisError::NonFiniteInput)
+    );
+    assert_eq!(factors, original);
+}
