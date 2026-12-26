@@ -12,6 +12,8 @@ pub struct CycleReport {
 pub enum CycleTraceError {
     /// The row index does not belong to an `M`-row problem.
     RowOutOfRange { row: usize },
+    /// A NaN objective cannot be compared, so it is not progress or a stall.
+    NanObjective,
 }
 
 /// The last `CAP` working sets of an `M`-row problem and their objectives.
@@ -46,6 +48,9 @@ impl<const M: usize, const CAP: usize> CycleTrace<M, CAP> {
         rows: &[usize],
         objective: f64,
     ) -> Result<Option<CycleReport>, CycleTraceError> {
+        if objective.is_nan() {
+            return Err(CycleTraceError::NanObjective);
+        }
         let mut set = [false; M];
         for &row in rows {
             *set.get_mut(row)
