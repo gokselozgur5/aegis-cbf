@@ -55,7 +55,9 @@ pub enum GjkOutcome {
     /// of radius 0.4 nearest to an edge of a box with half extents 0.5, 1.0
     /// and 0.75 ends here at 64 iterations in at most 7 of 4000 queries with
     /// the box axis aligned and at most 131 with it rotated, at each gap of
-    /// 0.1, 0.01 and 0.001.
+    /// 0.1, 0.01 and 0.001. Nearest to a corner of that box at a gap of 0.001,
+    /// about 15 percent of such queries need more than 64 iterations, and the
+    /// sampled pairs resolve with 128.
     Unresolved(GjkStop),
 }
 
