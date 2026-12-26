@@ -133,9 +133,12 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
     /// `cycle` is cleared, then set only with `IterationLimitReached`, to the
     /// first working set seen again without a strictly lower objective. Steps
     /// are zero-based accepted transitions, within the last 16. The comparison
-    /// is that of [`CycleTrace::record`], with no tolerance, so a stall that
-    /// rounds strictly lower is not reported. A NaN objective is never recorded
-    /// and turns exhaustion into `Certificate(NonFiniteInput)`.
+    /// is that of [`CycleTrace::record`] on the objective change from the
+    /// phase-one point, with no tolerance, so a stall that rounds strictly
+    /// lower is not reported. It is not valid for offsets near 1e160, where the
+    /// change overflows, or for a last correction below the rounding of the
+    /// change. A NaN change is never recorded and turns exhaustion into
+    /// `Certificate(NonFiniteInput)`.
     pub fn solve_active_set_with_trace_and_cycle_in(
         &self,
         phase_one_budget: usize,
@@ -157,11 +160,12 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
         *primal = self
             .feasible_start(phase_one_budget)
             .map_err(FeasibleStart)?;
+        let start = *primal;
         let mut count = 0;
         let mut visits = CycleTrace::<M, CYCLE_WINDOW>::new();
         let (mut first, mut nan) = (None, false);
         let mut record = |x: &ColVec<N>, set: &[usize]| {
-            match visits.record(set, self.objective(x)) {
+            match visits.record(set, self.objective_change(&start, x)) {
                 Ok(report) => first = first.or(report),
                 // Working rows are always in range, so only NaN is rejected.
                 Err(_) => nan = true,
@@ -221,16 +225,20 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
         Err(IterationLimitReached)
     }
 
-    /// Evaluates `0.5 x'Hx + c'x`.
-    fn objective(&self, x: &ColVec<N>) -> f64 {
-        let terms = self.h.data.iter().zip(&self.c.data).zip(&x.data);
-        let (mut quadratic, mut linear) = (0.0, 0.0);
-        for ((row, &[c]), &[value]) in terms {
-            let product: f64 = row.iter().zip(&x.data).map(|(&h, &[z])| h * z).sum();
-            quadratic += value * product;
-            linear += c * value;
+    /// Evaluates the objective at `x` minus the objective at `start`.
+    fn objective_change(&self, start: &ColVec<N>, x: &ColVec<N>) -> f64 {
+        let terms = self.h.data.iter().zip(&self.c.data);
+        let points = start.data.iter().zip(&x.data);
+        let mut change = 0.0;
+        for ((row, &[c]), (&[from], &[to])) in terms.zip(points) {
+            let product: f64 = row
+                .iter()
+                .zip(start.data.iter().zip(&x.data))
+                .map(|(&h, (&[s], &[z]))| h * (s + 0.5 * (z - s)))
+                .sum();
+            change += (to - from) * (c + product);
         }
-        0.5 * quadratic + linear
+        change
     }
 
     fn advance_feasibly(
