@@ -1,5 +1,5 @@
 use aegis_cli::grid::Grid;
-use aegis_cli::viability::viability_update;
+use aegis_cli::viability::{iterate_viability, viability_update, ViabilityStatus};
 
 const ACTIONS: [f64; 2] = [-1.0, 0.0];
 
@@ -19,4 +19,27 @@ fn below(end: usize) -> Vec<bool> {
 fn one_update_is_the_enumerated_predecessor_set() {
     let next = viability_update(&line(), &below(8), &ACTIONS, drift).unwrap();
     assert_eq!(next, below(7));
+}
+
+#[test]
+fn set_shrinks_one_node_per_update_to_an_empty_fixed_point() {
+    let mut set = below(8);
+    for end in (0..8).rev() {
+        set = viability_update(&line(), &set, &ACTIONS, drift).unwrap();
+        assert_eq!(set, below(end));
+    }
+    let run = iterate_viability(&line(), &below(8), &ACTIONS, drift, 20).unwrap();
+    assert_eq!(run.set, below(0));
+    assert_eq!(run.updates, 9);
+    assert_eq!(run.status, ViabilityStatus::FixedPoint);
+}
+
+#[test]
+fn update_limit_stops_with_its_own_status() {
+    for (limit, end) in [(0, 8), (3, 5), (8, 0)] {
+        let run = iterate_viability(&line(), &below(8), &ACTIONS, drift, limit).unwrap();
+        assert_eq!(run.set, below(end));
+        assert_eq!(run.updates, limit);
+        assert_eq!(run.status, ViabilityStatus::LimitReached);
+    }
 }
