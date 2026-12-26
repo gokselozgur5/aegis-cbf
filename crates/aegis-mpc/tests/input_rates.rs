@@ -107,7 +107,7 @@ fn zero_input_dimension_is_rejected_for_any_horizon() {
         weight: Mat { data: [] },
         reference: Mat { data: [] },
     };
-    for horizon in [1, 0] {
+    for horizon in [1, 0, usize::MAX] {
         assert_eq!(
             term.condense_rates::<1>(&term.reference, horizon),
             Err(CondenseError::Prediction(PredictionError::ZeroDimension))
