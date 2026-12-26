@@ -15,6 +15,9 @@ pub struct Ldlt<const N: usize> {
     lower: Mat<N, N>,
     diagonal: ColVec<N>,
     damping: f64,
+    // Diagonal of the matrix first factored; bounds the roundoff held in the
+    // factors, including after downdates have made the matrix smaller.
+    scale: ColVec<N>,
 }
 
 impl<const N: usize> Ldlt<N> {
@@ -48,7 +51,6 @@ impl<const N: usize> Ldlt<N> {
         let mut updated = *self;
         let mut residual = *vector;
         let mut remaining = 1.0;
-        let tolerance = 4.0 * N.max(1) as f64 * f64::EPSILON;
         for column in 0..N {
             let entry = residual.data[column][0];
             if entry == 0.0 {
@@ -62,7 +64,7 @@ impl<const N: usize> Ldlt<N> {
             if !next.is_finite() {
                 return Err(AegisError::NonFiniteInput);
             }
-            if next <= tolerance {
+            if next <= 0.0 {
                 return Err(AegisError::NotPositiveDefinite);
             }
             let new_pivot = pivot * (next / remaining);
@@ -83,8 +85,25 @@ impl<const N: usize> Ldlt<N> {
             }
             remaining = next;
         }
+        if remaining <= self.singularity_tolerance(vector)? {
+            return Err(AegisError::NotPositiveDefinite);
+        }
         *self = updated;
         Ok(())
+    }
+
+    // Roundoff bound on 1 - v^T A^-1 v. A backward error of order
+    // N eps sqrt(a_ii a_jj) in the factors, and the matching error in v, move
+    // it by at most order N eps (1 + sum |z_i| sqrt(a_ii))^2, z = A^-1 v.
+    // Cauchy-Schwarz bounds that square without needing a square root.
+    fn singularity_tolerance(&self, vector: &ColVec<N>) -> Result<f64, AegisError> {
+        let solution = self.solve(vector)?;
+        let mut weight = 1.0;
+        for (&[z], &[scale]) in solution.data.iter().zip(&self.scale.data) {
+            weight += (scale * z.abs()) * z.abs();
+        }
+        let terms = N as f64 + 1.0;
+        Ok(2.0 * terms * terms * f64::EPSILON * weight)
     }
 
     /// Solves the factored system, including any diagonal damping.
@@ -244,6 +263,9 @@ fn factor<const N: usize>(matrix: &Mat<N, N>, damping: f64) -> Result<Ldlt<N>, A
             data: [[0.0; 1]; N],
         },
         damping,
+        scale: ColVec {
+            data: [[0.0; 1]; N],
+        },
     };
     for (row, input) in matrix.data.iter().enumerate() {
         let (previous, remaining) = factors.lower.data.split_at_mut(row);
@@ -278,6 +300,9 @@ fn factor<const N: usize>(matrix: &Mat<N, N>, damping: f64) -> Result<Ldlt<N>, A
                 return Err(AegisError::NotPositiveDefinite);
             }
             scale += ratio;
+            if index == row {
+                factors.scale.data[row][0] = error_scale;
+            }
         }
         factors.diagonal.data[row][0] = pivot;
         entries[row] = 1.0;
