@@ -10,6 +10,7 @@ mod model;
 mod prediction;
 mod recede;
 mod riccati;
+mod sparse;
 
 pub use bounds::{BoxBounds, CondensedBounds};
 pub use condense::{AffineState, CondenseError, PredictionMap};
@@ -23,3 +24,4 @@ pub use prediction::predict_states;
 pub use recede::{
     shift_controls, RecedingError, RecedingHorizon, RecedingPlan, RecedingSettings, RecedingStatus,
 };
+pub use sparse::SparseHorizon;
