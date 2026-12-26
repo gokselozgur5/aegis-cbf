@@ -57,3 +57,22 @@ fn reports_dimensions_then_weight_then_nonfinite_input() {
     assert_eq!(error::<4>(f64::NAN, 0.0), Some(InvalidWeight));
     assert_eq!(error::<4>(f64::NAN, f64::MAX), Some(PenaltyOverflow));
 }
+
+#[test]
+fn reports_wrong_column_count_before_weight() {
+    use SlackError::InvalidDimensions;
+
+    fn error<const Z: usize>(bound: f64, weight: f64) -> Option<SlackError> {
+        let row = LyapunovRow {
+            a: Mat { data: [[-1.0]] },
+            b: bound,
+        };
+        HARD.with_lyapunov_slack::<Z, 4>(row, weight).err()
+    }
+
+    // One control and one slack need exactly two columns; R = 4 is large enough.
+    for (bound, weight) in [(-1.0, 0.0), (-1.0, f64::MAX), (f64::NAN, 3.0)] {
+        assert_eq!(error::<1>(bound, weight), Some(InvalidDimensions));
+        assert_eq!(error::<3>(bound, weight), Some(InvalidDimensions));
+    }
+}
