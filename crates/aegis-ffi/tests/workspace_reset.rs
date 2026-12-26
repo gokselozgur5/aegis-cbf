@@ -1,4 +1,4 @@
-use aegis_ffi::ShieldWorkspace;
+use aegis_ffi::{aegis_shield_step, ShieldInput, ShieldStatus, ShieldWorkspace};
 use std::mem::size_of_val;
 
 const CANARY: [u8; 32] = [0xa5; 32];
@@ -36,4 +36,47 @@ fn reset_zeroes_exactly_the_workspace() {
     arena.workspace.reset();
     assert_eq!(workspace_bytes(&arena.workspace), [0; 808]);
     assert_eq!(arena.canary, CANARY);
+}
+
+fn step(workspace: &ShieldWorkspace) -> (i32, [f64; 4]) {
+    let input = ShieldInput {
+        state: [0.0; 4],
+        nominal: [1.0, 0.5, 0.0, -0.5],
+        lower: [-2.0; 4],
+        upper: [2.0; 4],
+        braking: [0.0; 4],
+        phase_one_budget: 64,
+        iteration_budget: 64,
+    };
+    let mut output = [99.0; 4];
+    // SAFETY: The references supply disjoint, aligned regions of the exact sizes.
+    let status = unsafe {
+        aegis_shield_step(
+            workspace,
+            size_of_val(workspace),
+            &input,
+            size_of_val(&input),
+            output.as_mut_ptr(),
+            size_of_val(&output),
+        )
+    };
+    (status, output)
+}
+
+/// Writes only the Hessian diagonal and one row, relying on zeros elsewhere.
+fn write_case_b(workspace: &mut ShieldWorkspace) {
+    for (axis, row) in workspace.h.iter_mut().enumerate() {
+        row[axis] = 2.0;
+    }
+    workspace.a[0][0] = 1.0;
+    workspace.b[0] = 0.25;
+    workspace.active_rows = 1;
+}
+
+#[test]
+fn fresh_workspace_solves_the_sparse_case() {
+    let mut fresh = ShieldWorkspace::default();
+    write_case_b(&mut fresh);
+    let optimal = ShieldStatus::Optimal as i32;
+    assert_eq!(step(&fresh), (optimal, [0.25, 0.5, 0.0, -0.5]));
 }
