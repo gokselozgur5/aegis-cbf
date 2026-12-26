@@ -196,7 +196,14 @@ impl<const V: usize, const F: usize> Polytope<V, F> {
         ];
         for (slot, ([i, j, k], a, b, c, opposite)) in slots.iter_mut().zip(corners) {
             let face = Face::through(&a, &b, &c, [i, j, k])?;
-            let side = height(&face, &a, &opposite)?;
+            // The nearest corner makes the verdict independent of the input order.
+            let mut nearest = a;
+            for corner in [b, c] {
+                if length(&sub(&opposite, &corner))? < length(&sub(&opposite, &nearest))? {
+                    nearest = corner;
+                }
+            }
+            let side = height(&face, &nearest, &opposite)?;
             if side == 0.0 {
                 return Err(PolytopeError::DegenerateFace);
             }
