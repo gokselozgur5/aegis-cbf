@@ -100,8 +100,14 @@ fn unscaled<const R: usize>(
     Ok(original)
 }
 
+/// The binary exponent of a finite nonzero value, subnormal values included.
 fn exponent(value: f64) -> i32 {
-    ((value.to_bits() >> 52) & 0x7ff) as i32 - 1023
+    let bits = value.to_bits();
+    match ((bits >> 52) & 0x7ff) as i32 {
+        // A subnormal is its mantissa times 2^-1074.
+        0 => -1074 + (bits & ((1 << 52) - 1)).ilog2() as i32,
+        biased => biased - 1023,
+    }
 }
 
 fn power_of_two(exponent: i32) -> f64 {
