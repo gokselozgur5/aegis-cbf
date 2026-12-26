@@ -107,3 +107,24 @@ fn unusable_thresholds_are_rejected_before_any_support_call() {
     let (cube, ball) = pair(2.5, 1.0);
     assert!(gjk_distance_with_touching(&cube, &ball, 64, 0.0).is_ok());
 }
+
+#[test]
+fn overlap_is_never_separated_down_to_a_zero_threshold() {
+    for unit in [1.0, SCALE] {
+        let (cube, ball) = pair(1.2, unit);
+        let scaled = gjk_distance_with_touching(&cube, &ball, 64, 1e-9 * unit);
+        assert!(
+            matches!(scaled, Ok(GjkOutcome::Touching { .. })),
+            "unit {unit}: {scaled:?}"
+        );
+        // Zero is below the rounding error, so `Unresolved` is allowed here.
+        let zero = gjk_distance_with_touching(&cube, &ball, 64, 0.0);
+        assert!(
+            matches!(
+                zero,
+                Ok(GjkOutcome::Touching { .. } | GjkOutcome::Unresolved(_))
+            ),
+            "unit {unit}: {zero:?}"
+        );
+    }
+}
