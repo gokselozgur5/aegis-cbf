@@ -1,5 +1,6 @@
 use aegis_cbf::affine::{BarrierConstraint, ControlAffineSystem};
-use aegis_cbf::lie::{first_order_row, first_order_row_scaled};
+use aegis_cbf::alpha::BarrierGain;
+use aegis_cbf::lie::{first_order_row, first_order_row_scaled, first_order_row_with_gain_scaled};
 use aegis_linalg::{ColVec, Mat};
 
 // Powers of two, so every scaled input is exact.
@@ -32,6 +33,7 @@ impl BarrierConstraint<1> for Position {
 
 #[test]
 fn first_order_scale_returns_the_residual_to_original_units() {
+    let gain = BarrierGain::linear(1.0).unwrap();
     for f in FACTORS {
         let (system, state) = (Scaled(f), Mat { data: [[f]] });
         let (row, scale) = first_order_row_scaled(&system, &Position, &state, |h| h)
@@ -45,5 +47,7 @@ fn first_order_scale_returns_the_residual_to_original_units() {
         assert_eq!(scale * residual, original);
         let plain = first_order_row(&system, &Position, &state, |h| h);
         assert_eq!(plain, Ok(Some(row)));
+        let gained = first_order_row_with_gain_scaled(&system, &Position, &state, gain);
+        assert_eq!(gained, Ok(Some((row, scale))));
     }
 }
