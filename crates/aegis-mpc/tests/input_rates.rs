@@ -40,3 +40,21 @@ fn horizon_one_penalizes_the_change_from_the_previous_control() {
     let cost = rate(1.0).condense_rates::<1>(&previous, 1).unwrap();
     assert_eq!(evaluate(&cost, [3.0]), 0.5);
 }
+
+#[test]
+fn vector_inputs_couple_adjacent_stages_and_leave_padding_zero() {
+    let term = TrackingTerm {
+        weight: Mat {
+            data: [[2.0, 1.0], [1.0, 4.0]],
+        },
+        reference: Mat {
+            data: [[1.0], [-1.0]],
+        },
+    };
+    let previous = Mat {
+        data: [[1.0], [2.0]],
+    };
+    let cost = term.condense_rates::<5>(&previous, 2).unwrap();
+    // Increments are [1, -1] and [2, 1]; errors are [0, 0] and [1, 2].
+    assert_eq!(evaluate(&cost, [2.0, 1.0, 4.0, 2.0, 99.0]), 11.0);
+}
