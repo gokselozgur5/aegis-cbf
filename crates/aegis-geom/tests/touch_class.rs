@@ -35,14 +35,35 @@ fn query(left: &impl SupportWitnessMap, right: &impl SupportWitnessMap) -> GjkOu
     gjk_distance_with_touching(left, right, MAX_ITER, TOUCHING).unwrap()
 }
 
+/// Outcomes with the box on the left, then with the arguments swapped, each
+/// with the z component of the normal expected from left to right.
+fn both_orders(offset: f64) -> ([(GjkOutcome, f64); 2], f64) {
+    let (plane, ball, gap) = pair(offset);
+    let outcomes = [(query(&plane, &ball), 1.0), (query(&ball, &plane), -1.0)];
+    (outcomes, gap)
+}
+
 #[test]
-fn a_gap_above_the_threshold_is_separated_by_that_gap() {
+fn a_gap_above_the_threshold_is_measured_in_both_orders() {
     for offset in [0.25, 1e-3] {
-        let (plane, ball, gap) = pair(offset);
-        let outcome = query(&plane, &ball);
-        let GjkOutcome::Separated { distance, .. } = outcome else {
-            panic!("offset {offset}: got {outcome:?}");
-        };
-        assert!((distance - gap).abs() < 1e-9, "offset {offset}: {distance}");
+        let (outcomes, gap) = both_orders(offset);
+        for (outcome, up) in outcomes {
+            let GjkOutcome::Separated {
+                distance,
+                left,
+                right,
+            } = outcome
+            else {
+                panic!("offset {offset} up {up}: got {outcome:?}");
+            };
+            assert!((distance - gap).abs() < 1e-9, "offset {offset}: {distance}");
+            for (axis, expected) in [0.0, 0.0, up].into_iter().enumerate() {
+                let normal = (right.data[axis][0] - left.data[axis][0]) / distance;
+                assert!(
+                    (normal - expected).abs() < 1e-9,
+                    "offset {offset} up {up} axis {axis}: {normal}"
+                );
+            }
+        }
     }
 }
