@@ -1,7 +1,10 @@
-use crate::support::SupportError;
-use crate::witness::MinkowskiSupport;
+use crate::support::{dot, SupportError};
+use crate::witness::{minkowski_support, MinkowskiSupport, SupportWitnessMap};
 use crate::{reduce_simplex, ClosestFeature, Simplex, SimplexError};
 use aegis_linalg::{ColVec, Mat};
+
+/// Separation at or below this length is reported as touching.
+const TOUCHING_DISTANCE: f64 = 1e-9;
 
 /// Reason a query ended without an answer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,13 +42,11 @@ pub enum GjkError {
 }
 
 /// Live simplex vertices with the source points that produced them.
-#[allow(dead_code)]
 struct Vertices {
     items: [MinkowskiSupport; 4],
     count: usize,
 }
 
-#[allow(dead_code)]
 impl Vertices {
     fn push(&mut self, vertex: MinkowskiSupport) {
         self.items[self.count] = vertex;
@@ -79,4 +80,42 @@ impl Vertices {
         self.count = kept;
         (left, right)
     }
+}
+
+/// Computes the separating distance and witnesses of two convex shapes.
+///
+/// At most `max_iter` support points are requested after the initial one.
+pub fn gjk_distance<L, R>(left: &L, right: &R, max_iter: usize) -> Result<GjkOutcome, GjkError>
+where
+    L: SupportWitnessMap,
+    R: SupportWitnessMap,
+{
+    let support = |direction: &ColVec<3>| {
+        minkowski_support(left, right, direction).map_err(GjkError::Support)
+    };
+    let first = support(&Mat {
+        data: [[1.0], [0.0], [0.0]],
+    })?;
+    let mut vertices = Vertices {
+        items: [first; 4],
+        count: 1,
+    };
+    for _ in 0..max_iter {
+        let feature = vertices.reduce()?;
+        let (on_left, on_right) = vertices.retain(&feature.weights);
+        let closest = feature.point;
+        let length_sq = dot(&closest, &closest).map_err(GjkError::Support)?;
+        // Four retained vertices enclose the origin.
+        if vertices.count == 4 || length_sq <= TOUCHING_DISTANCE * TOUCHING_DISTANCE {
+            return Ok(GjkOutcome::Touching {
+                left: on_left,
+                right: on_right,
+            });
+        }
+        let next = support(&Mat {
+            data: closest.data.map(|[value]| [-value]),
+        })?;
+        vertices.push(next);
+    }
+    Ok(GjkOutcome::Unresolved(GjkStop::IterationLimit))
 }
