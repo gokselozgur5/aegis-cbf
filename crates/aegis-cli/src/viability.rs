@@ -12,6 +12,7 @@ use crate::grid::{Grid, GridError};
 pub enum ViabilityError {
     SetLength { expected: usize, actual: usize },
     NoActions,
+    WitnessLength { expected: usize, actual: usize },
     Grid(GridError),
 }
 
@@ -22,6 +23,9 @@ impl fmt::Display for ViabilityError {
                 write!(f, "expected {expected} set entries, found {actual}")
             }
             Self::NoActions => f.write_str("expected at least one action"),
+            Self::WitnessLength { expected, actual } => {
+                write!(f, "expected {expected} witness entries, found {actual}")
+            }
             Self::Grid(error) => error.fmt(f),
         }
     }
@@ -83,6 +87,36 @@ pub fn viability_update<A>(
 ) -> Result<Vec<bool>, ViabilityError> {
     let witnesses = control_witnesses(grid, set, actions, step)?;
     Ok(witnesses.iter().map(Option::is_some).collect())
+}
+
+/// Rechecks a witness table by applying only the named action of each node in
+/// `set`. Returns the first node whose witness is missing, names no action or
+/// leaves `set`. Entries for nodes outside `set` are ignored.
+pub fn first_counterexample<A>(
+    grid: &Grid,
+    set: &[bool],
+    actions: &[A],
+    witnesses: &[Option<usize>],
+    step: impl Fn(&[f64], &A) -> Vec<f64>,
+) -> Result<Option<usize>, ViabilityError> {
+    check_inputs(grid, set, actions)?;
+    if witnesses.len() != set.len() {
+        return Err(ViabilityError::WitnessLength {
+            expected: set.len(),
+            actual: witnesses.len(),
+        });
+    }
+    for (index, _) in set.iter().enumerate().filter(|(_, &member)| member) {
+        let point = grid.point(index).map_err(ViabilityError::Grid)?;
+        let holds = match witnesses[index].and_then(|choice| actions.get(choice)) {
+            Some(action) => stays(grid, set, &step(&point, action))?,
+            None => false,
+        };
+        if !holds {
+            return Ok(Some(index));
+        }
+    }
+    Ok(None)
 }
 
 /// Why an iteration stopped.
