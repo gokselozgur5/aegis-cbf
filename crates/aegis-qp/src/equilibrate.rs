@@ -48,6 +48,14 @@ impl<const N: usize, const M: usize> QpProblem<N, M> {
     ///
     /// A row whose largest coefficient is below `2^-1023` is the exception. It is multiplied by
     /// `2^1023`, the largest finite power of two, and that coefficient lands in `[2^-51, 1)`.
+    ///
+    /// A row whose largest coefficient is at or above `2^1023` is the other exception. It is
+    /// multiplied by `2^-1022`, the smallest normal power of two, and that coefficient lands in
+    /// `[2, 4)`.
+    ///
+    /// A subnormal diagonal gives its variable a scale of up to `2^537`. A problem with a
+    /// linear term or row coefficient of that variable which overflows under this scale is
+    /// refused with `NonFiniteInput`; the scale is not reduced to fit it.
     pub fn equilibrate(&self) -> Result<Equilibrated<N, M>, AegisError> {
         self.validate()?;
         let mut problem = *self;
