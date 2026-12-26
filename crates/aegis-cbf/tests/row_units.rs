@@ -1,4 +1,4 @@
-use aegis_cbf::row_units::{normalize_row, UnitRow};
+use aegis_cbf::row_units::{normalize_row, RowError, UnitRow};
 use aegis_linalg::Mat;
 
 // Powers of two, so every scaled input is exact.
@@ -18,5 +18,38 @@ fn positive_scaling_keeps_the_admissible_set() {
         assert_eq!(unit.a.data, [[0.6, 0.8]]);
         assert_eq!(unit.b, 2.0);
         assert_eq!(unit.scale, 5.0 * factor);
+    }
+}
+
+fn failure(a: [f64; 2], b: f64) -> RowError {
+    normalize_row(&Mat { data: [a] }, b).unwrap_err()
+}
+
+#[test]
+fn a_row_without_a_finite_unit_form_is_an_error() {
+    assert_eq!(failure([0.0, -0.0], 10.0), RowError::ZeroRow);
+    for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert_eq!(failure([bad, 4.0], 10.0), RowError::NonFiniteInput);
+        assert_eq!(failure([3.0, bad], 10.0), RowError::NonFiniteInput);
+        assert_eq!(failure([3.0, 4.0], bad), RowError::NonFiniteInput);
+    }
+    assert_eq!(failure([f64::MAX, f64::MAX], 1.0), RowError::Overflow);
+    assert_eq!(
+        failure([f64::MIN_POSITIVE, 0.0], f64::MAX),
+        RowError::Overflow
+    );
+}
+
+#[test]
+fn extreme_finite_rows_still_have_unit_norm() {
+    for size in [f64::from_bits(1), 1e-200, 1e200] {
+        let unit = normalize_row(
+            &Mat {
+                data: [[size, 0.0]],
+            },
+            0.0,
+        )
+        .unwrap();
+        assert_eq!((unit.a.data, unit.scale), ([[1.0, 0.0]], size));
     }
 }
