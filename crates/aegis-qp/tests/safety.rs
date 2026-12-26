@@ -133,6 +133,10 @@ fn workspace_renames_are_detected() {
     assert_eq!(renamed_in_workspace(table), Some("aegis-ffi"));
     let plain = "[workspace.dependencies]\naegis-ffi = { path = \"crates/aegis-ffi\" }\n";
     assert_eq!(renamed_in_workspace(plain), None);
+    let dotted = "[workspace]\ndependencies.bridge = { package = \"aegis-ffi\" }\n";
+    assert_eq!(renamed_in_workspace(dotted), Some("aegis-ffi"));
+    let spaced = "[ workspace.dependencies ]\nbridge = { package = \"aegis-ffi\" }\n";
+    assert_eq!(renamed_in_workspace(spaced), Some("aegis-ffi"));
 }
 
 #[test]
