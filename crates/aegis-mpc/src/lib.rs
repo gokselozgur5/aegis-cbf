@@ -9,6 +9,7 @@ mod lqr;
 mod model;
 mod prediction;
 mod recede;
+mod reference;
 mod riccati;
 mod sparse;
 
@@ -24,4 +25,5 @@ pub use prediction::predict_states;
 pub use recede::{
     shift_controls, RecedingError, RecedingHorizon, RecedingPlan, RecedingSettings, RecedingStatus,
 };
+pub use reference::{ReferenceError, ReferenceErrors};
 pub use sparse::{SparseError, SparseHorizon, SparseSolution};
