@@ -34,4 +34,10 @@ fn counts_only_factorizations() {
         p.c.data = [[c]; 2];
         check(&mut cache, &p, 1.0, SIGMA, 1);
     }
+    check(&mut cache, &p, 2.0, SIGMA, 2);
+    p.h.data[0][0] = 5.0;
+    check(&mut cache, &p, 1.0, SIGMA, 3);
+    p.a.data[0][1] = 3.0;
+    check(&mut cache, &p, 1.0, SIGMA, 4);
+    check(&mut cache, &p, 1.0, 2.0 * SIGMA, 5);
 }
