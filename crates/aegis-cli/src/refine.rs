@@ -96,15 +96,17 @@ fn check_nested(coarse: &Grid, fine: &Grid) -> Result<Vec<usize>, RefineError> {
         .collect()
 }
 
-/// Linear index of the fine node at the position of a coarse node.
-fn fine_index(fine: &Grid, axes: &[Axis], point: &[f64]) -> Result<usize, GridError> {
-    let mut target = Vec::with_capacity(point.len());
-    for (axis, (layout, &value)) in axes.iter().zip(point).enumerate() {
-        let (lower, _, spacing, _) = fine.axis(axis);
-        let node = ((value - lower) / spacing).round();
-        target.push(fine.point(node as usize * layout.stride)?[axis]);
+/// Linear index of the fine node at the position of a coarse node, if any.
+fn fine_index(coarse: &[Axis], fine: &[Axis], ratios: &[usize], index: usize) -> Option<usize> {
+    let mut target = 0;
+    for ((wide, narrow), &ratio) in coarse.iter().zip(fine).zip(ratios) {
+        let node = index / wide.stride % wide.count * ratio;
+        if node >= narrow.count {
+            return None;
+        }
+        target += node * narrow.stride;
     }
-    fine.index_of(&target)
+    Some(target)
 }
 
 /// Why the caller's analysis dropped a fine node.
@@ -133,6 +135,8 @@ pub struct SharedNode {
 pub struct Refinement {
     /// Number of nodes present on both grids.
     pub shared: usize,
+    /// Coarse nodes the fine grid does not contain.
+    pub unmatched: Vec<usize>,
     /// Nodes whose membership differs with no other reported cause.
     pub resolution: Vec<SharedNode>,
     /// Fine nodes unsafe because a transition leaves the domain.
@@ -179,16 +183,18 @@ pub fn compare(
     if let Some(index) = entries.position(|(&safe, cause)| safe && cause.is_some()) {
         return Err(RefineError::SafeWithCause { index });
     }
-    check_nested(coarse, fine)?;
+    let ratios = check_nested(coarse, fine)?;
     let (wide, narrow) = (axes(coarse), axes(fine));
     let mut report = Refinement::default();
     for (index, &before) in coarse_safe.iter().enumerate() {
-        let point = coarse.point(index)?;
-        let shared = fine_index(fine, &narrow, &point)?;
+        let Some(shared) = fine_index(&wide, &narrow, &ratios, index) else {
+            report.unmatched.push(index);
+            continue;
+        };
         let node = SharedNode {
             coarse: index,
             fine: shared,
-            point,
+            point: coarse.point(index)?,
             coarse_safe: before,
             fine_safe: fine_safe[shared],
             on_boundary: on_boundary(&wide, coarse_safe, index),
