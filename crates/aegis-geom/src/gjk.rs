@@ -1,10 +1,12 @@
-use crate::support::{dot, SupportError};
+use crate::support::{dot, positive_sqrt, SupportError};
 use crate::witness::{minkowski_support, MinkowskiSupport, SupportWitnessMap};
 use crate::{reduce_simplex, ClosestFeature, Simplex, SimplexError};
 use aegis_linalg::{ColVec, Mat};
 
 /// Separation at or below this length is reported as touching.
 const TOUCHING_DISTANCE: f64 = 1e-9;
+/// Relative support gap at which the closest point is accepted.
+const RELATIVE_GAP: f64 = 1e-12;
 
 /// Reason a query ended without an answer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,6 +50,12 @@ struct Vertices {
 }
 
 impl Vertices {
+    fn contains(&self, vertex: &MinkowskiSupport) -> bool {
+        self.items[..self.count]
+            .iter()
+            .any(|item| item.difference == vertex.difference)
+    }
+
     fn push(&mut self, vertex: MinkowskiSupport) {
         self.items[self.count] = vertex;
         self.count += 1;
@@ -115,6 +123,17 @@ where
         let next = support(&Mat {
             data: closest.data.map(|[value]| [-value]),
         })?;
+        let reach = dot(&closest, &next.difference).map_err(GjkError::Support)?;
+        if length_sq - reach <= RELATIVE_GAP * length_sq {
+            return Ok(GjkOutcome::Separated {
+                distance: positive_sqrt(length_sq),
+                left: on_left,
+                right: on_right,
+            });
+        }
+        if vertices.contains(&next) {
+            return Ok(GjkOutcome::Unresolved(GjkStop::DuplicateSupport));
+        }
         vertices.push(next);
     }
     Ok(GjkOutcome::Unresolved(GjkStop::IterationLimit))
