@@ -28,6 +28,22 @@ fn names_the_original_row_of_an_impossible_bound() {
 }
 
 #[test]
+fn drops_redundant_rows_and_retains_the_rest_in_order() {
+    let mut qp = problem([1.0, 2.0, -1.0]);
+    qp.active_rows = 2;
+    let rows = qp.classify_constant_rows().unwrap();
+    assert_eq!(rows.retained(), [1]);
+    assert_eq!(rows.redundant(), [0]);
+}
+
+#[test]
+fn treats_both_signed_zero_bounds_as_redundant() {
+    let rows = problem([0.0, 2.0, -0.0]).classify_constant_rows().unwrap();
+    assert_eq!(rows.retained(), [1]);
+    assert_eq!(rows.redundant(), [0, 2]);
+}
+
+#[test]
 fn rejects_invalid_input_before_classification() {
     let mut qp = problem([-1.0, 2.0, 1.0]);
     qp.active_rows = 4;
