@@ -176,3 +176,16 @@ fn stall_after_the_window_rotates_keeps_step_numbers() {
     assert_eq!(solve(&problem, 17), (limit, None));
     assert_eq!(solve(&problem, 18), (limit, Some(report)));
 }
+
+#[test]
+fn full_window_forgets_the_oldest_visit_first() {
+    // The revisited set is not the newest one, so its slot shows which was dropped.
+    let problem = window_problem([1.0, 3.0], [-2e8, -1e8], 2e7);
+    let report = CycleReport {
+        step: 19,
+        first_visit: 17,
+    };
+    let limit = Some(ActiveSetError::IterationLimitReached);
+    assert_eq!(solve(&problem, 19), (limit, None));
+    assert_eq!(solve(&problem, 20), (limit, Some(report)));
+}
