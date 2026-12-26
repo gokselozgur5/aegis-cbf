@@ -32,8 +32,7 @@ jobs:
           cargo +stable test --workspace --release
           cargo +stable test -p aegis-cbf --test no_panic
           cargo +stable test -p aegis-cbf --test no_panic --release
-          cargo +stable check --target thumbv7em-none-eabihf -p aegis-linalg -p aegis-qp
-          cargo +stable check -p aegis-cbf --no-default-features --target thumbv7em-none-eabihf
+          cargo +stable check --target thumbv7em-none-eabihf --no-default-features -p aegis-linalg -p aegis-qp -p aegis-cbf -p aegis-mpc -p aegis-geom -p aegis-envelopes -p aegis-ffi
       - name: Verify mower comparison with the Rust guard
         run: |
           cargo +stable test -p aegis-cli --example mower_guard
