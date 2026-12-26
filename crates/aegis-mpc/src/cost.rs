@@ -75,6 +75,7 @@ impl<const D: usize> TrackingTerm<D> {
     /// Penalizes each input change over `horizon`, starting from `previous`.
     ///
     /// The reference is the desired change between consecutive inputs.
+    /// A zero input dimension is rejected before the horizon is examined.
     pub fn condense_rates<const N: usize>(
         &self,
         previous: &ColVec<D>,
@@ -82,6 +83,9 @@ impl<const D: usize> TrackingTerm<D> {
     ) -> Result<CondensedCost<N>, crate::CondenseError> {
         use crate::CondenseError;
 
+        if D == 0 {
+            return Err(crate::PredictionError::ZeroDimension.into());
+        }
         if horizon == 0 {
             return Err(crate::PredictionError::EmptyHorizon.into());
         }
