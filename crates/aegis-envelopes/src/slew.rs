@@ -25,13 +25,25 @@ pub enum SlewError {
 /// may lie outside the actuator limits if the reachable interval overlaps them.
 /// A single-point intersection is encoded as a fixed axis and uses no rows.
 pub fn intersect<const N: usize, const M: usize>(
+    lower: [f64; N],
+    upper: [f64; N],
+    previous: [f64; N],
+    rate_lower: [f64; N],
+    rate_upper: [f64; N],
+    dt: f64,
+) -> Result<BoxBounds<N, M>, SlewError> {
+    let (lower, upper) = interval(lower, upper, previous, rate_lower, rate_upper, dt)?;
+    BoxBounds::new(lower, upper).map_err(SlewError::ActuatorBounds)
+}
+
+fn interval<const N: usize>(
     mut lower: [f64; N],
     mut upper: [f64; N],
     previous: [f64; N],
     rate_lower: [f64; N],
     rate_upper: [f64; N],
     dt: f64,
-) -> Result<BoxBounds<N, M>, SlewError> {
+) -> Result<([f64; N], [f64; N]), SlewError> {
     if !dt.is_finite() || dt <= 0.0 {
         return Err(SlewError::InvalidTimestep);
     }
@@ -52,5 +64,5 @@ pub fn intersect<const N: usize, const M: usize>(
             return Err(SlewError::EmptyIntersection { axis });
         }
     }
-    BoxBounds::new(lower, upper).map_err(SlewError::ActuatorBounds)
+    Ok((lower, upper))
 }
