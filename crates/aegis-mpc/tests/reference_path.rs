@@ -73,3 +73,41 @@ fn horizon_and_reference_count_errors_are_explicit() {
         assert_eq!(run(2, count), Err(ReferenceError::ReferenceCountMismatch));
     }
 }
+
+#[test]
+fn time_varying_offsets_and_references_match_a_hand_written_loop() {
+    let offsets = [[0.5, -1.0], [-2.0, 3.0]];
+    let models = offsets.map(|offset| LinearModel {
+        a: Mat {
+            data: [[1.0, 2.0], [0.0, 1.0]],
+        },
+        b: Mat {
+            data: [[0.0], [1.0]],
+        },
+        offset: Mat {
+            data: offset.map(|value| [value]),
+        },
+    });
+    let controls = [2.0, -1.0];
+    let references = [[1.0, -2.0], [4.0, 0.5]];
+    let columns = |[x, y]: [f64; 2]| Mat { data: [[x], [y]] };
+    let predicted = reference_errors::<2, 1, 2>(
+        &columns([1.0, -1.0]),
+        &models,
+        &controls.map(scalar),
+        &references.map(columns),
+        &columns([10.0, -10.0]),
+    )
+    .unwrap();
+
+    let (mut x, mut y) = (1.0, -1.0);
+    for step in 0..2 {
+        (x, y) = (
+            x + 2.0 * y + offsets[step][0],
+            y + controls[step] + offsets[step][1],
+        );
+        let [rx, ry] = references[step];
+        assert_eq!(predicted.stages[step], columns([x - rx, y - ry]));
+    }
+    assert_eq!(predicted.terminal, columns([x - 10.0, y + 10.0]));
+}
