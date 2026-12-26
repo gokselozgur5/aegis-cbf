@@ -41,6 +41,10 @@ impl<const N: usize> Ldlt<N> {
     /// Returns `NonFiniteInput` for non-finite input or intermediate arithmetic.
     /// On error, the original factor remains available for solves.
     pub fn rank_one_downdate(&mut self, vector: &ColVec<N>) -> Result<(), AegisError> {
+        if !vector.data.iter().all(|[value]| value.is_finite()) {
+            return Err(AegisError::NonFiniteInput);
+        }
+
         let mut updated = *self;
         let mut residual = *vector;
         let mut remaining = 1.0;
