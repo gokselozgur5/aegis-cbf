@@ -1,5 +1,5 @@
-use crate::QpProblem;
-use aegis_linalg::AegisError;
+use crate::{problem::is_finite, QpProblem};
+use aegis_linalg::{AegisError, ColVec};
 
 /// A problem rescaled by powers of two, with the scales that undo it.
 ///
@@ -26,6 +26,16 @@ impl<const N: usize, const M: usize> Equilibrated<N, M> {
     /// The diagonal of `E`, one for unpopulated rows.
     pub fn row_scales(&self) -> &[f64; M] {
         &self.rows
+    }
+
+    /// Maps a scaled primal estimate `y` to `z = D y` in original units.
+    pub fn original_primal(&self, y: &ColVec<N>) -> Result<ColVec<N>, AegisError> {
+        unscaled(y, &self.variables)
+    }
+
+    /// Maps multipliers of the scaled rows to the original rows.
+    pub fn original_multipliers(&self, scaled: &ColVec<M>) -> Result<ColVec<M>, AegisError> {
+        unscaled(scaled, &self.rows)
     }
 }
 
@@ -74,6 +84,20 @@ impl<const N: usize, const M: usize> QpProblem<N, M> {
             rows,
         })
     }
+}
+
+fn unscaled<const R: usize>(
+    estimate: &ColVec<R>,
+    scales: &[f64; R],
+) -> Result<ColVec<R>, AegisError> {
+    let mut original = *estimate;
+    for ([value], &scale) in original.data.iter_mut().zip(scales) {
+        *value *= scale;
+    }
+    if !is_finite(&original) {
+        return Err(AegisError::NonFiniteInput);
+    }
+    Ok(original)
 }
 
 fn exponent(value: f64) -> i32 {
