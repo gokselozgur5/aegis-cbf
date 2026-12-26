@@ -99,3 +99,24 @@ fn reports_a_non_finite_coordinate_on_any_axis() {
         })
     );
 }
+
+#[test]
+fn refuses_a_spacing_that_rounds_neighbouring_nodes_together() {
+    for (lower, upper, spacing) in [
+        (1e16, 1e16 + 4.0, 1.0),
+        (1e16, 1e16 + 6.0, 1.5),
+        (0.1, 0.1, 1e-30),
+    ] {
+        assert_eq!(
+            Grid::new(&[lower], &[upper], &[spacing]),
+            Err(GridError::InvalidSpacing),
+            "{lower} {upper} {spacing}"
+        );
+    }
+    let grid = Grid::new(&[1e16], &[1e16 + 4.0], &[2.0]).unwrap();
+    assert_eq!(grid.cell_count(), 3);
+    for index in 0..3 {
+        let point = grid.point(index).unwrap();
+        assert_eq!(grid.index_of(&point), Ok(index));
+    }
+}
