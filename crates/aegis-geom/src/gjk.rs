@@ -7,7 +7,8 @@ use aegis_linalg::{ColVec, Mat};
 const TOUCHING_DISTANCE: f64 = 1e-9;
 /// Relative support gap at which the closest point is accepted.
 const RELATIVE_GAP: f64 = 1e-12;
-/// Support gap attributed to rounding, per squared length of the support point.
+/// Support gap attributed to rounding, per squared length of the support point,
+/// and per closest length times distance of the source points from the origin.
 const ROUNDING_GAP: f64 = 8.0 * f64::EPSILON;
 /// Relative support gap accepted once the closest point stops improving.
 const STALLED_GAP: f64 = 1e-9;
@@ -217,9 +218,14 @@ where
         })?;
         let reach = dot(&closest, &next.difference).map_err(GjkError::Support)?;
         let size_sq = dot(&next.difference, &next.difference).map_err(GjkError::Support)?;
+        // Source coordinates far from the origin round coarser than their difference.
+        let (on_a, on_b) = (&next.left.point, &next.right.point);
+        let source_sq = dot(on_a, on_a).map_err(GjkError::Support)?
+            + dot(on_b, on_b).map_err(GjkError::Support)?;
+        let shifted = positive_sqrt(length_sq) * positive_sqrt(source_sq);
         // The cap keeps a separating plane close behind every accepted distance.
-        let tolerance =
-            (RELATIVE_GAP * length_sq + ROUNDING_GAP * size_sq).min(MAX_GAP_SHARE * length_sq);
+        let tolerance = (RELATIVE_GAP * length_sq + ROUNDING_GAP * (size_sq + shifted))
+            .min(MAX_GAP_SHARE * length_sq);
         // A query that stopped closing in is accepted if the support gap,
         // which bounds the distance error, is already small.
         let stalled = length_sq >= previous_sq;
