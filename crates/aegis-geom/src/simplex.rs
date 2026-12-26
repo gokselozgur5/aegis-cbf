@@ -373,7 +373,8 @@ fn closest_tetra(simplex: &Simplex) -> Result<ClosestFeature, SimplexError> {
         if let Some(weights) = tetra_weights(simplex)? {
             // On a flat tetrahedron rounding can yield a non-convex combination.
             if weights.iter().all(|weight| *weight >= 0.0) {
-                return pack_feature(simplex, weights);
+                let interior = pack_feature(simplex, weights)?;
+                return closer_feature(interior, closest_tetra_faces(simplex)?);
             }
         }
     }
