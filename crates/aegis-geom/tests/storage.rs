@@ -1,9 +1,13 @@
 //! Heap use of bounded geometry queries, counted on the measuring thread.
 
+use aegis_geom::{gjk_distance, GjkOutcome, OrientedBox, Sphere};
+use aegis_linalg::{ColVec, Mat};
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use std::hint::black_box;
 use std::sync::atomic::{AtomicUsize, Ordering};
+
+const SAMPLES: usize = 1000;
 
 static ALLOCATIONS: AtomicUsize = AtomicUsize::new(0);
 
@@ -40,8 +44,34 @@ fn allocations(work: impl FnOnce()) -> usize {
     ALLOCATIONS.load(Ordering::SeqCst) - before
 }
 
+fn vec3(x: f64, y: f64, z: f64) -> ColVec<3> {
+    Mat {
+        data: [[x], [y], [z]],
+    }
+}
+
 #[test]
 fn bounded_queries_do_not_allocate() {
     // Positive control: a counter that sees nothing would pass vacuously.
     assert_eq!(allocations(|| drop(black_box(Box::new(0_u8)))), 1);
+
+    let cube = OrientedBox {
+        center: vec3(0.0, 0.0, 0.0),
+        axes: Mat {
+            data: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        },
+        half_extents: [1.0; 3],
+    };
+    let sphere = Sphere {
+        center: vec3(2.5, 0.0, 0.0),
+        radius: 1.0,
+    };
+    let mut separated = 0;
+    let success = allocations(|| {
+        for _ in 0..SAMPLES {
+            let outcome = gjk_distance(black_box(&cube), black_box(&sphere), 64);
+            separated += usize::from(matches!(outcome, Ok(GjkOutcome::Separated { .. })));
+        }
+    });
+    assert_eq!((separated, success), (SAMPLES, 0));
 }
