@@ -42,3 +42,13 @@ fn a_resumed_run_matches_the_fresh_fixed_point_and_update_count() {
     let spent = resume_viability(&stopped, &line, &ACTIONS, drift, 1).unwrap();
     assert_eq!(spent.run(), stopped.run());
 }
+
+#[test]
+fn a_different_upper_bound_is_rejected_despite_equal_nodes() {
+    let exact = Grid::new(&[0.0], &[2.0], &[1.0]).unwrap();
+    let wider = Grid::new(&[0.0], &[2.4], &[1.0]).unwrap();
+    assert_eq!(exact.samples(), wider.samples());
+    let saved = checkpoint_viability(&exact, &[true; 3], &ACTIONS, hold, 1).unwrap();
+    let rejected = resume_viability(&saved, &wider, &ACTIONS, unreachable_step, 9).unwrap_err();
+    assert_eq!(rejected, ResumeError::GridMismatch);
+}
