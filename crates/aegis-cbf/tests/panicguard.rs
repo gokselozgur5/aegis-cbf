@@ -39,6 +39,14 @@ fn problem() -> QpProblem<2, 6> {
     }
 }
 
+/// Whether one hard row is satisfied within the relative tolerance.
+fn row_holds(row: [f64; 2], control: [f64; 2], bound: f64) -> bool {
+    let terms = [row[0] * control[0], row[1] * control[1]];
+    let size = terms[0].abs() + terms[1].abs() + bound.abs();
+    let excess = terms[0] + terms[1] - bound;
+    excess <= 1e-6 * size.max(1.0)
+}
+
 /// Runs one input and checks the outcome without reusing solver arithmetic.
 /// An unwind fails the test, and the panic output follows the printed input.
 fn checked(state: f64, limit: f64, input: QpProblem<2, 6>) -> FilterOutcome<2> {
@@ -54,15 +62,23 @@ fn checked(state: f64, limit: f64, input: QpProblem<2, 6>) -> FilterOutcome<2> {
                 .zip(input.b.data)
                 .take(input.active_rows)
             {
-                let terms = [row[0] * u[0][0], row[1] * u[1][0]];
-                let size = terms[0].abs() + terms[1].abs() + bound.abs();
-                let excess = terms[0] + terms[1] - bound;
-                assert!(excess <= 1e-6 * size.max(1.0), "violated {row:?} {u:?}");
+                let control = [u[0][0], u[1][0]];
+                assert!(row_holds(*row, control, bound), "violated {row:?} {u:?}");
             }
         }
         FilterOutcome::FallbackBraking { control, .. } => assert_eq!(control.data, BRAKING),
     }
     outcome
+}
+
+#[test]
+fn row_that_overflows_counts_as_violated() {
+    const M: f64 = f64::MAX;
+    assert!(!row_holds([M, 0.0], [2.0, 0.0], 1.0));
+    assert!(!row_holds([M, M], [1.0, 1.0], 1.0));
+    assert!(!row_holds([M, -0.5 * M], [1.0, 1.0], -0.4 * M));
+    assert!(row_holds([1.0, 1.0], [0.5, 0.5], 1.0));
+    assert!(!row_holds([1.0, 1.0], [1.0, 1.0], 1.0));
 }
 
 #[test]
