@@ -1,4 +1,6 @@
-use crate::{AdmmError, AdmmIterates, AdmmResiduals, QpProblem};
+use crate::{
+    AdmmBounds, AdmmError, AdmmIterates, AdmmResiduals, AdmmSolution, AdmmSolveError, QpProblem,
+};
 use aegis_linalg::{Ldlt, Mat};
 
 /// Fixed-storage cache for the regularized ADMM primal factor.
@@ -77,5 +79,51 @@ impl<const N: usize, const M: usize> AdmmPrimal<N, M> {
             *value *= rho / updated;
         }
         updated
+    }
+
+    /// Like `solve`, but adapts `rho` every `interval` iterations, at most `limit` times.
+    ///
+    /// Each change costs one factorization. A zero `interval` keeps `rho` fixed.
+    /// Returns the last penalty, which scales `u`. The cache is kept on error.
+    pub fn solve_adaptive(
+        &mut self,
+        problem: &QpProblem<N, M>,
+        bounds: &AdmmBounds<M>,
+        (mut rho, sigma): (f64, f64),
+        (tolerance, max_iter): (f64, usize),
+        (interval, limit): (usize, usize),
+        initial: AdmmIterates<N, M>,
+    ) -> Result<(AdmmSolution<N, M>, f64), AdmmSolveError> {
+        if !tolerance.is_finite() || tolerance < 0.0 {
+            return Err(AdmmSolveError::InvalidTolerance);
+        }
+        let mut staged = self.clone();
+        let mut previous = initial;
+        let mut updates = 0;
+        let mut residuals = AdmmResiduals {
+            primal: f64::INFINITY,
+            dual: f64::INFINITY,
+        };
+        for iterations in 1..=max_iter {
+            let mut current = staged.step_projected(problem, bounds, rho, sigma, &previous)?;
+            residuals = problem.admm_residuals(rho, &previous, &current)?;
+            if residuals.meets(tolerance) {
+                *self = staged;
+                let solution = AdmmSolution {
+                    iterates: current,
+                    residuals,
+                    iterations,
+                };
+                return Ok((solution, rho));
+            }
+            let due = interval != 0 && iterations % interval == 0 && iterations < max_iter;
+            if due && updates < limit {
+                let updated = Self::rescale_penalty(rho, &residuals, &mut current);
+                updates += usize::from(updated != rho);
+                rho = updated;
+            }
+            previous = current;
+        }
+        Err(AdmmSolveError::IterationLimitReached { residuals })
     }
 }
