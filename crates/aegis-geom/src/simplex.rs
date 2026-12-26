@@ -230,59 +230,6 @@ fn collapse_triangle(simplex: &Simplex) -> Result<Option<ClosestFeature>, Simple
     Ok(None)
 }
 
-struct TriangleDots {
-    d1: f64,
-    d2: f64,
-    d3: f64,
-    d4: f64,
-    d5: f64,
-    d6: f64,
-}
-
-fn triangle_dots(simplex: &Simplex) -> Result<TriangleDots, SimplexError> {
-    let a = &simplex.points[0];
-    let b = &simplex.points[1];
-    let c = &simplex.points[2];
-    let ab = sub(b, a)?;
-    let ac = sub(c, a)?;
-    Ok(TriangleDots {
-        d1: -dot(&ab, a)?,
-        d2: -dot(&ac, a)?,
-        d3: -dot(&ab, b)?,
-        d4: -dot(&ac, b)?,
-        d5: -dot(&ab, c)?,
-        d6: -dot(&ac, c)?,
-    })
-}
-
-fn triangle_vertex_or_edge(
-    simplex: &Simplex,
-    dots: &TriangleDots,
-) -> Result<Option<ClosestFeature>, SimplexError> {
-    if dots.d1 <= 0.0 && dots.d2 <= 0.0 {
-        return Ok(Some(pack_feature(simplex, [1.0, 0.0, 0.0, 0.0])?));
-    }
-    if dots.d3 >= 0.0 && dots.d4 <= dots.d3 {
-        return Ok(Some(pack_feature(simplex, [0.0, 1.0, 0.0, 0.0])?));
-    }
-    let vc = dots.d1 * dots.d4 - dots.d3 * dots.d2;
-    if vc <= 0.0 && dots.d1 >= 0.0 && dots.d3 <= 0.0 {
-        return Ok(Some(closest_pair(simplex, 0, 1)?));
-    }
-    if dots.d6 >= 0.0 && dots.d5 <= dots.d6 {
-        return Ok(Some(pack_feature(simplex, [0.0, 0.0, 1.0, 0.0])?));
-    }
-    let vb = dots.d5 * dots.d2 - dots.d1 * dots.d6;
-    if vb <= 0.0 && dots.d2 >= 0.0 && dots.d6 <= 0.0 {
-        return Ok(Some(closest_pair(simplex, 0, 2)?));
-    }
-    let va = dots.d3 * dots.d6 - dots.d5 * dots.d4;
-    if va <= 0.0 && (dots.d4 - dots.d3) >= 0.0 && (dots.d5 - dots.d6) >= 0.0 {
-        return Ok(Some(closest_pair(simplex, 1, 2)?));
-    }
-    Ok(None)
-}
-
 fn squared_distance(point: &ColVec<3>) -> Result<f64, SimplexError> {
     dot(point, point)
 }
@@ -336,13 +283,10 @@ fn closest_triangle(simplex: &Simplex) -> Result<ClosestFeature, SimplexError> {
     if let Some(feature) = collapse_triangle(simplex)? {
         return Ok(feature);
     }
-    let dots = triangle_dots(simplex)?;
-    if let Some(feature) = triangle_vertex_or_edge(simplex, &dots)? {
-        return Ok(feature);
-    }
+    let edges = closest_triangle_edges(simplex)?;
     match projected_interior(simplex)? {
-        Some(interior) => Ok(interior),
-        None => closest_triangle_edges(simplex),
+        Some(interior) => closer_feature(edges, interior),
+        None => Ok(edges),
     }
 }
 
