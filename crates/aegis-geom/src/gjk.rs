@@ -40,10 +40,10 @@ pub enum GjkOutcome {
     /// contact and overlap can end as `Unresolved`. On curved shapes,
     /// contact and overlaps shallower than about 1e-5 times the size can also
     /// end as `Unresolved` when the threshold is smaller than that. Contact of
-    /// a unit sphere with an edge of a unit box does so for about half of the
-    /// positions at a threshold of 3e-9, and more iterations do not help. The
-    /// witnesses of a grazing contact on curved shapes are accurate to about
-    /// 1e-5.
+    /// a unit sphere with an edge of a unit box does so for about 2 percent of
+    /// the positions at a threshold of 3e-9, and more iterations do not help.
+    /// The witnesses of a grazing contact on curved shapes are accurate to
+    /// about 1e-5.
     Touching { left: ColVec<3>, right: ColVec<3> },
     /// No distance is available. Gaps below about 1e-6 between shapes of unit
     /// size can end here. Rotated unit boxes can also do so far above that: at
@@ -53,9 +53,9 @@ pub enum GjkOutcome {
     /// 2000 unit sphere pairs per gap, about 60 at a gap of 1e-3 and about 900
     /// at 1e-5 need more than 64 iterations, and all resolve with 128. A sphere
     /// of radius 0.4 nearest to an edge of a box with half extents 0.5, 1.0
-    /// and 0.75 ends here at 64 iterations in at most 7 of 4000 queries with
-    /// the box axis aligned and at most 131 with it rotated, at each gap of
-    /// 0.1, 0.01 and 0.001. Nearest to a corner of that box at a gap of 0.001,
+    /// and 0.75 ended here at 64 iterations in none of 4000 sampled queries,
+    /// with the box axis aligned or rotated, at each gap of 0.1, 0.01 and
+    /// 0.001. Nearest to a corner of that box at a gap of 0.001,
     /// about 15 percent of such queries need more than 64 iterations, and the
     /// sampled pairs resolve with 128.
     Unresolved(GjkStop),
