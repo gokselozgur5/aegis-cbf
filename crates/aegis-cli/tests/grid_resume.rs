@@ -1,5 +1,5 @@
 use aegis_cli::grid::Grid;
-use aegis_cli::viability::{checkpoint_viability, resume_viability, ResumeError};
+use aegis_cli::viability::{checkpoint_viability, resume_viability, ResumeError, ViabilityStatus};
 
 const ACTIONS: [f64; 2] = [-1.0, 0.0];
 
@@ -24,4 +24,21 @@ fn incompatible_inputs_are_rejected_despite_equal_cell_counts() {
     for actions in [&[-2.0, 0.0][..], &[-1.0, -0.5, 0.0]] {
         assert_eq!(resume(&fine, actions), ResumeError::ActionsMismatch);
     }
+}
+
+#[test]
+fn a_resumed_run_matches_the_fresh_fixed_point_and_update_count() {
+    let line = Grid::new(&[0.0], &[7.0], &[1.0]).unwrap();
+    let drift = |x: &[f64], u: &f64| vec![x[0] + 2.0 + u];
+    let all = [true; 8];
+    let fresh = checkpoint_viability(&line, &all, &ACTIONS, drift, 20).unwrap();
+    assert_eq!(fresh.run().status, ViabilityStatus::FixedPoint);
+    let stopped = checkpoint_viability(&line, &all, &ACTIONS, drift, 1).unwrap();
+    assert_eq!(stopped.run().updates, 1);
+    let resumed = resume_viability(&stopped, &line, &ACTIONS, drift, 20).unwrap();
+    assert_eq!(resumed.run(), fresh.run());
+    let again = resume_viability(&resumed, &line, &ACTIONS, drift, 20).unwrap();
+    assert_eq!(again.run(), fresh.run());
+    let spent = resume_viability(&stopped, &line, &ACTIONS, drift, 1).unwrap();
+    assert_eq!(spent.run(), stopped.run());
 }
