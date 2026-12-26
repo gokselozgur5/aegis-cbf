@@ -95,6 +95,17 @@ impl Face {
         c: &ColVec<3>,
         vertices: [usize; 3],
     ) -> Result<Self, PolytopeError> {
+        // Edges from the corner opposite the longest edge keep the normal
+        // accurate for a needle, whichever corner is listed first.
+        let (ab, bc, ca) = (sub(b, a), sub(c, b), sub(a, c));
+        let (ab, bc, ca) = (length(&ab)?, length(&bc)?, length(&ca)?);
+        let (a, b, c) = if bc >= ab && bc >= ca {
+            (a, b, c)
+        } else if ca >= ab {
+            (b, c, a)
+        } else {
+            (c, a, b)
+        };
         let (u, v) = (sub(b, a), sub(c, a));
         let factor = lift(&u, &v);
         let (u, v, w) = (scale(u, factor), scale(v, factor), scale(sub(c, b), factor));
