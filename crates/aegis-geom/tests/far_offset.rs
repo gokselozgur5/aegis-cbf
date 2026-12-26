@@ -192,3 +192,29 @@ fn rotated_box_sweep_matches_the_origin_and_keeps_overlaps() {
         );
     }
 }
+
+#[test]
+fn sphere_distance_error_grows_with_the_offset() {
+    for offset in [1e3, 1e5, 1e6, 1e7] {
+        let mut seed = 5862_u64;
+        let mut compared = 0;
+        for case in 0..1000 {
+            let pair = ball(&mut seed, GAP);
+            // Some pairs exceed the iteration bound.
+            let GjkOutcome::Separated { distance, .. } = ball_at(pair, offset) else {
+                continue;
+            };
+            compared += 1;
+            // The reference uses the center as rounded by the shift.
+            let center = shift(shift(pair.center, offset), -offset);
+            let away = center.data.map(|[v]| v - v.clamp(-0.5, 0.5));
+            let exact = away.iter().map(|v| v * v).sum::<f64>().sqrt() - pair.radius;
+            let error = (distance - exact).abs();
+            assert!(
+                error < 1e-14 * offset,
+                "offset {offset}, case {case}: {error}"
+            );
+        }
+        assert!(compared > 900, "offset {offset}: compared {compared}");
+    }
+}
