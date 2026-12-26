@@ -1,6 +1,6 @@
 //! Policy check: one audited unsafe boundary and a fixed dependency direction.
 
-use std::{fs, path::Path};
+use std::{ffi::OsString, fs, path::Path};
 
 /// Lists the workspace crates a manifest mentions outside `[package]`.
 ///
@@ -42,6 +42,28 @@ fn check(name: &str, lib: &str, manifest: &str) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// Lists the sorted names of the crates below a directory.
+fn crate_names(directory: &Path) -> Vec<OsString> {
+    let mut names: Vec<_> = fs::read_dir(directory)
+        .expect("crates directory")
+        .map(|entry| entry.expect("crate entry").file_name())
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn non_crate_entries_are_ignored() {
+    let root = std::env::temp_dir().join(format!("aegis-policy-{}", std::process::id()));
+    fs::create_dir_all(root.join("stray")).expect("stray directory");
+    fs::create_dir_all(root.join("aegis-new")).expect("crate directory");
+    fs::write(root.join(".DS_Store"), "").expect("stray file");
+    fs::write(root.join("aegis-new/Cargo.toml"), "").expect("manifest");
+    let found = crate_names(&root);
+    fs::remove_dir_all(&root).expect("cleanup");
+    assert_eq!(found, ["aegis-new"]);
 }
 
 #[test]
@@ -89,12 +111,7 @@ fn real_crate_roots_respect_the_policy() {
     ];
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     // A crate added without a policy entry must fail here.
-    let mut found: Vec<_> = fs::read_dir(&crates)
-        .expect("crates directory")
-        .map(|entry| entry.expect("crate entry").file_name())
-        .collect();
-    found.sort();
-    assert_eq!(found, CRATES);
+    assert_eq!(crate_names(&crates), CRATES);
     for name in CRATES {
         let read = |file: &str| fs::read_to_string(crates.join(name).join(file)).expect(name);
         let result = check(name, &read("src/lib.rs"), &read("Cargo.toml"));
