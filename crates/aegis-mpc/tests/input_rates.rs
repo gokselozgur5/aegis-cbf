@@ -100,3 +100,17 @@ fn nonfinite_and_nonsymmetric_inputs_are_rejected() {
         Err(CondenseError::NonSymmetricWeight)
     );
 }
+
+#[test]
+fn zero_input_dimension_is_rejected_for_any_horizon() {
+    let term = TrackingTerm::<0> {
+        weight: Mat { data: [] },
+        reference: Mat { data: [] },
+    };
+    for horizon in [1, 0] {
+        assert_eq!(
+            term.condense_rates::<1>(&term.reference, horizon),
+            Err(CondenseError::Prediction(PredictionError::ZeroDimension))
+        );
+    }
+}
