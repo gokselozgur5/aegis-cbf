@@ -1,5 +1,5 @@
-use aegis_geom::{gjk_distance, GjkOutcome, GjkStop, OrientedBox, Sphere};
-use aegis_geom::{SupportError, SupportWitness, SupportWitnessMap};
+use aegis_geom::{gjk_distance, gjk_distance_bound, DistanceBound, GjkOutcome, GjkStop};
+use aegis_geom::{OrientedBox, Sphere, SupportError, SupportWitness, SupportWitnessMap};
 use aegis_linalg::{ColVec, Mat};
 use std::cell::Cell;
 
@@ -78,4 +78,20 @@ fn repeated_vertex_pair_stays_within_the_support_budget() {
     let apart: Status = |o| matches!(o, GjkOutcome::Separated { .. });
     let cases = [(1, apart), (8, apart), (64, apart)];
     assert_within_budget("box faces", unit_box(1.0 + 1e-9), cases);
+}
+
+#[test]
+fn distance_bound_adds_six_fixed_requests() {
+    for max_iter in [0, 1, 8, 64] {
+        let left = Counted(unit_box(0.0), Cell::new(0));
+        let right = Counted(unit_sphere(1.5), Cell::new(0));
+        let bound = gjk_distance_bound(&left, &right, max_iter);
+        let calls = (left.1.get(), right.1.get());
+        assert!(
+            matches!(bound, Ok(DistanceBound::Unresolved { .. }))
+                && calls.0.max(calls.1) <= max_iter + 7
+                && calls.0.min(calls.1) >= 7,
+            "exact contact, max_iter {max_iter}: {calls:?} calls, {bound:?}"
+        );
+    }
 }
