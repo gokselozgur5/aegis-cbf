@@ -29,7 +29,7 @@ pub struct LyapunovRow<const N: usize> {
 /// Failure to augment a hard-constrained QP.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SlackError {
-    /// The output needs one extra variable and room for both appended rows.
+    /// The output needs one extra variable and two extra rows per soft row.
     InvalidDimensions,
     /// The weight is nonpositive or nonfinite.
     InvalidWeight,
@@ -96,6 +96,53 @@ impl<const N: usize, const M: usize> QpCoefficients<N, M> {
         a[soft_row][N] = -1.0;
         b[soft_row] = [tracking.b];
         a[soft_row + 1][N] = -1.0;
+        Ok(QpCoefficients {
+            h: Mat { data: h },
+            c: Mat { data: c },
+            a: Mat { data: a },
+            b: Mat { data: b },
+            active_rows,
+        })
+    }
+
+    /// Appends `K` soft rows, each with its own slack costing `weights[i] * slack[i]^2`.
+    ///
+    /// Row order is active hard rows, soft rows, slack lower bounds, then zero padding.
+    /// The caller supplies a symmetric positive-definite control Hessian.
+    /// Only the active prefix of the input inequality storage is read.
+    pub fn with_soft_rows<const K: usize, const Z: usize, const R: usize>(
+        &self,
+        rows: [LyapunovRow<N>; K],
+        weights: [f64; K],
+    ) -> Result<QpCoefficients<Z, R>, SlackError> {
+        let hard = self.active_rows;
+        let total = K.checked_mul(2).and_then(|n| n.checked_add(hard));
+        let Some(active_rows) = total.filter(|&total| hard <= M && total <= R) else {
+            return Err(SlackError::InvalidDimensions);
+        };
+        if N == 0 || N.checked_add(K) != Some(Z) {
+            return Err(SlackError::InvalidDimensions);
+        }
+
+        let mut h = [[0.0; Z]; Z];
+        let mut c = [[0.0]; Z];
+        let mut a = [[0.0; Z]; R];
+        let mut b = [[0.0]; R];
+        for (dst, src) in h.iter_mut().zip(&self.h.data) {
+            dst[..N].copy_from_slice(src);
+        }
+        c[..N].copy_from_slice(&self.c.data);
+        for (dst, src) in a[..hard].iter_mut().zip(&self.a.data) {
+            dst[..N].copy_from_slice(src);
+        }
+        b[..hard].copy_from_slice(&self.b.data[..hard]);
+        for (i, (row, weight)) in rows.iter().zip(weights).enumerate() {
+            h[N + i][N + i] = 2.0 * weight;
+            a[hard + i][..N].copy_from_slice(&row.a.data[0]);
+            a[hard + i][N + i] = -1.0;
+            b[hard + i] = [row.b];
+            a[hard + K + i][N + i] = -1.0;
+        }
         Ok(QpCoefficients {
             h: Mat { data: h },
             c: Mat { data: c },
