@@ -223,3 +223,23 @@ fn rejects_invalid_simplices_and_reduces_an_exterior_tetra_face() {
         vec3(0.0, 0.0, 1.0),
     );
 }
+
+#[test]
+fn reduces_a_sliver_triangle_to_its_interior_point() {
+    let sliver = simplex(
+        [
+            vec3(-1.0, -2.5e-7, 1.0),
+            vec3(1.0, -2.5e-7, 1.0),
+            vec3(0.0, 1e-6 - 2.5e-7, 1.0),
+            vec3(0.0, 0.0, 0.0),
+        ],
+        3,
+    );
+    let feature = reduce_simplex(&sliver).expect("sliver");
+    assert_feature(
+        &sliver,
+        &feature,
+        [0.375, 0.375, 0.25, 0.0],
+        vec3(0.0, 0.0, 1.0),
+    );
+}
