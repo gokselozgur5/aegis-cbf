@@ -39,14 +39,18 @@ fn problem() -> QpProblem<2, 6> {
     }
 }
 
-/// Whether one hard row is satisfied within the relative tolerance.
-/// A row whose evaluation overflows cannot be checked and counts as violated.
+/// Whether one hard row is satisfied within a tolerance tied to its magnitude.
+/// Row and bound are first scaled to at most 1/4, so finite controls cannot
+/// overflow the sums. A non-finite input counts as violated.
 fn row_holds(row: [f64; 2], control: [f64; 2], bound: f64) -> bool {
-    let terms = [row[0] * control[0], row[1] * control[1]];
-    let size = terms[0].abs() + terms[1].abs() + bound.abs();
-    let excess = terms[0] + terms[1] - bound;
-    let finite = terms.iter().all(|t| t.is_finite()) && excess.is_finite() && size.is_finite();
-    finite && excess <= 1e-6 * size.max(1.0)
+    let largest = row[0].abs().max(row[1].abs());
+    let norm = largest.max(bound.abs()).max(f64::MIN_POSITIVE);
+    let scaled = |v: f64| v / norm * 0.25;
+    let terms = [scaled(row[0]) * control[0], scaled(row[1]) * control[1]];
+    let limit = scaled(bound);
+    let size = terms[0].abs() + terms[1].abs() + limit.abs();
+    let excess = terms[0] + terms[1] - limit;
+    excess.is_finite() && excess <= 1e-6 * size.max(scaled(largest))
 }
 
 /// Runs one input and checks the outcome without reusing solver arithmetic.
