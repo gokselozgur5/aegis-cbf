@@ -5,8 +5,8 @@
 pub enum Crossing {
     /// The margin is nonnegative at `before` and negative at `after`.
     SignChange { before: f64, after: f64 },
-    /// A sample is exactly zero and no negative sample follows before the
-    /// margin is positive again or the samples end.
+    /// A sample is exactly zero and no sample in the report is negative.
+    /// `time` is that of the first such sample.
     Grazing { time: f64 },
     /// The first sample is already negative, so there is no bracket.
     InitiallyNegative { time: f64 },
@@ -26,9 +26,10 @@ pub enum CrossingError {
 /// `samples` holds `(time, margin)` pairs in increasing time order.
 /// `margin` is called at most `max_evaluations` times, inside that interval.
 ///
-/// Only the first crossing is reported. Several crossings inside one sample
-/// interval are not detected, and neither is a grazing contact between samples.
-/// Samples after the one that decides the result are not inspected.
+/// A sign change takes precedence over an earlier grazing contact. Only the
+/// first sign change is reported, and samples after the first negative one are
+/// not inspected. Several crossings inside one sample interval are not
+/// detected, and neither is a grazing contact between samples.
 pub fn first_crossing(
     samples: &[(f64, f64)],
     margin: impl Fn(f64) -> f64,
@@ -51,8 +52,6 @@ pub fn first_crossing(
         }
         if value == 0.0 {
             touch = touch.or(Some(time));
-        } else if touch.is_some() {
-            break;
         }
         before = Some(time);
     }
