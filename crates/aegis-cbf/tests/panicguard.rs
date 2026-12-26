@@ -84,6 +84,12 @@ fn row_that_overflows_counts_as_violated() {
 }
 
 #[test]
+fn row_is_judged_at_its_own_magnitude() {
+    assert!(!row_holds([1e-10, 0.0], [2.0, 0.0], 0.0));
+    assert!(row_holds([f64::MAX, f64::MAX], [1.0, -1.0], 1.0));
+}
+
+#[test]
 fn exactly_full_and_one_past_full_capacity() {
     let full = checked(0.0, 2.0, problem());
     assert!(matches!(full, FilterOutcome::Optimal(_)), "{full:?}");
