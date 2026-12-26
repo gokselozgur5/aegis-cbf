@@ -63,3 +63,40 @@ fn exhausted_iteration_bound_is_unresolved() {
         assert_eq!(outcome, GjkOutcome::Unresolved(GjkStop::IterationLimit));
     }
 }
+
+#[test]
+fn face_to_face_boxes_report_a_small_gap() {
+    let mut seed = 55_u64;
+    // Deterministic values in [0.1, 1.0).
+    let mut extent = || {
+        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        0.1 + 0.9 * (seed >> 11) as f64 / (1u64 << 53) as f64
+    };
+    for case in 0..3000 {
+        let mut left = unit_box();
+        let mut right = unit_box();
+        left.half_extents = [extent(), extent(), extent()];
+        right.half_extents = [extent(), extent(), extent()];
+        let axis = case % 3;
+        let side = if case % 2 == 0 { 1.0 } else { -1.0 };
+        let reach = left.half_extents[axis] + right.half_extents[axis];
+        right.center.data[axis][0] = side * (reach + 0.001);
+        // Every other block of six also slides the right box along the faces.
+        if case % 12 >= 6 {
+            let other = (axis + 1) % 3;
+            right.center.data[other][0] = 0.4 * (extent() - 0.55);
+        }
+        let outcome = gjk_distance(&left, &right, 64).unwrap();
+        let GjkOutcome::Separated {
+            distance,
+            left: on_left,
+            right: on_right,
+        } = outcome
+        else {
+            panic!("case {case}: {left:?} {right:?} gave {outcome:?}");
+        };
+        assert!((distance - 0.001).abs() < 1e-9, "case {case}: {distance}");
+        let span = on_right.data[axis][0] - on_left.data[axis][0];
+        assert!((span - side * 0.001).abs() < 1e-9, "case {case}: {span}");
+    }
+}
