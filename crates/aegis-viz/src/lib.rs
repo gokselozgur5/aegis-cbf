@@ -9,3 +9,7 @@ pub use clip::{
 mod slice;
 
 pub use slice::{slice_plane, PlaneSlice};
+
+mod selection;
+
+pub use selection::Selection;
