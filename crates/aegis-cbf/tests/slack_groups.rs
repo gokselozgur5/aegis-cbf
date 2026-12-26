@@ -168,3 +168,50 @@ fn rejects_insufficient_variables_and_rows() {
     let short = HARD.with_soft_rows::<2, 3, 4>(goals, [1.0; 2]);
     assert_eq!(short.err(), expected);
 }
+
+#[test]
+fn builders_copy_nonzero_linear_objective() {
+    let hard = QpCoefficients::<2, 1> {
+        h: Mat {
+            data: [[2.0, 0.5], [0.5, 3.0]],
+        },
+        c: Mat {
+            data: [[-4.0], [5.0]],
+        },
+        a: Mat { data: [[1.0, 2.0]] },
+        b: Mat { data: [[7.0]] },
+        active_rows: 1,
+    };
+    let row = |a, b| LyapunovRow {
+        a: Mat { data: [a] },
+        b,
+    };
+    let rows = [row([3.0, 4.0], 8.0), row([5.0, 6.0], 9.0)];
+
+    let qp = hard.with_soft_rows::<2, 4, 5>(rows, [1.0, 10.0]).unwrap();
+    assert_eq!(qp.c.data, [[-4.0], [5.0], [0.0], [0.0]]);
+    let h = [
+        [2.0, 0.5, 0.0, 0.0],
+        [0.5, 3.0, 0.0, 0.0],
+        [0.0, 0.0, 2.0, 0.0],
+        [0.0, 0.0, 0.0, 20.0],
+    ];
+    assert_eq!(qp.h.data, h);
+    let a = [
+        [1.0, 2.0, 0.0, 0.0],
+        [3.0, 4.0, -1.0, 0.0],
+        [5.0, 6.0, 0.0, -1.0],
+        [0.0, 0.0, -1.0, 0.0],
+        [0.0, 0.0, 0.0, -1.0],
+    ];
+    assert_eq!(qp.a.data, a);
+    assert_eq!(qp.b.data, [[7.0], [8.0], [9.0], [0.0], [0.0]]);
+
+    let qp = hard.with_lyapunov_slack::<3, 3>(rows[0], 1.0).unwrap();
+    assert_eq!(qp.c.data, [[-4.0], [5.0], [0.0]]);
+    let h = [[2.0, 0.5, 0.0], [0.5, 3.0, 0.0], [0.0, 0.0, 2.0]];
+    assert_eq!(qp.h.data, h);
+    let a = [[1.0, 2.0, 0.0], [3.0, 4.0, -1.0], [0.0, 0.0, -1.0]];
+    assert_eq!(qp.a.data, a);
+    assert_eq!(qp.b.data, [[7.0], [8.0], [0.0]]);
+}
