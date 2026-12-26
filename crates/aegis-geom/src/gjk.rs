@@ -240,7 +240,8 @@ where
     Ok(GjkOutcome::Unresolved(GjkStop::IterationLimit))
 }
 
-/// Rounding allowance of a bound, per length of the source points.
+/// Rounding allowance of a bound, per unit of the shapes' size, measured from
+/// the origin.
 const BOUND_ROUNDING: f64 = 16.0 * f64::EPSILON;
 
 fn norm(vector: &ColVec<3>) -> Result<f64, GjkError> {
@@ -255,7 +256,9 @@ fn norm(vector: &ColVec<3>) -> Result<f64, GjkError> {
 /// The upper bound is the length of the closest simplex point. The lower bound
 /// is the best support gap: the closest point dotted with the newest support,
 /// divided by that length. Both are widened by a rounding allowance that
-/// grows with the distance of the source points from the origin.
+/// grows with the size of the shapes and their distance from the origin. It
+/// takes six fixed support requests, made in addition to the initial one and
+/// `max_iter`.
 pub fn gjk_distance_bound<L, R>(
     left: &L,
     right: &R,
@@ -275,7 +278,16 @@ where
         items: [first; 4],
         count: 1,
     };
-    let mut margin = BOUND_ROUNDING * (norm(&first.left.point)? + norm(&first.right.point)?);
+    let mut size = 0.0_f64;
+    for axis in 0..3 {
+        for sign in [-1.0, 1.0] {
+            let mut direction = Mat { data: [[0.0]; 3] };
+            direction.data[axis][0] = sign;
+            let probe = support(&direction)?;
+            size = size.max(norm(&probe.left.point)? + norm(&probe.right.point)?);
+        }
+    }
+    let margin = BOUND_ROUNDING * size;
     let (mut lower, mut upper) = (0.0_f64, f64::INFINITY);
     for iteration in 0..=max_iter {
         let feature = vertices.reduce()?;
@@ -290,7 +302,6 @@ where
         let next = support(&Mat {
             data: closest.data.map(|[value]| [-value]),
         })?;
-        margin = margin.max(BOUND_ROUNDING * (norm(&next.left.point)? + norm(&next.right.point)?));
         let reach = dot(&closest, &next.difference).map_err(GjkError::Support)?;
         lower = lower.max(reach / length - margin);
         let converged = length - reach / length <= RELATIVE_GAP * length;
