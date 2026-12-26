@@ -104,3 +104,21 @@ fn rejects_estimates_that_are_not_finite_in_original_units() {
         Err(AegisError::NonFiniteInput)
     );
 }
+
+#[test]
+fn balances_subnormal_and_smallest_normal_diagonals() {
+    let largest_subnormal = f64::from_bits((1 << 52) - 1);
+    for (diagonal, power, expected) in [
+        (f64::from_bits(1), 537, 1.0),
+        (f64::from_bits(3), 537, 3.0),
+        (largest_subnormal, 512, 4.0 - (-50.0_f64).exp2()),
+        (f64::MIN_POSITIVE, 511, 1.0),
+    ] {
+        let mut qp = problem();
+        qp.h.data[0][0] = diagonal;
+        let equilibrated = qp.equilibrate().unwrap();
+        let scale = equilibrated.variable_scales()[0];
+        assert_eq!(scale, 2.0_f64.powi(power), "{diagonal:e}");
+        assert_eq!(equilibrated.problem().h.data[0][0], expected);
+    }
+}
