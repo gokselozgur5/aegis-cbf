@@ -1,5 +1,5 @@
 use aegis_cli::grid::Grid;
-use aegis_cli::refine::{compare, RefineError, UnsafeCause};
+use aegis_cli::refine::{compare, RefineError, Refinement, UnsafeCause};
 
 fn line(spacing: f64) -> Grid {
     Grid::new(&[0.0], &[2.0], &[spacing]).unwrap()
@@ -91,4 +91,36 @@ fn planar_changes_record_whether_they_touch_the_boundary() {
     assert_eq!(flags[2], (3, 6, true));
     assert_eq!(flags[3], (4, 7, false));
     assert_eq!(report.boundary_changes(), 2);
+}
+
+/// Compares two one-axis grids, each `(lower, upper, spacing)`, with all nodes safe.
+fn all_safe(coarse: [f64; 3], fine: [f64; 3]) -> Result<Refinement, RefineError> {
+    let grid = |[lower, upper, spacing]: [f64; 3]| Grid::new(&[lower], &[upper], &[spacing]);
+    let (coarse, fine) = (grid(coarse).unwrap(), grid(fine).unwrap());
+    let before = vec![true; coarse.cell_count()];
+    let after = vec![true; fine.cell_count()];
+    compare(&coarse, &before, &fine, &after, &vec![None; after.len()])
+}
+
+#[test]
+fn different_upper_bounds_are_rejected_when_the_last_nodes_agree() {
+    let error = all_safe([0.0, 2.0, 1.0], [0.0, 2.4, 0.5]).unwrap_err();
+    assert_eq!(error, RefineError::Bounds { axis: 0 });
+}
+
+#[test]
+fn equal_bounds_are_accepted_when_the_last_nodes_differ() {
+    for (upper, wide, narrow, shared) in
+        [(2.5, 1.0, 0.5, 3), (1.0, 0.3, 0.1, 4), (0.6, 0.2, 0.1, 3)]
+    {
+        let report = all_safe([0.0, upper, wide], [0.0, upper, narrow]).unwrap();
+        assert_eq!(report.shared, shared, "upper {upper}, spacing {wide}");
+    }
+}
+
+#[test]
+fn spacing_ratio_holds_far_from_the_origin() {
+    let upper = 1e5 + 1.0;
+    let report = all_safe([1e5, upper, 0.002], [1e5, upper, 0.001]).unwrap();
+    assert_eq!(report.shared, 501);
 }
