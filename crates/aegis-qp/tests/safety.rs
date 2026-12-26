@@ -23,15 +23,21 @@ fn dependencies(manifest: &str) -> Vec<&str> {
 
 /// Returns the crate that the root manifest renames for its members.
 ///
-/// The root has no `[package]` table, so a `package` key next to a crate name is a rename.
+/// Only an assigned `package` key renames; `package.repository` and similar tables do not.
 fn renamed_in_workspace(root: &str) -> Option<&str> {
+    let part = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
     root.lines().find_map(|line| {
-        let line = line.split('#').next().unwrap_or_default().trim();
-        let mut words = line.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-'));
-        if line.starts_with('[') || !words.any(|word| word == "package") {
-            return None;
-        }
-        words.find(|word| word.starts_with("aegis-"))
+        let line = line.split('#').next().unwrap_or_default();
+        line.match_indices("package").find_map(|(at, key)| {
+            if line[..at].ends_with(part) {
+                return None;
+            }
+            let value = line[at + key.len()..]
+                .trim_start_matches(['"', '\'', ' ', '\t'])
+                .strip_prefix('=')?;
+            let mut words = value.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-'));
+            words.find(|word| word.starts_with("aegis-"))
+        })
     })
 }
 
@@ -137,6 +143,10 @@ fn workspace_renames_are_detected() {
     assert_eq!(renamed_in_workspace(metadata), None);
     let profile = "[profile.release]\npackage.aegis-qp.opt-level = 3\n";
     assert_eq!(renamed_in_workspace(profile), None);
+    let quoted = "[workspace.dependencies.bridge]\n\"package\" = \"aegis-ffi\" # alias\n";
+    assert_eq!(renamed_in_workspace(quoted), Some("aegis-ffi"));
+    let suffixed = "[workspace.metadata]\nold-package = \"aegis-ffi\"\n";
+    assert_eq!(renamed_in_workspace(suffixed), None);
 }
 
 #[test]
