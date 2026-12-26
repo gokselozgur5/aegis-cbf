@@ -26,3 +26,14 @@ fn rejects_nonfinite_input() {
         assert_eq!(plane.transform(matrix, [0.0; 3]), nonfinite);
     }
 }
+
+#[test]
+fn rejects_matrices_that_are_not_rotations() {
+    let plane = KeepInPlane::new([1.0, 0.0, 0.0], 2.0).unwrap();
+    for (row, column, value) in [(2, 2, -1.0), (2, 2, 0.5), (2, 0, 0.5), (0, 0, 1e200)] {
+        let mut matrix = QUARTER_TURN;
+        matrix[row][column] = value;
+        let result = plane.transform(matrix, [0.0; 3]);
+        assert_eq!(result, Err(PlaneError::NotRotation));
+    }
+}

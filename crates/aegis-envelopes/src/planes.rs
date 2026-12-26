@@ -23,6 +23,8 @@ pub enum PlaneError {
     UnrepresentableBound,
     /// A rotation or translation component is NaN or infinite.
     NonFiniteTransform,
+    /// The matrix is not orthonormal with a positive determinant.
+    NotRotation,
 }
 
 /// The half-space defined by an outward normal and an upper offset.
@@ -86,7 +88,8 @@ impl KeepInPlane {
 
     /// Returns this half-space in the frame `p' = rotation * p + translation`.
     ///
-    /// The rotation is row-major and must be finite.
+    /// The rotation is row-major and must be finite, orthonormal within
+    /// rounding tolerance and right-handed.
     pub fn transform(
         &self,
         rotation: [[f64; 3]; 3],
@@ -95,6 +98,9 @@ impl KeepInPlane {
         let mut values = rotation.iter().flatten().chain(&translation);
         if values.any(|value| !value.is_finite()) {
             return Err(PlaneError::NonFiniteTransform);
+        }
+        if !is_rotation(rotation) {
+            return Err(PlaneError::NotRotation);
         }
         let outward = rotation.map(|row| dot(row, self.outward));
         Self::new(outward, self.offset + dot(outward, translation))
@@ -129,4 +135,27 @@ impl KeepInPlane {
 
 fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+fn is_rotation(m: [[f64; 3]; 3]) -> bool {
+    const TOLERANCE: f64 = 1e-9;
+    // Bounding the entries first keeps the products below finite.
+    if m.iter().flatten().any(|v| v.abs() > 1.0 + TOLERANCE) {
+        return false;
+    }
+    let [a, b, c] = m;
+    let unit = |v| (dot(v, v) - 1.0).abs() <= TOLERANCE;
+    let orthogonal = |u, v| dot(u, v).abs() <= TOLERANCE;
+    let cross = [
+        b[1] * c[2] - b[2] * c[1],
+        b[2] * c[0] - b[0] * c[2],
+        b[0] * c[1] - b[1] * c[0],
+    ];
+    unit(a)
+        && unit(b)
+        && unit(c)
+        && orthogonal(a, b)
+        && orthogonal(a, c)
+        && orthogonal(b, c)
+        && dot(a, cross) > 0.0
 }
