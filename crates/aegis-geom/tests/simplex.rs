@@ -243,3 +243,26 @@ fn reduces_a_sliver_triangle_to_its_interior_point() {
         vec3(0.0, 0.0, 1.0),
     );
 }
+
+#[test]
+fn falls_back_to_faces_when_flat_tetra_weights_are_negative() {
+    let flat = simplex(
+        [
+            vec3(0.0, 0.5, 1.15),
+            vec3(0.4, 0.2, 1.1),
+            vec3(0.9, 0.3, 1.1800000000000002),
+            vec3(-0.9, -0.7, 0.7000000000000001),
+        ],
+        4,
+    );
+    let feature = reduce_simplex(&flat).expect("flat tetra");
+    assert!((feature.weights.iter().sum::<f64>() - 1.0).abs() <= 1e-12);
+    assert_weights(
+        feature.weights,
+        [0.0, 0.0, 0.4438081603435934, 0.5561918396564066],
+    );
+    assert_point(
+        feature.point,
+        vec3(-0.1011453113815319, -0.2561918396564066, 0.9130279169649249),
+    );
+}
