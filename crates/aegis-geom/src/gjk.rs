@@ -239,3 +239,69 @@ where
     }
     Ok(GjkOutcome::Unresolved(GjkStop::IterationLimit))
 }
+
+/// Rounding allowance of a bound, per length of the source points.
+const BOUND_ROUNDING: f64 = 16.0 * f64::EPSILON;
+
+fn norm(vector: &ColVec<3>) -> Result<f64, GjkError> {
+    Ok(positive_sqrt(
+        dot(vector, vector).map_err(GjkError::Support)?,
+    ))
+}
+
+/// Bounds the separating distance after at most `max_iter` support points
+/// beyond the initial one.
+///
+/// The upper bound is the length of the closest simplex point. The lower bound
+/// is the best support gap: the closest point dotted with the newest support,
+/// divided by that length. Both are widened by a rounding allowance that
+/// grows with the distance of the source points from the origin.
+pub fn gjk_distance_bound<L, R>(
+    left: &L,
+    right: &R,
+    max_iter: usize,
+) -> Result<DistanceBound, GjkError>
+where
+    L: SupportWitnessMap,
+    R: SupportWitnessMap,
+{
+    let support = |direction: &ColVec<3>| {
+        minkowski_support(left, right, direction).map_err(GjkError::Support)
+    };
+    let first = support(&Mat {
+        data: [[1.0], [0.0], [0.0]],
+    })?;
+    let mut vertices = Vertices {
+        items: [first; 4],
+        count: 1,
+    };
+    let mut margin = BOUND_ROUNDING * (norm(&first.left.point)? + norm(&first.right.point)?);
+    let (mut lower, mut upper) = (0.0_f64, f64::INFINITY);
+    for iteration in 0..=max_iter {
+        let feature = vertices.reduce()?;
+        vertices.retain(&feature.weights);
+        let closest = feature.point;
+        let length = norm(&closest)?;
+        upper = upper.min(length + margin);
+        // Four retained vertices enclose the origin.
+        if iteration == max_iter || vertices.count == 4 || length <= TOUCHING_DISTANCE {
+            break;
+        }
+        let next = support(&Mat {
+            data: closest.data.map(|[value]| [-value]),
+        })?;
+        margin = margin.max(BOUND_ROUNDING * (norm(&next.left.point)? + norm(&next.right.point)?));
+        let reach = dot(&closest, &next.difference).map_err(GjkError::Support)?;
+        lower = lower.max(reach / length - margin);
+        let converged = length - reach / length <= RELATIVE_GAP * length;
+        if converged || vertices.contains(&next) {
+            break;
+        }
+        vertices.push(next);
+    }
+    Ok(if lower > 0.0 {
+        DistanceBound::Separated { lower, upper }
+    } else {
+        DistanceBound::Unresolved { lower, upper }
+    })
+}
