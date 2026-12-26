@@ -153,6 +153,13 @@ impl Vertices {
 /// The touching threshold is fixed at 1e-9, so for curved shapes of unit size
 /// a contact, or an overlap shallower than about 1e-5, can end as
 /// [`GjkOutcome::Unresolved`] instead of [`GjkOutcome::Touching`].
+///
+/// A separated distance is an upper bound up to coordinate rounding, and its
+/// error grows with the distance from the origin. With the same offset on
+/// every axis, it can exceed the true distance by about 4.4e-15 times that
+/// offset, which is the unsafe side for a safety margin. Callers that work far
+/// from the origin should query in a local frame, or use the lower end of
+/// [`gjk_distance_bound`], whose interval allows for this error.
 pub fn gjk_distance<L, R>(left: &L, right: &R, max_iter: usize) -> Result<GjkOutcome, GjkError>
 where
     L: SupportWitnessMap,
