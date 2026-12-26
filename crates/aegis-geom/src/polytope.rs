@@ -65,3 +65,24 @@ impl Face {
         })
     }
 }
+
+/// Closed triangle mesh around a convex volume, with fixed capacity.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Polytope<const V: usize, const F: usize> {
+    vertices: [ColVec<3>; V],
+    vertex_count: usize,
+    faces: [Face; F],
+    face_count: usize,
+}
+
+impl<const V: usize, const F: usize> Polytope<V, F> {
+    /// Vertices in insertion order. Buried vertices keep their index.
+    pub fn vertices(&self) -> &[ColVec<3>] {
+        self.vertices.get(..self.vertex_count).unwrap_or(&[])
+    }
+
+    /// Faces of the closed surface.
+    pub fn faces(&self) -> &[Face] {
+        self.faces.get(..self.face_count).unwrap_or(&[])
+    }
+}
