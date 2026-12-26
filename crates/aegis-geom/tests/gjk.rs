@@ -151,20 +151,20 @@ fn sphere_pairs_at_small_gaps_resolve_within_128_iterations() {
 }
 
 #[test]
-fn sphere_pair_at_gap_1e_3_needs_more_than_64_iterations() {
+fn sphere_pair_at_gap_1e_3_resolves_within_64_iterations() {
     let mut ball = sphere(0.0);
     ball.center = vec3(
         -1.939_495_182_237_168,
         -0.418_701_604_178_909_84,
         0.258_937_067_135_668_55,
     );
-    let short = gjk_distance(&sphere(0.0), &ball, 64).unwrap();
-    assert_eq!(short, GjkOutcome::Unresolved(GjkStop::IterationLimit));
-    let outcome = gjk_distance(&sphere(0.0), &ball, 128).unwrap();
-    let GjkOutcome::Separated { distance, .. } = outcome else {
-        panic!("expected separation, got {outcome:?}");
-    };
-    assert!((distance - 1e-3).abs() < 1e-9, "distance {distance}");
+    for max_iter in [64, 128] {
+        let outcome = gjk_distance(&sphere(0.0), &ball, max_iter).unwrap();
+        let GjkOutcome::Separated { distance, .. } = outcome else {
+            panic!("expected separation, got {outcome:?}");
+        };
+        assert!((distance - 1e-3).abs() < 1e-9, "distance {distance}");
+    }
 }
 
 #[test]
