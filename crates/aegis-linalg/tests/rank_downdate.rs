@@ -1,4 +1,4 @@
-use aegis_linalg::{ldlt, ldlt_damped, AegisError, Mat};
+use aegis_linalg::{ldlt, ldlt_damped, AegisError, Ldlt, Mat};
 
 #[test]
 fn downdated_solve_matches_full_refactorization() {
@@ -151,4 +151,51 @@ fn random_exactly_singular_downdates_are_refused() {
     refuse_random_singular_downdates::<6>(&mut state);
     refuse_random_singular_downdates::<7>(&mut state);
     refuse_random_singular_downdates::<8>(&mut state);
+}
+
+// Factors B B^T plus 1024 integer outer products, then removes each product.
+// The last eight are large, so their roundoff stays in a much smaller result.
+fn chained<const N: usize>(b: &[[f64; N]; N], state: &mut u64) -> Option<Ldlt<N>> {
+    let columns: [[f64; N]; 1024] = core::array::from_fn(|k| {
+        let size = if k < 1016 { 1.0 } else { 1000.0 };
+        core::array::from_fn(|_| size * integer(state))
+    });
+    let gram: [[f64; N]; N] =
+        core::array::from_fn(|i| core::array::from_fn(|j| (0..N).map(|k| b[i][k] * b[j][k]).sum()));
+    // A singular B would make the removals themselves lose definiteness.
+    ldlt(&Mat { data: gram }).ok()?;
+    let data = core::array::from_fn(|i| {
+        core::array::from_fn(|j| gram[i][j] + columns.iter().map(|c| c[i] * c[j]).sum::<f64>())
+    });
+    let mut factors = ldlt(&Mat { data }).ok()?;
+    for column in columns {
+        let vector = Mat {
+            data: core::array::from_fn(|i| [column[i]]),
+        };
+        factors.rank_one_downdate(&vector).unwrap();
+    }
+    Some(factors)
+}
+
+#[test]
+fn small_downdate_is_accepted_after_a_long_chain() {
+    let identity = Mat {
+        data: [[1.0, 0.0], [0.0, 1.0]],
+    };
+    let mut factors = chained(&identity.data, &mut 292).unwrap();
+    let vector = Mat {
+        data: [[0.5], [-0.25]],
+    };
+    let rhs = Mat {
+        data: [[2.0], [-1.0]],
+    };
+    let updated = identity.rank_one_update(-1.0, &vector).unwrap();
+    let expected = ldlt(&updated).unwrap().solve(&rhs).unwrap();
+
+    factors.rank_one_downdate(&vector).unwrap();
+
+    let actual = factors.solve(&rhs).unwrap();
+    for ([actual], [expected]) in actual.data.into_iter().zip(expected.data) {
+        assert!((actual - expected).abs() < 1e-5);
+    }
 }
