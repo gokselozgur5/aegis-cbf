@@ -44,3 +44,16 @@ fn fresh_factor_of_the_same_matrix_accepts_the_same_vector() {
 fn chained_factor_accepts_a_vector_outside_the_range() {
     assert_eq!(chained().rank_one_downdate(&vector(1.0)), Ok(()));
 }
+
+// The bound is about 2^-11 (4.88e-4) from the factored diagonal alone and
+// (9/8) 2^-11 (5.49e-4) with the share added by the accepted downdate.
+#[test]
+fn accepted_downdates_widen_the_range() {
+    // Leaves about 5.19e-4: above the first bound, below the second.
+    assert_eq!(
+        chained().rank_one_downdate(&near_two(17)),
+        Err(AegisError::NotPositiveDefinite)
+    );
+    // Leaves about 5.80e-4: above both.
+    assert_eq!(chained().rank_one_downdate(&near_two(19)), Ok(()));
+}
