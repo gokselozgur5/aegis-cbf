@@ -96,3 +96,19 @@ fn a_refused_expansion_changes_nothing() -> Result<(), PolytopeError> {
     }
     Ok(())
 }
+
+#[test]
+fn a_broken_horizon_is_refused_by_expand() -> Result<(), PolytopeError> {
+    let mut body = Polytope::<6, 8>::from_tetrahedron([
+        point(1.0, 0.999999, -1.000001),
+        point(-0.999998, 0.0, -1.0),
+        point(1.000001, 0.0, -1.000001),
+        point(0.999999, 2e-6, -1.000001),
+    ])?;
+    body.expand(point(-0.999999, 1.0, 0.0))?;
+    let before = body;
+    let refused = body.expand(point(-0.999999, 0.0, -1.0));
+    assert_eq!(refused, BROKEN);
+    assert_eq!(body, before);
+    Ok(())
+}
