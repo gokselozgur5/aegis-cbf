@@ -91,6 +91,8 @@ fn row_that_overflows_counts_as_violated() {
 fn row_is_judged_at_its_own_magnitude() {
     assert!(!row_holds([1e-10, 0.0], [2.0, 0.0], 0.0));
     assert!(row_holds([f64::MAX, f64::MAX], [1.0, -1.0], 1.0));
+    assert!(!row_holds([1e10, 0.0], [1e-7, 0.0], 1.0));
+    assert!(!row_holds([1e300, 1e-100], [0.0, 1e200], 0.0));
 }
 
 #[test]
