@@ -19,6 +19,39 @@ pub enum SlewError {
     EmptyIntersection { axis: usize },
 }
 
+/// The last accepted command, used as the reference for the next slew box.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SlewHistory<const N: usize> {
+    last: [f64; N],
+}
+
+impl<const N: usize> SlewHistory<N> {
+    /// Starts the history from a finite, already accepted command.
+    pub fn new(initial: [f64; N]) -> Result<Self, SlewError> {
+        match initial.iter().position(|value| !value.is_finite()) {
+            Some(axis) => Err(SlewError::NonFinitePrevious { axis }),
+            None => Ok(Self { last: initial }),
+        }
+    }
+
+    /// Returns the last accepted command.
+    pub fn last_accepted(&self) -> [f64; N] {
+        self.last
+    }
+
+    /// Builds the box around the last accepted command without changing it.
+    pub fn bounds<const M: usize>(
+        &self,
+        lower: [f64; N],
+        upper: [f64; N],
+        rate_lower: [f64; N],
+        rate_upper: [f64; N],
+        dt: f64,
+    ) -> Result<BoxBounds<N, M>, SlewError> {
+        intersect(lower, upper, self.last, rate_lower, rate_upper, dt)
+    }
+}
+
 /// Intersects inclusive actuator limits with the previous command plus signed rates times `dt`.
 ///
 /// Rate limits are signed command changes per unit time. The previous command
