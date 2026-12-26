@@ -201,3 +201,29 @@ fn noisy_lattice_expansions_stay_convex_or_change_nothing() {
     assert!(accepted > 1_000 && inconsistent > 0);
     println!("accepted {accepted}, inconsistent {inconsistent}");
 }
+
+/// Face of the triangle with corners at the origin, `b` and `c`.
+fn face_from_origin(b: ColVec<3>, c: ColVec<3>) -> Result<Face, PolytopeError> {
+    Face::through(&vec3(0.0, 0.0, 0.0), &b, &c, [0, 1, 2])
+}
+
+/// Face of a 3-4-5 triangle whose exact unit normal is `(0.6, 0.8, 0)`.
+fn scaled_triangle(s: f64) -> Result<Face, PolytopeError> {
+    face_from_origin(vec3(0.0, 0.0, s), vec3(4.0 * s, -3.0 * s, 0.0))
+}
+
+#[test]
+fn face_refuses_a_normal_that_cannot_reach_unit_length() {
+    let s = 2f64.powi(-269);
+    let halved = face_from_origin(vec3(1.5 * s, 0.0, 0.0), vec3(0.0, s, 0.0));
+    assert_eq!(halved, Err(PolytopeError::DegenerateFace));
+    assert_eq!(scaled_triangle(s), Err(PolytopeError::DegenerateFace));
+    for exponent in [-256, 254] {
+        let face = scaled_triangle(2f64.powi(exponent)).unwrap();
+        for (value, expected) in face.normal.data.iter().zip([0.6, 0.8, 0.0]) {
+            assert!((value[0] - expected).abs() <= 4.0 * f64::EPSILON);
+        }
+    }
+    let huge = scaled_triangle(2f64.powi(255));
+    assert_eq!(huge, Err(PolytopeError::NonFiniteResult));
+}
