@@ -1,6 +1,8 @@
 //! Numerical and capacity boundaries of the public shield interface.
 
+use aegis_cbf::affine::{BarrierConstraint, ControlAffineSystem};
 use aegis_cbf::fallback::{BrakingFilter, FallbackReason, FilterOutcome};
+use aegis_cbf::lie::{first_order_row, LieError};
 use aegis_linalg::{ColVec, Mat};
 use aegis_qp::QpProblem;
 
@@ -21,7 +23,14 @@ fn problem() -> QpProblem<2, 6> {
             data: [[-4.0], [4.0]],
         },
         a: Mat {
-            data: [[1.0, 1.0], [-1.0, 0.0], [0.0; 2], [0.0; 2], [0.0; 2], [0.0; 2]],
+            data: [
+                [1.0, 1.0],
+                [-1.0, 0.0],
+                [0.0; 2],
+                [0.0; 2],
+                [0.0; 2],
+                [0.0; 2],
+            ],
         },
         b: Mat {
             data: [[1.0], [0.5], [0.0], [0.0], [0.0], [0.0]],
@@ -38,7 +47,13 @@ fn checked(state: f64, limit: f64, input: QpProblem<2, 6>) -> FilterOutcome<2> {
     match outcome {
         FilterOutcome::Optimal(ColVec { data: u }) => {
             assert!(u.iter().all(|[v]| v.is_finite() && v.abs() <= limit));
-            for (row, [bound]) in input.a.data.iter().zip(input.b.data).take(input.active_rows) {
+            for (row, [bound]) in input
+                .a
+                .data
+                .iter()
+                .zip(input.b.data)
+                .take(input.active_rows)
+            {
                 let terms = [row[0] * u[0][0], row[1] * u[1][0]];
                 let size = terms[0].abs() + terms[1].abs() + bound.abs();
                 let excess = terms[0] + terms[1] - bound;
@@ -94,6 +109,35 @@ fn extreme_value_in_each_input_slot() {
             slot(&mut input, value);
             checked(value, 2.0, input);
             checked(value, f64::MAX, input);
+        }
+    }
+}
+
+struct Scalar(f64, f64);
+impl ControlAffineSystem<1, 1> for Scalar {
+    fn drift(&self, _: &ColVec<1>) -> ColVec<1> {
+        Mat { data: [[self.0]] }
+    }
+    fn actuation(&self, _: &ColVec<1>) -> Mat<1, 1> {
+        Mat { data: [[self.1]] }
+    }
+}
+
+impl BarrierConstraint<1> for Scalar {
+    fn value_and_gradient(&self, state: &ColVec<1>) -> (f64, ColVec<1>) {
+        (state.data[0][0], Mat { data: [[1.0]] })
+    }
+}
+
+#[test]
+fn row_normalization_at_zero_and_extreme_denominators() {
+    for drift in EXTREMES {
+        println!("input: drift={drift:e} authority=0");
+        let model = Scalar(drift, 0.0);
+        match first_order_row(&model, &model, &Mat { data: [[0.0]] }, |h| h) {
+            Ok(None) => assert!(drift >= 0.0),
+            Err(LieError::NoControlAuthority) => assert!(drift < 0.0),
+            other => panic!("unexpected {other:?}"),
         }
     }
 }
