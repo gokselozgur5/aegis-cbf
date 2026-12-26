@@ -1,4 +1,4 @@
-use aegis_qp::{CycleReport, CycleTrace};
+use aegis_qp::{CycleReport, CycleTrace, CycleTraceError};
 
 fn reports(steps: [(&[usize], f64); 3]) -> [Option<CycleReport>; 3] {
     let mut trace = CycleTrace::<2, 4>::new();
@@ -58,4 +58,20 @@ fn zero_capacity_retains_nothing() {
     assert_eq!(trace.record(&[0], 5.0), Ok(None));
     assert_eq!(trace.record(&[0], 5.0), Ok(None));
     assert!(trace.is_empty());
+}
+
+#[test]
+fn rejected_records_leave_the_trace_unchanged() {
+    let mut trace = CycleTrace::<2, 4>::new();
+    assert_eq!(trace.record(&[0], 5.0), Ok(None));
+    let range = CycleTraceError::RowOutOfRange { row: 2 };
+    assert_eq!(trace.record(&[2], 5.0), Err(range));
+    let nan = CycleTraceError::NanObjective;
+    assert_eq!(trace.record(&[0], f64::NAN), Err(nan));
+    assert_eq!(trace.len(), 1);
+    let report = CycleReport {
+        step: 1,
+        first_visit: 0,
+    };
+    assert_eq!(trace.record(&[0], 5.0), Ok(Some(report)));
 }
