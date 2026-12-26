@@ -1,5 +1,7 @@
 //! Policy check: one audited unsafe boundary and a fixed dependency direction.
 
+use std::{fs, path::Path};
+
 /// Lists the workspace crates a manifest mentions outside `[package]`.
 ///
 /// Matching names rather than keys also catches renamed and path dependencies.
@@ -70,4 +72,32 @@ fn renamed_and_foreign_dependencies_are_rejected() {
         check("aegis-qp", banned, table),
         Err("aegis-qp: prohibited dependency on aegis-cbf".to_string())
     );
+}
+
+#[test]
+fn real_crate_roots_respect_the_policy() {
+    const CRATES: [&str; 9] = [
+        "aegis-cbf",
+        "aegis-cli",
+        "aegis-envelopes",
+        "aegis-ffi",
+        "aegis-geom",
+        "aegis-linalg",
+        "aegis-mpc",
+        "aegis-qp",
+        "aegis-viz",
+    ];
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    // A crate added without a policy entry must fail here.
+    let mut found: Vec<_> = fs::read_dir(&crates)
+        .expect("crates directory")
+        .map(|entry| entry.expect("crate entry").file_name())
+        .collect();
+    found.sort();
+    assert_eq!(found, CRATES);
+    for name in CRATES {
+        let read = |file: &str| fs::read_to_string(crates.join(name).join(file)).expect(name);
+        let result = check(name, &read("src/lib.rs"), &read("Cargo.toml"));
+        assert_eq!(result, Ok(()), "policy violation in {name}");
+    }
 }
