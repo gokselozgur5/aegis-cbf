@@ -250,3 +250,9 @@ fn small_faces_are_unit_or_refused() {
         Err(error) => assert_eq!(error, PolytopeError::DegenerateFace),
     }
 }
+
+#[test]
+fn face_keeps_the_flatness_limit_when_a_squared_edge_underflows() {
+    let sliver = face_from_origin(vec3(1e150, 0.0, 0.0), vec3(1e-170, 1e-185, 0.0));
+    assert_eq!(sliver, Err(PolytopeError::DegenerateFace));
+}
