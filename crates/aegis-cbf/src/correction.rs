@@ -12,6 +12,8 @@ pub enum CorrectionReason {
     Projection,
     /// The braking action was selected, whatever its distance from nominal.
     Fallback(FallbackReason),
+    /// A nominal or accepted value of an optimal outcome is not finite.
+    NonFinite,
 }
 
 /// Record of one filter invocation.
@@ -19,7 +21,7 @@ pub enum CorrectionReason {
 pub struct Correction<const N: usize> {
     pub nominal: ColVec<N>,
     pub accepted: ColVec<N>,
-    /// Euclidean length of `nominal - accepted`.
+    /// Euclidean length of `nominal - accepted`; not finite if an input is not.
     pub norm: f64,
     pub reason: CorrectionReason,
 }
@@ -27,7 +29,11 @@ pub struct Correction<const N: usize> {
 impl<const N: usize> Correction<N> {
     /// Records the nominal control and the outcome it produced.
     pub fn new(nominal: ColVec<N>, outcome: &FilterOutcome<N>) -> Self {
+        let finite = |v: &ColVec<N>| v.data.iter().all(|[x]| x.is_finite());
         let (accepted, reason) = match *outcome {
+            FilterOutcome::Optimal(control) if !finite(&nominal) || !finite(&control) => {
+                (control, CorrectionReason::NonFinite)
+            }
             FilterOutcome::Optimal(control) if control == nominal => {
                 (control, CorrectionReason::Unchanged)
             }
@@ -57,8 +63,12 @@ fn distance<const N: usize>(left: &ColVec<N>, right: &ColVec<N>) -> f64 {
     let largest = differences
         .clone()
         .fold(0.0, |most: f64, d| most.max(d.abs()));
-    if largest == 0.0 {
-        return 0.0;
+    // `max` skips NaN, so check for it before trusting `largest`.
+    if differences.clone().any(f64::is_nan) {
+        return f64::NAN;
+    }
+    if largest == 0.0 || largest.is_infinite() {
+        return largest;
     }
     let squared: f64 = differences.map(|d| (d / largest) * (d / largest)).sum();
     // `core` has no square root; Newton from an exponent-halving seed.
