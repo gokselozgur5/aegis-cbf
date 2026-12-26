@@ -59,3 +59,48 @@ fn balances_rows_and_leaves_zero_and_unused_rows_alone() {
     assert_eq!(unused.row_scales(), &[1.0; 3]);
     assert_eq!(unused.problem().a.data[0], [4096.0, 0.0]);
 }
+
+#[test]
+fn solves_scaled_and_certifies_in_original_units() {
+    // The second case rescales a row, so its multiplier changes units too.
+    for factor in [1.0, 4096.0] {
+        let mut qp = problem();
+        qp.a.data[0][0] *= factor;
+        qp.b.data[0][0] *= factor;
+        let equilibrated = qp.equilibrate().unwrap();
+        let solution = equilibrated.problem().solve_active_set(32, 32).unwrap();
+        let z = equilibrated.original_primal(&solution.primal).unwrap();
+        let multipliers = equilibrated
+            .original_multipliers(&solution.multipliers)
+            .unwrap();
+        assert!((z.data[0][0] - 1.0).abs() < 1e-9, "{z:?}");
+        assert!((z.data[1][0] - 1e-6).abs() < 1e-15, "{z:?}");
+        for ([value], expected) in multipliers.data.iter().zip([1.0 / factor, 1.0, 0.0]) {
+            assert!((value - expected).abs() < 1e-7, "{multipliers:?}");
+        }
+        let residuals = qp.kkt_residuals(&z, &multipliers).unwrap();
+        assert!(residuals.passes(), "{residuals:?}");
+        assert_eq!(equilibrated.row_scales()[2], 1.0);
+    }
+}
+
+#[test]
+fn rejects_estimates_that_are_not_finite_in_original_units() {
+    let mut qp = problem();
+    qp.a.data[0] = [2.0_f64.powi(-40), 0.0];
+    let equilibrated = qp.equilibrate().unwrap();
+    let huge = Mat {
+        data: [[f64::MAX], [0.0], [0.0]],
+    };
+    assert_eq!(
+        equilibrated.original_multipliers(&huge),
+        Err(AegisError::NonFiniteInput)
+    );
+    let invalid = Mat {
+        data: [[f64::NAN], [0.0]],
+    };
+    assert_eq!(
+        equilibrated.original_primal(&invalid),
+        Err(AegisError::NonFiniteInput)
+    );
+}
