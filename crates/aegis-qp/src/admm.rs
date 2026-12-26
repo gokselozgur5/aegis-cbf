@@ -1,4 +1,4 @@
-use crate::{AdmmError, QpProblem};
+use crate::{AdmmError, AdmmIterates, AdmmResiduals, QpProblem};
 use aegis_linalg::{Ldlt, Mat};
 
 /// Fixed-storage cache for the regularized ADMM primal factor.
@@ -50,5 +50,32 @@ impl<const N: usize, const M: usize> AdmmPrimal<N, M> {
                 Ok(&slot.insert((key, factor)).1)
             }
         }
+    }
+
+    /// Returns the penalty to use after `residuals`, rescaling `u = y / rho`.
+    ///
+    /// The penalty doubles when the primal residual is at least ten times the
+    /// dual one and halves in the mirrored case. The multiplier `y` is kept.
+    /// Nothing changes if the new penalty would not be finite and positive.
+    pub fn rescale_penalty(
+        rho: f64,
+        residuals: &AdmmResiduals,
+        iterates: &mut AdmmIterates<N, M>,
+    ) -> f64 {
+        let AdmmResiduals { primal, dual } = *residuals;
+        let updated = if primal > 0.0 && primal >= 10.0 * dual {
+            rho * 2.0
+        } else if dual > 0.0 && dual >= 10.0 * primal {
+            rho * 0.5
+        } else {
+            return rho;
+        };
+        if !(updated.is_finite() && updated > 0.0) {
+            return rho;
+        }
+        for [value] in &mut iterates.u.data {
+            *value *= rho / updated;
+        }
+        updated
     }
 }
