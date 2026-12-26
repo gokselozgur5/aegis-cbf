@@ -107,10 +107,20 @@ pub fn first_order_row_with_gain<const N: usize, const M: usize>(
     state: &ColVec<N>,
     gain: BarrierGain,
 ) -> Result<Option<BarrierRow<M>>, GainRowError> {
+    let row = first_order_row_with_gain_scaled(system, barrier, state, gain)?;
+    Ok(row.map(|(row, _)| row))
+}
+
+/// Like [first_order_row_with_gain], also returning the positive row divisor.
+pub fn first_order_row_with_gain_scaled<const N: usize, const M: usize>(
+    system: &(impl ControlAffineSystem<N, M> + ?Sized),
+    barrier: &(impl BarrierConstraint<N> + ?Sized),
+    state: &ColVec<N>,
+    gain: BarrierGain,
+) -> Result<Option<(BarrierRow<M>, f64)>, GainRowError> {
     let lie = evaluate_lie(system, barrier, state).map_err(GainRowError::Lie)?;
     let schedule = gain.evaluate(lie.value).map_err(GainRowError::Gain)?;
-    let row = normalize_row(lie, schedule).map_err(GainRowError::Lie)?;
-    Ok(row.map(|(row, _)| row))
+    normalize_row(lie, schedule).map_err(GainRowError::Lie)
 }
 
 fn normalize_row<const M: usize>(
