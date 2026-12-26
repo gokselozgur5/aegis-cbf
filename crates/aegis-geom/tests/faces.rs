@@ -276,3 +276,20 @@ fn face_flatness_does_not_depend_on_the_corner_order() {
         assert_eq!(face.normal, vec3(0.0, 0.0, 1.0));
     }
 }
+
+#[test]
+fn tetrahedron_flatness_does_not_depend_on_the_point_order() {
+    let points = [
+        vec3(0.0, 0.0, 0.0),
+        vec3(1.0, 0.0, 0.0),
+        vec3(0.0, 1.0, 0.0),
+        vec3(1e-6, 1e-6, 1e-13),
+    ];
+    for code in 0..256 {
+        let order = [code % 4, code / 4 % 4, code / 16 % 4, code / 64];
+        if (0..4).all(|index| order.contains(&index)) {
+            let body = Polytope::<4, 4>::from_tetrahedron(order.map(|index| points[index]));
+            assert!(body.is_ok(), "{order:?}: {body:?}");
+        }
+    }
+}
