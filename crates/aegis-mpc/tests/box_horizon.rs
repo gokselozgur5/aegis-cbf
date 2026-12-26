@@ -64,10 +64,25 @@ fn violations([u0, u1]: [f64; 2]) -> Vec<Row> {
     let left = condensed.a.matmul(&Mat { data: [[u0], [u1]] }).unwrap();
     let margins: [f64; 8] = core::array::from_fn(|i| condensed.b.data[i][0] - left.data[i][0]);
     assert_eq!(margins, slack);
+    let rejected: Vec<Row> = (0..condensed.active_rows)
+        .filter(|&i| left.data[i][0] > condensed.b.data[i][0])
+        .map(|i| ROWS[i])
+        .collect();
+    assert_eq!(rejected, expected);
     expected
 }
 
 #[test]
 fn active_terminal_state_bound_is_feasible() {
     assert_eq!(violations([1.0, 0.5]), []);
+}
+
+#[test]
+fn terminal_violation_maps_to_the_state_bound() {
+    assert_eq!(violations([1.0, 1.0]), [(1, "state upper")]);
+}
+
+#[test]
+fn input_violation_maps_to_the_first_stage() {
+    assert_eq!(violations([1.5, 0.0]), [(0, "input upper")]);
 }
