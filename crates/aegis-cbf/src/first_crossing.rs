@@ -12,11 +12,13 @@ pub enum Crossing {
     InitiallyNegative { time: f64 },
 }
 
-/// Failure to evaluate the margin.
+/// Failure to read the samples or evaluate the margin.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum CrossingError {
     /// A sampled or evaluated margin is NaN.
     NanMargin { time: f64 },
+    /// A sample time is nonfinite or not later than the one before it.
+    InvalidTime { index: usize },
 }
 
 /// Finds the first zero or negative contact and bisects a sign change.
@@ -26,6 +28,7 @@ pub enum CrossingError {
 ///
 /// Only the first crossing is reported. Several crossings inside one sample
 /// interval are not detected, and neither is a grazing contact between samples.
+/// Samples after the one that decides the result are not inspected.
 pub fn first_crossing(
     samples: &[(f64, f64)],
     margin: impl Fn(f64) -> f64,
@@ -33,7 +36,13 @@ pub fn first_crossing(
 ) -> Result<Option<Crossing>, CrossingError> {
     let mut before = None;
     let mut touch = None;
-    for &(time, value) in samples {
+    for (index, &(time, value)) in samples.iter().enumerate() {
+        if !time.is_finite() || before.is_some_and(|before| time <= before) {
+            return Err(CrossingError::InvalidTime { index });
+        }
+        if value.is_nan() {
+            return Err(CrossingError::NanMargin { time });
+        }
         if value < 0.0 {
             return match before {
                 Some(before) => bisect(before, time, margin, max_evaluations).map(Some),
@@ -63,6 +72,9 @@ fn bisect(
             break;
         }
         let value = margin(time);
+        if value.is_nan() {
+            return Err(CrossingError::NanMargin { time });
+        }
         if value < 0.0 {
             after = time;
         } else {
