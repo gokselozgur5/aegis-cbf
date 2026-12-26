@@ -48,7 +48,9 @@ fn check(name: &str, lib: &str, manifest: &str) -> Result<(), String> {
 fn crate_names(directory: &Path) -> Vec<OsString> {
     let mut names: Vec<_> = fs::read_dir(directory)
         .expect("crates directory")
-        .map(|entry| entry.expect("crate entry").file_name())
+        .map(|entry| entry.expect("crate entry"))
+        .filter(|entry| entry.path().join("Cargo.toml").is_file())
+        .map(|entry| entry.file_name())
         .collect();
     names.sort();
     names
