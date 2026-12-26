@@ -54,3 +54,22 @@ fn non_finite_references_and_errors_are_rejected() {
     assert_eq!(run(f64::MAX, -f64::MAX, 0.0), overflow);
     assert_eq!(run(f64::MAX, 0.0, -f64::MAX), overflow);
 }
+
+#[test]
+fn horizon_and_reference_count_errors_are_explicit() {
+    let run = |horizon: usize, count: usize| {
+        reference_errors::<1, 1, 2>(
+            &scalar(0.0),
+            &[model(0.0); 3][..horizon],
+            &[scalar(0.0); 3][..horizon],
+            &[scalar(0.0); 3][..count],
+            &scalar(0.0),
+        )
+    };
+    let prediction = |error| Err(ReferenceError::Prediction(error));
+    assert_eq!(run(0, 0), prediction(PredictionError::EmptyHorizon));
+    assert_eq!(run(3, 3), prediction(PredictionError::CapacityExceeded));
+    for count in [1, 3] {
+        assert_eq!(run(2, count), Err(ReferenceError::ReferenceCountMismatch));
+    }
+}
