@@ -187,3 +187,25 @@ fn fixed_channel_is_feasible_but_can_exhaust_strict_start_search() {
         }
     );
 }
+
+#[test]
+fn reports_an_impossible_constant_row_as_primal_infeasible() {
+    let problem: QpProblem<2, 7> = QpProblem {
+        h: Mat {
+            data: [[1.0, 0.0], [0.0, 1.0]],
+        },
+        c: vector([0.0, 0.0]),
+        a: Mat {
+            data: core::array::from_fn(|row| [if row == 1 { 1.0 } else { 0.0 }, 0.0]),
+        },
+        b: vector([1.0, 2.0, -1.0, 0.0, 0.0, 0.0, 0.0]),
+        active_rows: 3,
+    };
+    assert_eq!(
+        filter().filter(&vector([0.0]), problem, 8, 16),
+        FilterOutcome::FallbackBraking {
+            control: BRAKING,
+            reason: FallbackReason::PrimalInfeasible,
+        }
+    );
+}
