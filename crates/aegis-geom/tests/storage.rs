@@ -127,4 +127,19 @@ fn exhausted_slots_give_a_bounded_refusal() {
     assert_eq!((refused, heap), (SAMPLES, 0));
     assert_eq!((body.vertices().len(), body.faces().len()), (4, 4));
     assert_eq!(body, start);
+
+    let mut full = Polytope::<5, 6>::from_tetrahedron(corners).unwrap();
+    assert_eq!(full.expand(outside), Ok(()));
+    assert_eq!((full.vertices().len(), full.faces().len()), (5, 6));
+    let filled = full;
+    let further = vec3(-2.0, -2.0, -2.0);
+    let mut refused = 0;
+    let heap = allocations(|| {
+        for _ in 0..SAMPLES {
+            let result = full.expand(black_box(further));
+            refused += usize::from(result == Err(PolytopeError::VertexCapacity));
+        }
+    });
+    assert_eq!((refused, heap), (SAMPLES, 0));
+    assert_eq!(full, filled);
 }
