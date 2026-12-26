@@ -5,6 +5,7 @@ use aegis_linalg::{Ldlt, Mat};
 #[derive(Clone, Default)]
 pub struct AdmmPrimal<const N: usize, const M: usize> {
     entry: Option<(Coefficients<N, M>, Ldlt<N>)>,
+    factorizations: usize,
 }
 
 #[derive(Clone, PartialEq)]
@@ -17,6 +18,11 @@ struct Coefficients<const N: usize, const M: usize> {
 }
 
 impl<const N: usize, const M: usize> AdmmPrimal<N, M> {
+    /// Number of successful factorizations, saturating; cache hits and failures do not count.
+    pub fn factorizations(&self) -> usize {
+        self.factorizations
+    }
+
     /// Returns the factor for these coefficients, preserving the cache on failure.
     pub fn factor(
         &mut self,
@@ -35,9 +41,11 @@ impl<const N: usize, const M: usize> AdmmPrimal<N, M> {
         let cache_hit = matches!(&self.entry, Some((cached, _)) if cached == &key);
         match (&mut self.entry, cache_hit) {
             (Some((_, factor)), true) => Ok(factor),
-            (slot, _) => Ok(&slot
-                .insert((key, problem.factor_admm_primal(rho, sigma)?))
-                .1),
+            (slot, _) => {
+                let factor = problem.factor_admm_primal(rho, sigma)?;
+                self.factorizations = self.factorizations.saturating_add(1);
+                Ok(&slot.insert((key, factor)).1)
+            }
         }
     }
 }
