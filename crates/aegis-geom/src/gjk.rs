@@ -35,9 +35,10 @@ pub enum GjkOutcome {
     /// witnesses of a grazing contact are accurate to about 1e-5.
     Touching { left: ColVec<3>, right: ColVec<3> },
     /// No distance is available. Gaps below about 1e-6 between shapes of unit
-    /// size can end here. Curved shapes reach an iteration bound at much larger
-    /// gaps: of 2000 unit sphere pairs per gap, 59 at a gap of 1e-3 and 936 at
-    /// 1e-5 need more than 64 iterations, and all resolve with 128.
+    /// size can end here, and rotated unit boxes can also do so at gaps of 1e-4
+    /// and 1e-5. Curved shapes reach an iteration bound at much larger gaps: of
+    /// 2000 unit sphere pairs per gap, about 60 at a gap of 1e-3 and about 900
+    /// at 1e-5 need more than 64 iterations, and all resolve with 128.
     Unresolved(GjkStop),
 }
 
