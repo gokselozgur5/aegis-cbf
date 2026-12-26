@@ -66,3 +66,23 @@ fn extreme_finite_rows_still_have_unit_norm() {
         assert_eq!((unit.a.data, unit.scale), ([[1.0, 0.0]], size));
     }
 }
+
+#[test]
+fn scaling_that_loses_the_row_is_an_error() {
+    let tiny = f64::from_bits(1);
+    assert_eq!(failure([tiny, tiny], 10.0 * tiny), RowError::PrecisionLoss);
+    assert_eq!(failure([1e200, 1e-200], 1.0), RowError::PrecisionLoss);
+    assert_eq!(failure([1e200, 0.0], -1e-200), RowError::PrecisionLoss);
+    let unit = normalize_row(
+        &Mat {
+            data: [[1e-200, 0.0]],
+        },
+        0.0,
+    )
+    .unwrap();
+    assert_eq!(
+        unit.original_residual(-1e-200),
+        Err(RowError::PrecisionLoss)
+    );
+    assert_eq!(unit.original_residual(0.0), Ok(0.0));
+}
