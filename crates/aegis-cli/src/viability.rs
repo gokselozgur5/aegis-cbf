@@ -369,7 +369,15 @@ impl fmt::Display for CheckpointFileError {
     }
 }
 
-impl Error for CheckpointFileError {}
+impl Error for CheckpointFileError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::Json(error) => Some(error),
+            Self::Grid(error) => Some(error),
+            _ => None,
+        }
+    }
+}
 
 /// Encodes a checkpoint as JSON. Non-finite actions are refused, since JSON
 /// cannot hold them. The dynamics are not recorded.
