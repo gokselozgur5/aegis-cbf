@@ -118,3 +118,45 @@ fn tetrahedron_refuses_flat_input_and_small_capacity() {
     let few_faces = Polytope::<4, 3>::from_tetrahedron(tetrahedron());
     assert_eq!(few_faces, Err(PolytopeError::FaceCapacity));
 }
+
+/// Closed edges, face corners on their plane and no vertex above it, within rounding.
+fn assert_bounds<const V: usize, const F: usize>(body: &Polytope<V, F>) {
+    let edges = || {
+        body.faces().iter().flat_map(|face| {
+            let [a, b, c] = face.vertices;
+            [(a, b), (b, c), (c, a)]
+        })
+    };
+    for (a, b) in edges() {
+        assert_eq!(edges().filter(|&edge| edge == (a, b)).count(), 1);
+        assert_eq!(edges().filter(|&edge| edge == (b, a)).count(), 1);
+    }
+    for face in body.faces() {
+        let base = body.vertices()[face.vertices[0]];
+        for (index, vertex) in body.vertices().iter().enumerate() {
+            let offset = [0, 1, 2].map(|axis| vertex.data[axis][0] - base.data[axis][0]);
+            let height: f64 = (0..3)
+                .map(|axis| face.normal.data[axis][0] * offset[axis])
+                .sum();
+            let bound = 2e-12 * offset.iter().map(|value| value.abs()).sum::<f64>();
+            assert!(height <= bound, "vertex {index} is {height} above a face");
+            assert!(!face.vertices.contains(&index) || height >= -bound);
+        }
+    }
+}
+
+#[test]
+fn point_within_rounding_of_a_hidden_face_keeps_the_surface_convex() {
+    let corner = [
+        vec3(0.0, 0.0, 0.0),
+        vec3(1.0, 0.0, 0.0),
+        vec3(0.0, 1.0, 0.0),
+        vec3(0.0, 0.0, 1.0),
+    ];
+    let mut body = Polytope::<5, 6>::from_tetrahedron(corner).unwrap();
+    let before = body;
+    match body.expand(vec3(2.0, -1.5e-12, -2.5e-12)) {
+        Ok(()) => assert_bounds(&body),
+        Err(_) => assert_eq!(body, before),
+    }
+}
