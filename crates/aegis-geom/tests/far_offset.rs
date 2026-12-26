@@ -99,7 +99,7 @@ fn overlapping_spheres_are_never_separated_far_from_the_origin() {
     }
 }
 
-/// First failing pair of the sweep below: case 1542.
+/// First failing pair of the sphere sweep below: case 2244.
 #[test]
 fn sphere_near_a_box_corner_resolves_far_from_the_origin() {
     let mut ball = Sphere {
@@ -123,4 +123,72 @@ fn sphere_near_a_box_corner_resolves_far_from_the_origin() {
         panic!("expected separation at the offset, got {far:?}");
     };
     assert!((moved - distance).abs() < 1e-9, "{moved} != {distance}");
+}
+
+/// A rotated unit box whose lowest corner is `gap` beyond the face at x = 0.5.
+fn rotated(seed: &mut u64, gap: f64) -> OrientedBox {
+    let [w, x, y, z] = [(); 4].map(|()| random(seed));
+    let s = 2.0 / (w * w + x * x + y * y + z * z);
+    let axes = [
+        [
+            1.0 - s * (y * y + z * z),
+            s * (x * y - z * w),
+            s * (x * z + y * w),
+        ],
+        [
+            s * (x * y + z * w),
+            1.0 - s * (x * x + z * z),
+            s * (y * z - x * w),
+        ],
+        [
+            s * (x * z - y * w),
+            s * (y * z + x * w),
+            1.0 - s * (x * x + y * y),
+        ],
+    ];
+    // Offset from the center to the corner with the lowest x.
+    let corner = axes.map(|row| {
+        (0..3)
+            .map(|col| -0.5 * axes[0][col].signum() * row[col])
+            .sum::<f64>()
+    });
+    let mut other = unit_box(0.0);
+    other.axes.data = axes;
+    other.center = vec3(
+        0.5 + gap - corner[0],
+        0.3 * random(seed) - corner[1],
+        0.3 * random(seed) - corner[2],
+    );
+    other
+}
+
+fn box_at(mut other: OrientedBox, offset: f64) -> GjkOutcome {
+    other.center = shift(other.center, offset);
+    query(&other, offset)
+}
+
+#[test]
+fn rotated_box_sweep_matches_the_origin_and_keeps_overlaps() {
+    let mut seed = 5862_u64;
+    for case in 0..3000 {
+        let mut again = seed;
+        let apart = rotated(&mut seed, GAP);
+        let near = box_at(apart, 0.0);
+        let far = box_at(apart, OFFSET);
+        let (
+            GjkOutcome::Separated { distance, .. },
+            GjkOutcome::Separated {
+                distance: moved, ..
+            },
+        ) = (near, far)
+        else {
+            panic!("case {case}: {apart:?} gave {near:?} and {far:?}");
+        };
+        assert!((moved - distance).abs() < 1e-9, "case {case}: {moved}");
+        let deep = box_at(rotated(&mut again, -GAP), OFFSET);
+        assert!(
+            !matches!(deep, GjkOutcome::Separated { .. }),
+            "case {case}: overlap gave {deep:?}"
+        );
+    }
 }
