@@ -124,13 +124,13 @@ fn share_of_centered_placements_matches_the_doc() {
 }
 
 /// Results without a distance per argument order, over 999 positions at `gap`
-/// from the edge end (0.5, 0.5, 0.5), on the plane of the face at z = 0.5.
-fn edge_end_counts(gap: f64) -> [usize; 2] {
+/// from the end of the edge at x = y = 0.5, on the face plane z = `level`.
+fn edge_end_counts(gap: f64, level: f64) -> [usize; 2] {
     let mut count = [0; 2];
     for i in 1..=999 {
         let t = f64::from(i) / 1000.0 * std::f64::consts::FRAC_PI_2;
         let (sin, cos) = t.sin_cos();
-        let center = [0.5 + (1.0 + gap) * cos, 0.5 + (1.0 + gap) * sin, 0.5];
+        let center = [0.5 + (1.0 + gap) * cos, 0.5 + (1.0 + gap) * sin, level];
         for (order, outcome) in both_orders(center, 64).into_iter().enumerate() {
             if let GjkOutcome::Separated { distance, .. } = outcome {
                 assert!((distance - gap).abs() < 1e-8, "gap {gap}: {distance}");
@@ -149,8 +149,18 @@ fn edge_end_counts(gap: f64) -> [usize; 2] {
 #[test]
 fn share_of_edge_end_placements_matches_the_doc() {
     for gap in [0.5, 0.25, 0.1, 0.01, 0.001] {
-        let count = edge_end_counts(gap);
+        let count = edge_end_counts(gap, 0.5);
         println!("not separated of 999 at gap {gap}: {count:?}");
         assert!(count.iter().all(|&c| c >= 600), "gap {gap}: {count:?}");
+    }
+}
+
+// Guards the doc sentence of `GjkOutcome::Unresolved`: "On the plane of the
+// face at z = -0.5 it ended here at none of 999 positions per gap." Update both
+// together.
+#[test]
+fn edge_end_placements_all_resolve_on_the_lower_face_plane() {
+    for gap in [0.5, 0.25, 0.1, 0.01, 0.001] {
+        assert_eq!(edge_end_counts(gap, -0.5), [0, 0], "gap {gap}");
     }
 }
