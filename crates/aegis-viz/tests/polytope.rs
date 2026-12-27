@@ -667,3 +667,31 @@ fn a_corner_of_almost_dependent_planes_is_listed_once() {
     assert_eq!(clipped.kind, VolumeKind::Bounded);
     assert_eq!(clipped.vertices.len(), 8);
 }
+
+#[test]
+fn nearly_parallel_independent_rows_are_not_empty() {
+    let rows = [
+        ([10000000.0, 10000000.0, 10000000.0], 0.0),
+        ([10000000.0, 10000000.0, 10000001.0], 0.0),
+        ([10000000.0, 10000001.0, 10000000.0], 0.0),
+    ]
+    .map(|(normal, offset)| HalfSpace { normal, offset });
+    let clipped = clip_halfspaces(&rows).unwrap();
+    assert_eq!(clipped.kind, VolumeKind::Unbounded);
+}
+
+#[test]
+fn the_corner_of_nearly_parallel_rows_is_listed() {
+    let rows = [
+        ([10000000.0, 10000000.0, 10000000.0], 60000000.0),
+        ([10000000.0, 10000000.0, 10000001.0], 60000003.0),
+        ([10000000.0, 10000001.0, 10000000.0], 60000002.0),
+        ([-1.0, 0.0, 0.0], 4.0),
+        ([0.0, -1.0, 0.0], 3.0),
+        ([0.0, 0.0, -1.0], 2.0),
+    ]
+    .map(|(normal, offset)| HalfSpace { normal, offset });
+    let clipped = clip_halfspaces(&rows).unwrap();
+    assert_eq!(clipped.kind, VolumeKind::Bounded);
+    assert_eq!(clipped.vertices.len(), 8);
+}
