@@ -9,10 +9,26 @@ fn vec3(v: [f64; 3]) -> ColVec<3> {
     }
 }
 
+/// Rotation about a pseudo-random axis by a pseudo-random angle.
+fn rotation(next: &mut dyn FnMut() -> f64) -> [[f64; 3]; 3] {
+    let d = [2.0 * next() - 1.0, 2.0 * next() - 1.0, 2.0 * next() - 1.0];
+    let norm = d.iter().map(|v| v * v).sum::<f64>().sqrt();
+    let [x, y, z] = d.map(|v| v / norm);
+    let (s, c) = (std::f64::consts::TAU * next()).sin_cos();
+    let t = 1.0 - c;
+    [
+        [c + x * x * t, x * y * t - z * s, x * z * t + y * s],
+        [y * x * t + z * s, c + y * y * t, y * z * t - x * s],
+        [z * x * t - y * s, z * y * t + x * s, c + z * z * t],
+    ]
+}
+
 /// Counts, sphere first and box first, the pairs of 4000 that `unresolved`
 /// reports. `draw` takes the values of one pair and returns the half extents of
-/// a box at the origin, and the radius and center of a sphere.
+/// a box at the origin, and the radius and center of a sphere. With `rotated`,
+/// both are then turned about the origin.
 fn tally(
+    rotated: bool,
     mut draw: impl FnMut(&mut dyn FnMut() -> f64) -> ([f64; 3], f64, [f64; 3]),
     unresolved: impl Fn(&OrientedBox, &Sphere, bool) -> bool,
 ) -> [usize; 2] {
@@ -25,14 +41,19 @@ fn tally(
     let mut counts = [0; 2];
     for _ in 0..4000 {
         let (half_extents, radius, center) = draw(&mut next);
-        let axes = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+        let axes = if rotated {
+            rotation(&mut next)
+        } else {
+            [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+        };
+        let turned = axes.map(|row| row.iter().zip(center).map(|(a, c)| a * c).sum());
         let boxed = OrientedBox {
             center: vec3([0.0; 3]),
             axes: Mat { data: axes },
             half_extents,
         };
         let ball = Sphere {
-            center: vec3(center),
+            center: vec3(turned),
             radius,
         };
         for (count, box_first) in counts.iter_mut().zip([false, true]) {
@@ -43,7 +64,7 @@ fn tally(
 }
 
 /// A sphere of radius 0.4 at a gap of 0.001 from a corner of a box.
-fn corner_counts() -> [usize; 2] {
+fn corner_counts(rotated: bool) -> [usize; 2] {
     let draw = |next: &mut dyn FnMut() -> f64| {
         let u = [next(), next(), next()];
         let norm = u.iter().map(|v| v * v).sum::<f64>().sqrt();
@@ -51,7 +72,7 @@ fn corner_counts() -> [usize; 2] {
         let center = std::array::from_fn(|i| half[i] + (0.4 + 1e-3) * (u[i] / norm));
         (half, 0.4, center)
     };
-    tally(draw, |boxed, ball, box_first| {
+    tally(rotated, draw, |boxed, ball, box_first| {
         let query = |max_iter| {
             if box_first {
                 gjk_distance(boxed, ball, max_iter).unwrap()
@@ -77,7 +98,17 @@ fn corner_counts() -> [usize; 2] {
 // queries need more than 64 iterations, and the sampled pairs resolve with 128."
 #[test]
 fn about_7_percent_of_corner_queries_exceed_64_iterations() {
-    let counts = corner_counts();
+    let counts = corner_counts(false);
     println!("corner, axis aligned: {counts:?} of 4000");
+    assert!(counts.iter().all(|c| (200..=360).contains(c)), "{counts:?}");
+}
+
+// Guards the same sentence for a rotated box, update both together:
+// "about 7 percent of such queries need more than 64 iterations, and the sampled
+// pairs resolve with 128."
+#[test]
+fn about_7_percent_of_rotated_corner_queries_exceed_64_iterations() {
+    let counts = corner_counts(true);
+    println!("corner, rotated: {counts:?} of 4000");
     assert!(counts.iter().all(|c| (200..=360).contains(c)), "{counts:?}");
 }
