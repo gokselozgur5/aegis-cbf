@@ -76,3 +76,41 @@ fn separated_pairs_report_the_gap_beyond_the_radius() {
         close(b, right, 1e-12);
     }
 }
+
+#[test]
+fn contact_and_overlap_are_touching() {
+    for (center, radius, half, left, right) in [
+        (
+            [1.25, 1.5, 0.0],
+            1.25,
+            0.5,
+            [0.5, 0.5, 0.0],
+            [0.5, 0.5, 0.0],
+        ),
+        (
+            [1.25, 1.5, 0.0],
+            1.26,
+            0.5,
+            [0.494, 0.492, 0.0],
+            [0.5, 0.5, 0.0],
+        ),
+        (
+            [1250.0, 1500.0, 0.0],
+            1250.0,
+            500.0,
+            [500.0, 500.0, 0.0],
+            [500.0, 500.0, 0.0],
+        ),
+        ([1.5, 0.0, 0.0], 1.0, 0.5, [0.5, 0.0, 0.0], [0.5, 0.0, 0.0]),
+    ] {
+        let tolerance = if half > 1.0 { 1e-9 } else { 1e-12 };
+        let outcome = query(center, radius, half).unwrap();
+        let GjkOutcome::Touching { left: a, right: b } = outcome else {
+            panic!("expected contact: {outcome:?}");
+        };
+        close(a, left, tolerance);
+        close(b, right, tolerance);
+    }
+    let inside = query([0.1, 0.0, 0.0], 0.05, 0.5).unwrap();
+    assert!(matches!(inside, GjkOutcome::Touching { .. }), "{inside:?}");
+}
