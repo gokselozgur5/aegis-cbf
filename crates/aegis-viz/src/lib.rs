@@ -17,3 +17,7 @@ pub use selection::Selection;
 mod overlay;
 
 pub use overlay::{Frame, Overlay};
+
+mod inspection;
+
+pub use inspection::{InspectError, Inspection, View};
