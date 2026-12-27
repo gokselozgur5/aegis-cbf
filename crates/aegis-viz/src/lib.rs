@@ -20,4 +20,4 @@ pub use overlay::{Frame, Overlay};
 
 mod inspection;
 
-pub use inspection::{InspectError, Inspection, View};
+pub use inspection::{inspect, InspectError, Inspection, View};

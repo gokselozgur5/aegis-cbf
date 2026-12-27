@@ -28,3 +28,42 @@ pub enum InspectError {
     NoFrame,
     Clip(ClipError),
 }
+
+fn bounds(volume: &ClippedVolume) -> Option<[[f64; 3]; 2]> {
+    if volume.kind != VolumeKind::Bounded {
+        return None;
+    }
+    let first = *volume.vertices.first()?;
+    let grow = |[low, high]: [[f64; 3]; 2], vertex: &[f64; 3]| {
+        [
+            std::array::from_fn(|axis| low[axis].min(vertex[axis])),
+            std::array::from_fn(|axis| high[axis].max(vertex[axis])),
+        ]
+    };
+    Some(volume.vertices.iter().fold([first; 2], grow))
+}
+
+/// Describes the last retained frame at or before `time`.
+///
+/// The result does not depend on the shown frame or on earlier seeks.
+pub fn inspect<'a>(
+    overlay: &Overlay,
+    time: f64,
+    view: View,
+    rows: impl FnOnce(&Frame) -> &'a [HalfSpace],
+) -> Result<Inspection, InspectError> {
+    let values = [time, view.yaw, view.pitch, view.distance];
+    if !values.iter().all(|value| value.is_finite()) {
+        return Err(InspectError::NonFinite);
+    }
+    let reached = overlay.frames().filter(|frame| frame.time <= time);
+    let frame = reached.last().ok_or(InspectError::NoFrame)?;
+    let volume = clip_halfspaces(rows(frame)).map_err(InspectError::Clip)?;
+    Ok(Inspection {
+        time: frame.time,
+        view,
+        row_ids: frame.active_row_ids.clone(),
+        bounds: bounds(&volume),
+        volume,
+    })
+}
