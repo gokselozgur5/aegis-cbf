@@ -1,11 +1,13 @@
 //! Work counts and residuals of the predictive step and of the current-input check.
 
-use aegis_linalg::Mat;
+use aegis_linalg::{ColVec, Mat};
 use aegis_mpc::{BoxBounds, LinearModel, RecedingHorizon, RecedingSettings, TrackingTerm};
+use aegis_qp::{ActiveSetSolution, QpProblem};
 
 const A: f64 = 1.2;
 const B: f64 = 1.0;
 const U_MAX: f64 = 1.0;
+const X_MAX: f64 = 1.0;
 const PLAN_X_MAX: f64 = 8.0;
 
 fn scalar(value: f64) -> Mat<1, 1> {
@@ -41,4 +43,27 @@ fn controller(max_iter: usize, tolerance: f64) -> RecedingHorizon<1, 1, 2, 2, 8>
         },
     )
     .unwrap()
+}
+
+// The check owns these budgets; nothing the predictive step does changes them.
+const CHECK_PHASE_ONE: usize = 16;
+const CHECK_MAX_ITER: usize = 16;
+
+fn check(state: f64, nominal: f64) -> ActiveSetSolution<1, 4> {
+    let problem = QpProblem {
+        h: scalar(1.0),
+        c: ColVec { data: [[-nominal]] },
+        a: Mat {
+            data: [[1.0], [-1.0], [1.0], [-1.0]],
+        },
+        b: ColVec {
+            data: [[U_MAX], [U_MAX], [X_MAX - A * state], [X_MAX + A * state]],
+        },
+        active_rows: 4,
+    };
+    let solution = problem
+        .solve_active_set(CHECK_PHASE_ONE, CHECK_MAX_ITER)
+        .unwrap();
+    assert!(solution.residuals.passes(), "{:?}", solution.residuals);
+    solution
 }
