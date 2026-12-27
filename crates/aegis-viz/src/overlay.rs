@@ -1,6 +1,8 @@
 use std::collections::VecDeque;
 use std::num::NonZeroUsize;
 
+use crate::Selection;
+
 /// One exported step of a transition sequence.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Frame {
@@ -27,8 +29,12 @@ fn row_color(row_id: u32) -> [u8; 3] {
 #[derive(Clone, Debug)]
 pub struct Overlay {
     capacity: NonZeroUsize,
-    frames: VecDeque<Frame>,
+    /// Each frame with the number of resets pushed up to it.
+    frames: VecDeque<(u64, Frame)>,
     shown: usize,
+    resets: u64,
+    /// The selection and the reset count of the frame it was made on.
+    selected: Option<(u64, Selection)>,
 }
 
 impl Overlay {
@@ -37,6 +43,8 @@ impl Overlay {
             capacity,
             frames: VecDeque::new(),
             shown: 0,
+            resets: 0,
+            selected: None,
         }
     }
 
@@ -48,7 +56,9 @@ impl Overlay {
             self.frames.pop_front();
             self.shown = self.shown.saturating_sub(1);
         }
-        self.frames.push_back(frame);
+        self.resets += u64::from(frame.after_reset);
+        self.frames.push_back((self.resets, frame));
+        self.forget_across_reset();
     }
 
     /// Shows the frame at `index`, oldest first. `false` if there is none.
@@ -56,20 +66,38 @@ impl Overlay {
         let found = index < self.frames.len();
         if found {
             self.shown = index;
+            self.forget_across_reset();
         }
         found
     }
 
     /// The retained frames, oldest first.
     pub fn frames(&self) -> impl Iterator<Item = &Frame> {
-        self.frames.iter()
+        self.frames.iter().map(|(_, frame)| frame)
     }
 
     /// The active rows of the shown frame only, each with its color.
     pub fn highlights(&self) -> impl Iterator<Item = (u32, [u8; 3])> + '_ {
         let shown = self.frames.get(self.shown).into_iter();
         shown
-            .flat_map(|frame| &frame.active_row_ids)
+            .flat_map(|(_, frame)| &frame.active_row_ids)
             .map(|&row_id| (row_id, row_color(row_id)))
+    }
+
+    /// Remembers a selection made on the shown frame.
+    ///
+    /// It is cleared for good once a frame on the other side of a reset is shown.
+    pub fn select(&mut self, selection: Selection) {
+        let shown = self.frames.get(self.shown);
+        self.selected = shown.map(|(resets, _)| (*resets, selection));
+    }
+
+    pub fn selection(&self) -> Option<Selection> {
+        self.selected.map(|(_, selection)| selection)
+    }
+
+    fn forget_across_reset(&mut self) {
+        let shown = self.frames.get(self.shown).map(|(resets, _)| *resets);
+        self.selected = self.selected.filter(|(resets, _)| Some(*resets) == shown);
     }
 }
