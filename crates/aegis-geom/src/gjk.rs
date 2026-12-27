@@ -164,10 +164,11 @@ impl Vertices {
 ///
 /// A query whose closest point stops improving is accepted once its support gap
 /// is at most 1e-9 of the squared distance, so the distance can exceed the true
-/// one by up to 1e-9 times the distance. This is the larger of the two bounds.
-/// Unit boxes with nearly parallel faces at a gap of 10 gave 8.8e-9 too much in
-/// one argument order and the exact distance in the other. The lower end of
-/// [`gjk_distance_bound`] stays at or below the true distance.
+/// one by up to 1e-9 times the distance. Neither bound covers the other: below
+/// a distance of about 4.4e-6 times the offset, the rounding error above is the
+/// larger one. Unit boxes with nearly parallel faces at a gap of 10 gave 8.8e-9
+/// too much in one argument order and the exact distance in the other. The
+/// lower end of [`gjk_distance_bound`] stays at or below the true distance.
 pub fn gjk_distance<L, R>(left: &L, right: &R, max_iter: usize) -> Result<GjkOutcome, GjkError>
 where
     L: SupportWitnessMap,
