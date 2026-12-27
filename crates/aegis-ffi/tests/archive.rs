@@ -14,6 +14,7 @@ fn checked(program: impl AsRef<OsStr>, args: &[&OsStr]) -> String {
     String::from_utf8(output.stdout).expect("UTF-8 output")
 }
 
+/// Compiles `source` into a bare-metal static library in its own directory.
 fn staticlib(name: &str, source: &str, extra: &[&OsStr]) -> PathBuf {
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
     std::fs::create_dir_all(&dir).expect("create the fixture directory");
@@ -31,6 +32,22 @@ fn rustc() -> std::ffi::OsString {
     env::var_os("RUSTC").unwrap_or_else(|| "rustc".into())
 }
 
+/// Links every selected part of `library` into an image next to it.
+fn link(library: &std::path::Path, options: &[&str]) -> (Output, PathBuf) {
+    let sysroot = checked(rustc(), &["--print".as_ref(), "sysroot".as_ref()]);
+    let version = checked(rustc(), &["-vV".as_ref()]);
+    let host = version.lines().find_map(|line| line.strip_prefix("host: "));
+    let lld = PathBuf::from(sysroot.trim())
+        .join("lib/rustlib")
+        .join(host.expect("rustc host line"))
+        .join("bin/rust-lld");
+    let image = library.with_extension("elf");
+    let mut args: Vec<&OsStr> = vec!["-flavor".as_ref(), "gnu".as_ref()];
+    args.extend(options.iter().map(OsStr::new));
+    args.extend([library.as_os_str(), "-o".as_ref(), image.as_os_str()]);
+    (run(lld, &args), image)
+}
+
 #[test]
 #[ignore = "requires the thumbv7em-none-eabihf target"]
 fn an_unused_member_cannot_hide_a_host_symbol() {
@@ -41,5 +58,15 @@ fn an_unused_member_cannot_hide_a_host_symbol() {
         #[no_mangle]
         pub unsafe extern "C" fn unused_report() { write(1, core::ptr::null(), 0); }
     "#;
-    staticlib("control", source, &[]);
+    let library = staticlib("control", source, &[]);
+    let entry = "--entry=consumer_entry";
+    let (collected, _) = link(&library, &["--gc-sections", entry]);
+    assert!(collected.status.success(), "the unused member stays hidden");
+    let (whole, _) = link(&library, &[entry, "--whole-archive"]);
+    let errors = String::from_utf8_lossy(&whole.stderr);
+    assert!(
+        !whole.status.success(),
+        "the host symbol must fail the link"
+    );
+    assert!(errors.contains("undefined symbol: write"), "{errors}");
 }
