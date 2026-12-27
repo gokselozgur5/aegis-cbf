@@ -118,7 +118,7 @@ fn closest<const V: usize, const F: usize>(
 pub fn epa_penetration<const V: usize, const F: usize, L, R>(
     left: &L,
     right: &R,
-    _max_iter: usize,
+    max_iter: usize,
 ) -> Result<EpaOutcome, EpaError>
 where
     L: SupportWitnessMap,
@@ -128,12 +128,13 @@ where
         let pair = minkowski_support(left, right, direction).map_err(EpaError::Support)?;
         Ok(pair.difference)
     };
-    let body = match Polytope::<V, F>::from_tetrahedron(seed(support)?) {
+    let mut body = match Polytope::<V, F>::from_tetrahedron(seed(support)?) {
         Ok(body) => body,
         Err(PolytopeError::DegenerateFace) => return Ok(EpaOutcome::NoVolume),
         Err(error) => return Err(EpaError::Polytope(error)),
     };
     let (mut upper, mut best_normal) = (f64::INFINITY, Mat { data: [[0.0]; 3] });
+    let mut step = 0;
     loop {
         let (d, normal) = closest(&body)?;
         let w = support(&normal)?;
@@ -148,7 +149,25 @@ where
         if h - d <= 1e-9 * size.max(d.abs()) {
             return Ok(EpaOutcome::Penetrating { depth: h, normal });
         }
-        let stop = EpaStop::IterationLimit;
+        let stop = if step == max_iter {
+            EpaStop::IterationLimit
+        } else {
+            match body.expand(w) {
+                Ok(()) => {
+                    step += 1;
+                    continue;
+                }
+                Err(PolytopeError::VertexCapacity | PolytopeError::FaceCapacity) => {
+                    EpaStop::Capacity
+                }
+                Err(
+                    PolytopeError::InconsistentSurface
+                    | PolytopeError::PointNotOutside
+                    | PolytopeError::DegenerateFace,
+                ) => EpaStop::Stalled,
+                Err(error) => return Err(EpaError::Polytope(error)),
+            }
+        };
         return Ok(EpaOutcome::Unresolved {
             stop,
             lower: d.max(0.0),
