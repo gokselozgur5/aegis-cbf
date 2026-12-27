@@ -37,13 +37,20 @@ fn offset_boxes_give_the_separating_translation_in_both_orders() {
 
 fn bounds(outcome: Result<EpaOutcome, EpaError>, expected: EpaStop) {
     let Ok(EpaOutcome::Unresolved {
-        stop, lower, upper, ..
+        stop,
+        lower,
+        upper,
+        normal,
     }) = outcome
     else {
         panic!("{outcome:?}");
     };
     assert_eq!(stop, expected);
     assert!(lower <= 1.0 && 1.0 <= upper, "{lower} {upper}");
+    let [[x], [y], [z]] = normal.data;
+    assert!((x * x + y * y + z * z - 1.0).abs() < 1e-9, "{normal:?}");
+    // Support value of two unit spheres one apart along a unit normal.
+    assert!((upper - (2.0 - x)).abs() < 1e-9, "{upper} {normal:?}");
 }
 
 #[test]
@@ -57,6 +64,16 @@ fn exhausted_budgets_keep_the_depth_between_the_bounds() {
     bounds(outcome, EpaStop::IterationLimit);
     let outcome = epa_penetration::<4, 4, _, _>(&left, &right, 64);
     bounds(outcome, EpaStop::Capacity);
+}
+
+#[test]
+fn flat_boxes_span_no_volume() {
+    let flat = |x| OrientedBox {
+        half_extents: [0.5, 0.5, 0.0],
+        ..cube(vec3(x, 0.0, 0.0))
+    };
+    let outcome = epa_penetration::<64, 124, _, _>(&flat(0.0), &flat(0.25), 64);
+    assert_eq!(outcome, Ok(EpaOutcome::NoVolume));
 }
 
 #[test]
