@@ -54,8 +54,8 @@ fn controller(max_iter: usize, tolerance: f64) -> RecedingHorizon<1, 1, 2, 2, 8>
 const CHECK_PHASE_ONE: usize = 16;
 const CHECK_MAX_ITER: usize = 16;
 
-fn check(state: f64, nominal: f64) -> ActiveSetSolution<1, 4> {
-    let problem = QpProblem {
+fn check_problem(state: f64, nominal: f64) -> QpProblem<1, 4> {
+    QpProblem {
         h: scalar(1.0),
         c: ColVec { data: [[-nominal]] },
         a: Mat {
@@ -65,8 +65,11 @@ fn check(state: f64, nominal: f64) -> ActiveSetSolution<1, 4> {
             data: [[U_MAX], [U_MAX], [X_MAX - A * state], [X_MAX + A * state]],
         },
         active_rows: 4,
-    };
-    let solution = problem
+    }
+}
+
+fn check(state: f64, nominal: f64) -> ActiveSetSolution<1, 4> {
+    let solution = check_problem(state, nominal)
         .solve_active_set(CHECK_PHASE_ONE, CHECK_MAX_ITER)
         .unwrap();
     assert!(solution.residuals.passes(), "{:?}", solution.residuals);
