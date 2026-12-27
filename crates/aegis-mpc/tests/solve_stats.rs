@@ -11,6 +11,7 @@ const B: f64 = 1.0;
 const U_MAX: f64 = 1.0;
 const X_MAX: f64 = 1.0;
 const PLAN_X_MAX: f64 = 8.0;
+const STEPS: usize = 8;
 const TOL: f64 = 1e-6;
 const MAX_ITER: usize = 400;
 
@@ -72,6 +73,16 @@ fn check(state: f64, nominal: f64) -> ActiveSetSolution<1, 4> {
     solution
 }
 
+fn plan_violation(mut state: f64, controls: &[ColVec<1>; 2]) -> f64 {
+    let mut worst = 0.0_f64;
+    for control in controls {
+        let input = control.data[0][0];
+        state = A * state + B * input;
+        worst = worst.max(input.abs() - U_MAX).max(state.abs() - PLAN_X_MAX);
+    }
+    worst
+}
+
 #[test]
 fn stalled_predictive_step_leaves_the_check_budget_intact() {
     let state = 0.4;
@@ -93,4 +104,40 @@ fn stalled_predictive_step_leaves_the_check_budget_intact() {
 
     let after = check(state, nominal).primal.data[0][0];
     assert_eq!(after.to_bits(), before.to_bits());
+}
+
+#[test]
+fn trajectory_reports_work_counts_and_residuals() {
+    let mut receding = controller(MAX_ITER, TOL);
+    let mut state = 0.4;
+    let mut iterations = [0; STEPS];
+    for (step, count) in iterations.iter_mut().enumerate() {
+        let nominal = receding.advance(&scalar(state)).unwrap().data[0][0];
+        let plan = receding.plan().unwrap();
+        *count = plan.iterations;
+        assert!(*count <= MAX_ITER);
+        let violation = plan_violation(state, &plan.controls);
+        assert!(violation <= TOL, "step {step} violation {violation}");
+        let solution = check(state, nominal);
+        println!(
+            "step {step}: iterations {count}/{MAX_ITER}, plan violation {violation:e}, check {:?}",
+            solution.residuals
+        );
+        state = A * state + B * solution.primal.data[0][0];
+        assert!(state.abs() <= X_MAX + TOL);
+    }
+    iterations.sort_unstable();
+    println!(
+        "target {}-{}, debug assertions {}, budgets: predictive {MAX_ITER}, check phase one \
+         {CHECK_PHASE_ONE} and {CHECK_MAX_ITER} iterations",
+        std::env::consts::ARCH,
+        std::env::consts::OS,
+        cfg!(debug_assertions)
+    );
+    println!(
+        "steps {STEPS}, iterations min {} median {} max {}",
+        iterations[0],
+        (iterations[STEPS / 2 - 1] + iterations[STEPS / 2]) as f64 / 2.0,
+        iterations[STEPS - 1]
+    );
 }
