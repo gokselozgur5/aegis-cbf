@@ -649,3 +649,21 @@ fn a_corner_of_nearly_opposite_coplanar_rows_is_not_empty() {
     let clipped = clip_halfspaces(&rows).unwrap();
     assert_eq!(clipped.kind, VolumeKind::Unbounded);
 }
+
+#[test]
+fn a_corner_of_almost_dependent_planes_is_listed_once() {
+    let rows = [
+        ([1.0, 0.0, 0.0], -2.0),
+        ([-1.0, 0.0, 0.0], 4.0),
+        ([0.0, 1.0, 0.0], -1.0),
+        ([0.0, -1.0, 0.0], 3.0),
+        ([0.0, 0.0, 1.0], -5.0),
+        ([0.0, 0.0, -1.0], 7.0),
+        ([117.0, 1.0, 1.0], -240.0),
+        ([246.0, 255.0, 253.0], -2012.0),
+    ]
+    .map(|(normal, offset)| HalfSpace { normal, offset });
+    let clipped = clip_halfspaces(&rows).unwrap();
+    assert_eq!(clipped.kind, VolumeKind::Bounded);
+    assert_eq!(clipped.vertices.len(), 8);
+}
