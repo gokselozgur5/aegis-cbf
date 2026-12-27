@@ -1,6 +1,6 @@
 use std::num::NonZeroUsize;
 
-use aegis_viz::{inspect, Frame, HalfSpace, InspectError, Overlay, View};
+use aegis_viz::{inspect, ClipError, Frame, HalfSpace, InspectError, Overlay, View};
 
 const VIEW: View = View {
     yaw: 0.5,
@@ -51,4 +51,37 @@ fn the_requested_time_picks_the_frame_whatever_is_shown() {
     assert_eq!(at(&overlay, 0.15), first);
     assert_eq!(at(&overlay, 0.11), at(&overlay, 0.19));
     assert_eq!(at(&overlay, 0.1), first);
+}
+
+#[test]
+fn bounds_cover_only_a_bounded_volume() {
+    let overlay = history();
+    let rows = cube(1.0);
+    let whole = inspect(&overlay, 0.0, VIEW, |_| &rows).unwrap();
+    assert_eq!(whole.bounds, Some([[-1.0; 3], [1.0; 3]]));
+    let open = inspect(&overlay, 0.0, VIEW, |_| &rows[..1]).unwrap();
+    assert_eq!(open.bounds, None);
+}
+
+#[test]
+fn rejects_bad_requests() {
+    let overlay = history();
+    let rows = cube(1.0);
+    let flat = [HalfSpace {
+        normal: [0.0; 3],
+        offset: 1.0,
+    }];
+    let error = |time, view| inspect(&overlay, time, view, |_| &rows).unwrap_err();
+    assert_eq!(error(-1.0, VIEW), InspectError::NoFrame);
+    assert_eq!(error(f64::NAN, VIEW), InspectError::NonFinite);
+    assert_eq!(error(f64::INFINITY, VIEW), InspectError::NonFinite);
+    let mut views = [VIEW; 3];
+    views[0].yaw = f64::NAN;
+    views[1].pitch = f64::INFINITY;
+    views[2].distance = f64::NEG_INFINITY;
+    for view in views {
+        assert_eq!(error(0.0, view), InspectError::NonFinite);
+    }
+    let clip = inspect(&overlay, 0.0, VIEW, |_| &flat).unwrap_err();
+    assert_eq!(clip, InspectError::Clip(ClipError::ZeroNormal));
 }
