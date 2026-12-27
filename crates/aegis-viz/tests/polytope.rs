@@ -814,3 +814,20 @@ fn corners_of_a_thin_slab_with_nearly_parallel_planes_stay_distinct() {
     assert_eq!(clipped.kind, VolumeKind::Bounded);
     assert_eq!(clipped.vertices.len(), 9);
 }
+
+#[test]
+fn a_point_outside_a_nearly_parallel_plane_is_not_a_corner() {
+    let rows = [
+        ([39876.0, 27200.0, 2.0], -1463004.0),
+        ([39883.0, 27199.0, 1.0], -1463124.0),
+        ([39878.0, 27203.0, 3.0], -1463119.0),
+        ([-1.0, 0.0, 0.0], 22.0),
+        ([0.0, -1.0, 0.0], 25.0),
+        ([0.0, 0.0, -10000.0], 40001.0),
+        ([0.0, 0.0, 10000.0], -39996.0),
+    ]
+    .map(|(normal, offset)| HalfSpace { normal, offset });
+    let clipped = clip_halfspaces(&rows).unwrap();
+    assert_eq!(clipped.kind, VolumeKind::Bounded);
+    assert_eq!(clipped.vertices.len(), 10);
+}
