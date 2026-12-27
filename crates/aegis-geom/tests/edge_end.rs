@@ -72,3 +72,13 @@ fn bound_stays_tight_for_both_aligned_placements() {
         }
     }
 }
+
+#[test]
+fn sphere_centered_over_the_y_face_is_unresolved_but_not_over_x() {
+    for outcome in both_orders([0.0, 2.5, 0.0]) {
+        assert_eq!(outcome, GjkOutcome::Unresolved(GjkStop::IterationLimit));
+    }
+    for outcome in both_orders([2.5, 0.0, 0.0]) {
+        assert_separated(outcome, 1.0, 1e-12);
+    }
+}
