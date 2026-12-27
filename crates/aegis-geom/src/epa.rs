@@ -66,3 +66,30 @@ fn best(
     }
     Ok(chosen)
 }
+
+/// Four spread support points along the axis and diagonal directions.
+fn seed(
+    support: impl Fn(&ColVec<3>) -> Result<ColVec<3>, EpaError>,
+) -> Result<[ColVec<3>; 4], EpaError> {
+    let mut samples = [Mat { data: [[0.0]; 3] }; 14];
+    for (index, sample) in samples.iter_mut().enumerate() {
+        let direction = if index < 6 {
+            let mut axis = [[0.0]; 3];
+            if let Some([value]) = axis.get_mut(index / 2) {
+                *value = if index % 2 == 0 { 1.0 } else { -1.0 };
+            }
+            axis
+        } else {
+            [1, 2, 4].map(|bit| [if (index - 6) & bit == 0 { 1.0 } else { -1.0 }])
+        };
+        *sample = support(&Mat { data: direction })?;
+    }
+    let [a, ..] = samples;
+    let square = |v: &ColVec<3>| dot(v, v);
+    let b = best(&samples, |p| square(&sub(p, &a)))?;
+    let edge = sub(&b, &a);
+    let c = best(&samples, |p| square(&cross(&edge, &sub(p, &a))))?;
+    let normal = cross(&edge, &sub(&c, &a));
+    let d = best(&samples, |p| dot(&normal, &sub(p, &a)).map(f64::abs))?;
+    Ok([a, b, c, d])
+}
