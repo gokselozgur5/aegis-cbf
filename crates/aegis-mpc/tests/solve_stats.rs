@@ -1,14 +1,18 @@
 //! Work counts and residuals of the predictive step and of the current-input check.
 
 use aegis_linalg::{ColVec, Mat};
-use aegis_mpc::{BoxBounds, LinearModel, RecedingHorizon, RecedingSettings, TrackingTerm};
-use aegis_qp::{ActiveSetSolution, QpProblem};
+use aegis_mpc::{
+    BoxBounds, LinearModel, RecedingError, RecedingHorizon, RecedingSettings, TrackingTerm,
+};
+use aegis_qp::{ActiveSetSolution, AdmmSolveError, QpProblem};
 
 const A: f64 = 1.2;
 const B: f64 = 1.0;
 const U_MAX: f64 = 1.0;
 const X_MAX: f64 = 1.0;
 const PLAN_X_MAX: f64 = 8.0;
+const TOL: f64 = 1e-6;
+const MAX_ITER: usize = 400;
 
 fn scalar(value: f64) -> Mat<1, 1> {
     Mat { data: [[value]] }
@@ -66,4 +70,27 @@ fn check(state: f64, nominal: f64) -> ActiveSetSolution<1, 4> {
         .unwrap();
     assert!(solution.residuals.passes(), "{:?}", solution.residuals);
     solution
+}
+
+#[test]
+fn stalled_predictive_step_leaves_the_check_budget_intact() {
+    let state = 0.4;
+    let nominal = controller(MAX_ITER, TOL)
+        .advance(&scalar(state))
+        .unwrap()
+        .data[0][0];
+    let before = check(state, nominal).primal.data[0][0];
+
+    let mut stalled = controller(1, 0.0);
+    let outcome = stalled.advance(&scalar(state));
+    assert!(matches!(
+        outcome,
+        Err(RecedingError::Solver(
+            AdmmSolveError::IterationLimitReached { .. }
+        ))
+    ));
+    assert!(stalled.plan().is_none());
+
+    let after = check(state, nominal).primal.data[0][0];
+    assert_eq!(after.to_bits(), before.to_bits());
 }
