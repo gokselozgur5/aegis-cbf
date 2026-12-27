@@ -31,9 +31,6 @@ fn validate_config(config: LocalConfig) -> Result<(), PairReportError> {
 }
 
 fn pair_barrier(ego: Body, other: Body, radius: f64) -> Result<([f64; 3], f64), PairReportError> {
-    if !finite3(ego.position) || !finite3(other.position) || !ego.weight.is_finite() {
-        return Err(PairReportError::NonFiniteInput { id: ego.id });
-    }
     let delta = [
         ego.position[0] - other.position[0],
         ego.position[1] - other.position[1],
@@ -225,8 +222,10 @@ pub fn evaluate_pair(
     if ego.id == other.id {
         return Err(PairReportError::CapacityExceeded);
     }
-    if !other.weight.is_finite() {
-        return Err(PairReportError::NonFiniteInput { id: other.id });
+    for body in [ego, other] {
+        if !finite3(body.position) || !body.weight.is_finite() {
+            return Err(PairReportError::NonFiniteInput { id: body.id });
+        }
     }
     let share = allocate(ego.weight, other.weight).map_err(PairReportError::Share)?;
     let (delta, barrier) = pair_barrier(ego, other, config.radius)?;
