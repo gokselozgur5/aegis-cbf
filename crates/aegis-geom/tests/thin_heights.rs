@@ -131,3 +131,15 @@ fn exact_heights_stay_within_the_bound_on_thin_faces() {
         }
     }
 }
+
+/// The stored normal of the thin face is off by more than the zero height.
+#[test]
+fn a_vertex_above_a_thin_face_needs_the_normal_error_term() {
+    let (a, c) = ([-5254764867, -224870990641, 211667297929], [391, 91, 107]);
+    let below = [-92801460850, 178487606199, 187317716789];
+    let base = [a, a.map(|value: i64| -value), c, below];
+    let mut body = Body::from_tetrahedron(base.map(float)).unwrap();
+    let far = [-258696497872, -60410600615, -70601273885];
+    assert_eq!(body.expand(float(far)), Ok(()));
+    assert!(check_all(&body) < 1e-8);
+}
