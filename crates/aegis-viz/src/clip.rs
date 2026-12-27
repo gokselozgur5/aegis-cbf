@@ -334,7 +334,7 @@ fn affine_rank(vertices: &[[f64; 3]]) -> usize {
             vector[2] -= projection * axis[2];
         }
         let length = norm(vector);
-        if length > rounding_tol(PLANE_TOL, 16.0, &[origin, *vertex]) {
+        if length > rounding_tol(PLANE_TOL, 128.0, &[origin, *vertex]) {
             basis.push([vector[0] / length, vector[1] / length, vector[2] / length]);
         }
         if basis.len() == 3 {
@@ -350,7 +350,7 @@ fn supporting_faces(halfspaces: &[HalfSpace], vertices: &[[f64; 3]]) -> Vec<Face
         let mut vertex_indices = Vec::new();
         for (index, vertex) in vertices.iter().enumerate() {
             let residual = dot(row.normal, *vertex) - row.offset;
-            if residual.abs() <= rounding_tol(PLANE_TOL, 16.0, &[*vertex]) {
+            if residual.abs() <= rounding_tol(PLANE_TOL, 64.0, &[*vertex]) {
                 vertex_indices.push(index);
             }
         }
