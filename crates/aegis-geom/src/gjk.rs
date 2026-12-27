@@ -219,15 +219,31 @@ where
     L: SupportWitnessMap,
     R: SupportWitnessMap,
 {
+    let along_x = Mat {
+        data: [[1.0], [0.0], [0.0]],
+    };
+    query_from(left, right, max_iter, touching, along_x)
+}
+
+/// The touching query with `start` as its first search direction.
+fn query_from<L, R>(
+    left: &L,
+    right: &R,
+    max_iter: usize,
+    touching: f64,
+    start: ColVec<3>,
+) -> Result<GjkOutcome, GjkError>
+where
+    L: SupportWitnessMap,
+    R: SupportWitnessMap,
+{
     if !touching.is_finite() || touching < 0.0 {
         return Err(GjkError::InvalidTouching);
     }
     let support = |direction: &ColVec<3>| {
         minkowski_support(left, right, direction).map_err(GjkError::Support)
     };
-    let first = support(&Mat {
-        data: [[1.0], [0.0], [0.0]],
-    })?;
+    let first = support(&start)?;
     let mut vertices = Vertices {
         items: [first; 4],
         count: 1,
