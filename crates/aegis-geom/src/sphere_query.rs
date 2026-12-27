@@ -48,10 +48,11 @@ where
         radius: 0.0,
     };
     let mut outcome = gjk_distance_with_touching(&core, other, max_iter, touching)?;
-    // A center within the radius of `other` is an overlap, even where its exact
-    // distance is not available.
-    if matches!(outcome, GjkOutcome::Unresolved(_)) && radius > touching {
-        outcome = gjk_distance_with_touching(&core, other, max_iter, radius)?;
+    // A center within `radius + touching` of `other` is contact or overlap, even
+    // where its exact distance is not available.
+    if matches!(outcome, GjkOutcome::Unresolved(_)) && radius > 0.0 {
+        let reach = (radius + touching).min(f64::MAX);
+        outcome = gjk_distance_with_touching(&core, other, max_iter, reach)?;
     }
     let GjkOutcome::Separated {
         distance, right, ..
