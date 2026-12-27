@@ -364,13 +364,27 @@ fn reduced_feasible_2d(
     false
 }
 
+fn has_solvable_triple(halfspaces: &[HalfSpace]) -> bool {
+    let count = halfspaces.len();
+    (0..count).any(|i| {
+        ((i + 1)..count).any(|j| {
+            ((j + 1)..count)
+                .any(|k| solve3([halfspaces[i], halfspaces[j], halfspaces[k]]).is_some())
+        })
+    })
+}
+
 fn is_feasible(halfspaces: &[HalfSpace]) -> Result<bool, ClipError> {
     if halfspaces.is_empty() {
         return Ok(true);
     }
-    let basis = gram_schmidt(halfspaces);
+    let mut basis = gram_schmidt(halfspaces);
     if basis.len() == 3 {
-        return Ok(!enumerate_vertices(halfspaces)?.is_empty());
+        // With a solvable triple, a missing corner means the rows contradict.
+        if has_solvable_triple(halfspaces) {
+            return Ok(!enumerate_vertices(halfspaces)?.is_empty());
+        }
+        basis.truncate(2);
     }
     if basis.is_empty() {
         return Ok(halfspaces.iter().all(|row| row.offset >= -FEAS_TOL));
