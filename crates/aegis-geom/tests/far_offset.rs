@@ -218,3 +218,20 @@ fn sphere_distance_error_grows_with_the_offset() {
         assert!(compared > 900, "offset {offset}: compared {compared}");
     }
 }
+
+/// The sphere center is (0.5, 0.75, 1.5) from the box corner, which has length
+/// 1.75, so the gap is exact at this offset.
+#[test]
+fn far_offset_error_exceeds_the_stalled_bound() {
+    let (offset, gap) = (1_048_576.0, 1.0 / 1024.0);
+    let ball = Sphere {
+        center: vec3(1.0, 1.25, 2.0),
+        radius: 1.75 - gap,
+    };
+    let GjkOutcome::Separated { distance, .. } = ball_at(ball, offset) else {
+        panic!("expected separation");
+    };
+    let excess = distance - gap;
+    assert!(excess > 1e-9 * distance, "excess {excess:e}");
+    assert!(excess <= 4.4e-15 * offset, "excess {excess:e}");
+}
