@@ -178,18 +178,35 @@ fn is_dependent(rows: &[HalfSpace; 3]) -> bool {
     dot(n0, cofactors[0]).abs() <= 8.0 * f64::EPSILON * size
 }
 
-// Solving once more for the leftover offsets removes the error that elimination
+// offset - normal . point, keeping what each product and each sum rounds away.
+fn residual(row: &HalfSpace, point: [f64; 3]) -> f64 {
+    let (mut sum, mut lost) = (row.offset, 0.0);
+    for (normal, coordinate) in row.normal.into_iter().zip(point) {
+        let product = -normal * coordinate;
+        let next = sum + product;
+        let added = next - sum;
+        lost += (sum - (next - added)) + (product - added);
+        lost += (-normal).mul_add(coordinate, -product);
+        sum = next;
+    }
+    sum + lost
+}
+
+// Solving again for the leftover offsets removes the error that elimination
 // carries from a row with large terms into the other rows.
 fn solve_corner(rows: [HalfSpace; 3]) -> Option<[f64; 3]> {
     if is_dependent(&rows) {
         return None;
     }
     let point = solve3(rows)?;
-    let step = solve3(rows.map(|row| HalfSpace {
-        normal: row.normal,
-        offset: row.offset - dot(row.normal, point),
-    }))?;
-    let refined = canon_point([0, 1, 2].map(|k| point[k] + step[k]));
+    let mut refined = point;
+    for _ in 0..3 {
+        let step = solve3(rows.map(|row| HalfSpace {
+            normal: row.normal,
+            offset: residual(&row, refined),
+        }))?;
+        refined = canon_point([0, 1, 2].map(|k| refined[k] + step[k]));
+    }
     let finite = refined.iter().all(|value| value.is_finite());
     Some(if finite { refined } else { point })
 }
