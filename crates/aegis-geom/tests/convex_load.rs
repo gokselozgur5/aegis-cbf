@@ -12,7 +12,6 @@ const SAMPLES: usize = 1000;
 const FACES: usize = 28;
 
 thread_local! {
-    // The test harness may allocate on its own threads while a sample runs.
     static MEASURING: Cell<bool> = const { Cell::new(false) };
     static ALLOCATIONS: Cell<usize> = const { Cell::new(0) };
 }
@@ -70,12 +69,9 @@ fn hull<const N: usize>(gap: f64) -> Hull<N> {
     let lowest = vertices
         .iter()
         .fold(f64::MAX, |low, v| low.min(v.data[0][0]));
-    let mut moved = vertices;
-    for vertex in &mut moved {
-        vertex.data[0][0] += 0.5 + gap - lowest;
-    }
+    let shift = 0.5 + gap - lowest;
     Hull {
-        vertices: moved,
+        vertices: vertices.map(|v| vec3(v.data[0][0] + shift, v.data[1][0], v.data[2][0])),
         count: N,
     }
 }
@@ -143,14 +139,9 @@ fn measure<const N: usize>() {
 
 #[test]
 fn hull_queries_stay_bounded_and_allocation_free() {
-    // Positive control: a counter that sees nothing would pass vacuously.
     assert_eq!(allocations(|| drop(black_box(Box::new(0_u8)))), 1);
-    println!(
-        "target {}-{}, debug assertions {}, {SAMPLES} solves per placement, no warm-up",
-        std::env::consts::ARCH,
-        std::env::consts::OS,
-        cfg!(debug_assertions)
-    );
+    let debug = cfg!(debug_assertions);
+    println!("debug assertions {debug}, {SAMPLES} solves per placement, no warm-up");
     measure::<4>();
     measure::<8>();
     measure::<16>();
