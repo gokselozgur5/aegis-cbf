@@ -65,7 +65,8 @@ fn tally(
     counts
 }
 
-/// A sphere of radius 0.4 at a gap of 0.001 from a corner of a box.
+/// A sphere of radius 0.4 at a gap of 0.001 from a corner of a box. Every pair
+/// has to resolve to that gap, with 64 iterations or with 128.
 fn corner_counts(rotated: bool) -> [usize; 2] {
     let draw = |next: &mut dyn FnMut() -> f64| {
         let u = [next(), next(), next()];
@@ -82,15 +83,14 @@ fn corner_counts(rotated: bool) -> [usize; 2] {
                 gjk_distance(ball, boxed, max_iter).unwrap()
             }
         };
-        let limited = query(64) == GjkOutcome::Unresolved(GjkStop::IterationLimit);
-        if limited {
-            let long = query(128);
-            assert!(
-                matches!(long, GjkOutcome::Separated { distance, .. }
-                    if (distance - 1e-3).abs() < 1e-9),
-                "{ball:?} gave {long:?}"
-            );
-        }
+        let short = query(64);
+        let limited = short == GjkOutcome::Unresolved(GjkStop::IterationLimit);
+        let outcome = if limited { query(128) } else { short };
+        assert!(
+            matches!(outcome, GjkOutcome::Separated { distance, .. }
+                if (distance - 1e-3).abs() < 1e-9),
+            "{ball:?} gave {outcome:?}"
+        );
         limited
     })
 }
