@@ -141,6 +141,9 @@ fn rounding_tol(base: f64, ulps: f64, points: &[[f64; 3]]) -> f64 {
 }
 
 fn point_is_feasible(point: [f64; 3], halfspaces: &[HalfSpace]) -> bool {
+    if !point.iter().all(|value| value.is_finite()) {
+        return false;
+    }
     let tol = rounding_tol(FEAS_TOL, 16.0, &[point]);
     halfspaces
         .iter()
