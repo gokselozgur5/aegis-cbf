@@ -695,3 +695,16 @@ fn the_corner_of_nearly_parallel_rows_is_listed() {
     assert_eq!(clipped.kind, VolumeKind::Bounded);
     assert_eq!(clipped.vertices.len(), 8);
 }
+
+#[test]
+fn far_coplanar_rows_with_a_common_point_are_not_empty() {
+    let rows = [
+        ([6913877.0, -7584243.0, 0.0], 1705020000000.0),
+        ([-6913879.0, 7584245.0, 0.0], -1705100000000.0),
+        ([6913878.0, -7584245.0, 0.0], 1704650000000.0),
+        ([-6913877.0, 7584247.0, 0.0], -1703380000000.0),
+    ]
+    .map(|(normal, offset)| HalfSpace { normal, offset });
+    let clipped = clip_halfspaces(&rows).unwrap();
+    assert_eq!(clipped.kind, VolumeKind::Unbounded);
+}
