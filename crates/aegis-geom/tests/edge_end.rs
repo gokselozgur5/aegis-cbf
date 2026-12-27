@@ -143,9 +143,10 @@ fn edge_end_counts(gap: f64, level: f64) -> [usize; 2] {
 }
 
 // Guards the doc sentence of `GjkOutcome::Unresolved`: "A unit sphere nearest
-// to an edge of a unit box ends here for most positions at gaps of 0.5 and
-// below when its center lies on the plane of a box face, so that the nearest
-// point is the end of the edge." Update both together.
+// to an edge of an axis aligned unit box ends here for most positions at each
+// of the gaps 0.5, 0.25, 0.1, 0.01 and 0.001 when its center lies on the plane
+// of the box face at z = 0.5, so that the nearest point is the end of the
+// edge." Update both together.
 #[test]
 fn share_of_edge_end_placements_matches_the_doc() {
     for gap in [0.5, 0.25, 0.1, 0.01, 0.001] {
