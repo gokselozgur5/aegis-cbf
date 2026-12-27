@@ -1,12 +1,15 @@
 //! Cost of convex queries over hulls of 4, 8 and 16 vertices.
 
-use aegis_geom::{gjk_distance, GjkOutcome, Hull, OrientedBox};
+use aegis_geom::{gjk_distance, GjkOutcome, Hull, OrientedBox, Polytope};
+use aegis_geom::{SupportError, SupportWitness, SupportWitnessMap};
 use aegis_linalg::{ColVec, Mat};
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use std::hint::black_box;
 
 const SAMPLES: usize = 1000;
+/// Faces of a closed triangle mesh over sixteen vertices.
+const FACES: usize = 28;
 
 thread_local! {
     // The test harness may allocate on its own threads while a sample runs.
@@ -85,6 +88,28 @@ fn expected(gap: f64, outcome: GjkOutcome) -> bool {
     }
 }
 
+/// Forwards to a shape and counts the support requests it receives.
+struct Counted<'a, S>(&'a S, Cell<usize>);
+
+impl<S: SupportWitnessMap> SupportWitnessMap for Counted<'_, S> {
+    fn support_witness(&self, direction: &ColVec<3>) -> Result<SupportWitness, SupportError> {
+        self.1.set(self.1.get() + 1);
+        self.0.support_witness(direction)
+    }
+}
+
+/// Most live faces while a polytope grows over the hull vertices one by one.
+fn most_faces<const N: usize>(vertices: &[ColVec<3>; N]) -> usize {
+    let first = core::array::from_fn(|i| vertices[i]);
+    let mut body = Polytope::<N, FACES>::from_tetrahedron(first).unwrap();
+    let mut most = body.faces().len();
+    for &vertex in &vertices[4..] {
+        body.expand(vertex).unwrap();
+        most = most.max(body.faces().len());
+    }
+    most
+}
+
 fn measure<const N: usize>() {
     let cube = OrientedBox {
         center: vec3(0.0, 0.0, 0.0),
@@ -93,23 +118,39 @@ fn measure<const N: usize>() {
         },
         half_extents: [0.5; 3],
     };
+    let mut most_calls = 0;
     for gap in GAPS {
         let body = hull::<N>(gap);
         let mut matched = 0;
         let heap = allocations(|| {
             for _ in 0..SAMPLES {
-                let outcome = gjk_distance(black_box(&body), black_box(&cube), 64);
+                let left = Counted(black_box(&body), Cell::new(0));
+                let right = Counted(black_box(&cube), Cell::new(0));
+                let outcome = gjk_distance(&left, &right, 64);
+                most_calls = most_calls.max(left.1.get() + right.1.get());
                 matched += usize::from(outcome.is_ok_and(|o| expected(gap, o)));
             }
         });
         assert_eq!((matched, heap), (SAMPLES, 0), "{N} vertices, gap {gap}");
     }
+    let shape = hull::<N>(GAPS[0]);
+    let mut faces = 0;
+    let heap = allocations(|| faces = most_faces(black_box(&shape.vertices)));
+    assert_eq!(heap, 0, "{N} vertices");
+    assert!(faces <= FACES, "{N} vertices: {faces} faces");
+    println!("{N} vertices: most support calls {most_calls}, most live faces {faces}");
 }
 
 #[test]
 fn hull_queries_stay_bounded_and_allocation_free() {
     // Positive control: a counter that sees nothing would pass vacuously.
     assert_eq!(allocations(|| drop(black_box(Box::new(0_u8)))), 1);
+    println!(
+        "target {}-{}, debug assertions {}, {SAMPLES} solves per placement, no warm-up",
+        std::env::consts::ARCH,
+        std::env::consts::OS,
+        cfg!(debug_assertions)
+    );
     measure::<4>();
     measure::<8>();
     measure::<16>();
