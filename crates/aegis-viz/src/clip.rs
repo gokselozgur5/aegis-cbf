@@ -2,7 +2,7 @@ pub const MAX_HALFSPACES: usize = 32;
 
 const MAX_VERTICES: usize = 256;
 const MERGE_TOL: f64 = 1.0e-12;
-const MAX_MERGE: f64 = 1.0e-3;
+const MAX_MERGE: f64 = 1.0e-9;
 const FEAS_TOL: f64 = 1.0e-9;
 const RANK_TOL: f64 = 1.0e-12;
 const PLANE_TOL: f64 = 1.0e-9;
