@@ -77,11 +77,16 @@ fn pairs(gap: f64) -> impl Iterator<Item = OrientedBox> {
     })
 }
 
-/// Counts of separated, touching and unresolved outcomes, in that order.
-/// Every separated distance is passed to `check`.
-fn tally(gap: f64, check: impl Fn(usize, f64)) -> [usize; 3] {
+/// Counts of separated, touching and unresolved outcomes of the unit box against
+/// each of `rights`, in that order. Every separated distance is passed to `check`.
+fn tally(
+    family: &str,
+    gap: f64,
+    rights: impl Iterator<Item = OrientedBox>,
+    check: impl Fn(usize, f64),
+) -> [usize; 3] {
     let mut counts = [0; 3];
-    for (case, right) in pairs(gap).enumerate() {
+    for (case, right) in rights.enumerate() {
         let outcome = gjk_distance(&unit_box(), &right, 64).unwrap();
         match outcome {
             GjkOutcome::Separated { distance, .. } => {
@@ -94,7 +99,7 @@ fn tally(gap: f64, check: impl Fn(usize, f64)) -> [usize; 3] {
     }
     let [separated, touching, unresolved] = counts;
     println!(
-        "seed {SEED}, {SAMPLES} samples, gap {gap:e}: separated {separated}, \
+        "{family} pairs, seed {SEED}, {SAMPLES} samples, gap {gap:e}: separated {separated}, \
          touching {touching}, unresolved {unresolved}"
     );
     counts
@@ -120,7 +125,7 @@ fn placed_corners_lie_at_the_gap_beyond_the_face() {
 #[test]
 fn gaps_below_the_supported_minimum_never_give_a_wrong_distance() {
     for gap in [1e-6, 1e-8] {
-        let [_, touching, _] = tally(gap, |case, distance| {
+        let [_, touching, _] = tally("corner", gap, pairs(gap), |case, distance| {
             assert!(
                 (distance - gap).abs() < 1e-12,
                 "gap {gap:e} case {case}: {distance:e}"
@@ -133,7 +138,7 @@ fn gaps_below_the_supported_minimum_never_give_a_wrong_distance() {
 #[test]
 fn overlapping_boxes_are_never_separated() {
     for gap in [-1e-6, -1e-8] {
-        tally(gap, |case, distance| {
+        tally("corner", gap, pairs(gap), |case, distance| {
             panic!("overlap {gap:e} case {case}: separated at {distance:e}");
         });
     }
@@ -142,7 +147,7 @@ fn overlapping_boxes_are_never_separated() {
 #[test]
 fn every_pair_at_a_gap_of_1e_3_is_separated() {
     let gap = 1e-3;
-    let [separated, _, _] = tally(gap, |case, distance| {
+    let [separated, _, _] = tally("corner", gap, pairs(gap), |case, distance| {
         assert!((distance - gap).abs() < 1e-9, "case {case}: {distance:e}");
     });
     assert_eq!(separated, SEPARATED_AT_1E_3);
@@ -151,7 +156,7 @@ fn every_pair_at_a_gap_of_1e_3_is_separated() {
 #[test]
 fn every_corner_pair_at_the_supported_minimum_gap_is_separated() {
     let gap = SUPPORTED_MINIMUM_GAP;
-    let [separated, _, _] = tally(gap, |case, distance| {
+    let [separated, _, _] = tally("corner", gap, pairs(gap), |case, distance| {
         assert!((distance - gap).abs() < 1e-12, "case {case}: {distance:e}");
     });
     assert_eq!(separated, SAMPLES);
