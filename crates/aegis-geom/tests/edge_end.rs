@@ -38,9 +38,19 @@ fn both_orders(center: [f64; 3]) -> [GjkOutcome; 2] {
     ]
 }
 
+fn assert_separated(outcome: GjkOutcome, exact: f64, tolerance: f64) {
+    let GjkOutcome::Separated { distance, .. } = outcome else {
+        panic!("expected a separated pair: {outcome:?}");
+    };
+    assert!((distance - exact).abs() < tolerance, "{distance}");
+}
+
 #[test]
 fn sphere_level_with_a_face_next_to_an_edge_is_unresolved() {
     for outcome in both_orders([1.25, 1.5, 0.5]) {
         assert_eq!(outcome, GjkOutcome::Unresolved(GjkStop::IterationLimit));
+    }
+    for outcome in both_orders([1.25, 1.5, 0.25]) {
+        assert_separated(outcome, 0.25, 1e-9);
     }
 }
