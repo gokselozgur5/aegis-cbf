@@ -1,0 +1,44 @@
+use aegis_viz::{clip_halfspaces, HalfSpace};
+
+#[derive(Clone, Copy)]
+struct Step {
+    time: f64,
+    position: [f64; 3],
+    active: &'static [u32],
+    after_reset: bool,
+    rows: &'static [HalfSpace],
+}
+
+const fn row(normal: [f64; 3]) -> HalfSpace {
+    HalfSpace {
+        normal,
+        offset: 1.0,
+    }
+}
+
+/// A cube of half width 1, then the row with normal (1, 1, 0) that cuts one edge.
+const CUT: [HalfSpace; 7] = [
+    row([1.0, 0.0, 0.0]),
+    row([-1.0, 0.0, 0.0]),
+    row([0.0, 1.0, 0.0]),
+    row([0.0, -1.0, 0.0]),
+    row([0.0, 0.0, 1.0]),
+    row([0.0, 0.0, -1.0]),
+    row([1.0, 1.0, 0.0]),
+];
+const CUBE: &[HalfSpace] = CUT.split_at(6).0;
+
+#[rustfmt::skip]
+const TRACE: [Step; 5] = [
+    Step { time: 0.0, position: [0.0, 0.0, 0.0], active: &[20], after_reset: false, rows: CUBE },
+    Step { time: 0.1, position: [0.25, 0.0, 0.0], active: &[20, 30], after_reset: false, rows: &CUT },
+    Step { time: 0.2, position: [0.5, 0.25, 0.0], active: &[22, 30], after_reset: false, rows: &CUT },
+    Step { time: 0.3, position: [-0.5, 0.0, 0.0], active: &[21], after_reset: true, rows: CUBE },
+    Step { time: 0.4, position: [-0.25, 0.0, 0.5], active: &[23, 24], after_reset: false, rows: CUBE },
+];
+
+#[test]
+fn each_step_of_the_trace_has_the_expected_face_count() {
+    let counts = TRACE.map(|step| clip_halfspaces(step.rows).unwrap().faces.len());
+    assert_eq!(counts, [6, 7, 7, 6, 6]);
+}
