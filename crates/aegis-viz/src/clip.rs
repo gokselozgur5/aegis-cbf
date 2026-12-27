@@ -202,27 +202,32 @@ fn point_is_feasible(point: [f64; 3], solved: [HalfSpace; 3], halfspaces: &[Half
     })
 }
 
-fn same_vertex(left: [f64; 3], right: [f64; 3]) -> bool {
+type Corner = ([f64; 3], [f64; 3]); // a solved point and its error_scale
+
+fn same_vertex((left, left_error): Corner, (right, right_error): Corner) -> bool {
     // Only corners closer than their rounding error are one vertex.
     // Solving amplifies that error when the planes are nearly dependent,
     // so the merge distance is wider than the residual tolerance.
     let tol = rounding_tol(MERGE_TOL, 2048.0, &[left, right]);
-    (0..3).all(|axis| (left[axis] - right[axis]).abs() <= tol)
+    (0..3).all(|axis| {
+        let error = 4.0 * f64::EPSILON * (left_error[axis] + right_error[axis]);
+        (left[axis] - right[axis]).abs() <= tol.max(error.min(FEAS_TOL))
+    })
 }
 
-fn push_unique(vertices: &mut Vec<[f64; 3]>, point: [f64; 3]) -> Result<(), ClipError> {
-    if vertices.iter().any(|stored| same_vertex(*stored, point)) {
+fn push_unique(corners: &mut Vec<Corner>, corner: Corner) -> Result<(), ClipError> {
+    if corners.iter().any(|stored| same_vertex(*stored, corner)) {
         return Ok(());
     }
-    if vertices.len() == MAX_VERTICES {
+    if corners.len() == MAX_VERTICES {
         return Err(ClipError::CapacityExceeded);
     }
-    vertices.push(point);
+    corners.push(corner);
     Ok(())
 }
 
 fn enumerate_vertices(halfspaces: &[HalfSpace]) -> Result<Vec<[f64; 3]>, ClipError> {
-    let mut vertices = Vec::new();
+    let mut corners = Vec::new();
     let count = halfspaces.len();
     for i in 0..count {
         for j in (i + 1)..count {
@@ -232,11 +237,13 @@ fn enumerate_vertices(halfspaces: &[HalfSpace]) -> Result<Vec<[f64; 3]>, ClipErr
                     continue;
                 };
                 if point_is_feasible(point, solved, halfspaces) {
-                    push_unique(&mut vertices, point)?;
+                    let corner = (point, error_scale(point, &solved));
+                    push_unique(&mut corners, corner)?;
                 }
             }
         }
     }
+    let mut vertices: Vec<[f64; 3]> = corners.into_iter().map(|(point, _)| point).collect();
     vertices.sort_by(|left, right| {
         left[0]
             .total_cmp(&right[0])
