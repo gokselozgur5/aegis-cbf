@@ -1,4 +1,4 @@
-//! Cost of convex queries over hulls of 4 vertices.
+//! Cost of convex queries over hulls of 4, 8 and 16 vertices.
 
 use aegis_geom::{gjk_distance, GjkOutcome, Hull, OrientedBox};
 use aegis_linalg::{ColVec, Mat};
@@ -12,11 +12,17 @@ fn vec3(x: f64, y: f64, z: f64) -> ColVec<3> {
     }
 }
 
-/// A regular tetrahedron with edges along the diagonals of the box faces.
+/// A regular tetrahedron for four vertices, else a spiral over a sphere.
 fn hull<const N: usize>(gap: f64) -> Hull<N> {
     let vertices: [ColVec<3>; N] = core::array::from_fn(|i| {
-        let sign = |minus: bool| if minus { -0.25 } else { 0.25 };
-        vec3(sign(i >= 2), sign(i % 2 == 1), sign(i == 1 || i == 2))
+        if N == 4 {
+            let sign = |minus: bool| if minus { -0.25 } else { 0.25 };
+            return vec3(sign(i >= 2), sign(i % 2 == 1), sign(i == 1 || i == 2));
+        }
+        let z = 1.0 - (2 * i + 1) as f64 / N as f64;
+        let (sin, cos) = (2.4 * i as f64).sin_cos();
+        let ring = 0.4 * (1.0 - z * z).sqrt();
+        vec3(ring * cos, ring * sin, 0.4 * z)
     });
     // Puts the lowest x exactly `gap` beyond the box face at x = 0.5.
     let lowest = vertices
@@ -60,4 +66,6 @@ fn measure<const N: usize>() {
 #[test]
 fn hull_queries_classify_each_placement() {
     measure::<4>();
+    measure::<8>();
+    measure::<16>();
 }
