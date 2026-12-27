@@ -138,7 +138,12 @@ fn point_is_feasible(point: [f64; 3], halfspaces: &[HalfSpace]) -> bool {
 }
 
 fn same_vertex(left: [f64; 3], right: [f64; 3]) -> bool {
-    (0..3).all(|axis| (left[axis] - right[axis]).abs() <= MERGE_TOL)
+    // Rounding error grows with the coordinates, so the merge distance does too.
+    let scale = left
+        .iter()
+        .chain(&right)
+        .fold(1.0_f64, |max, value| max.max(value.abs()));
+    (0..3).all(|axis| (left[axis] - right[axis]).abs() <= MERGE_TOL * scale)
 }
 
 fn push_unique(vertices: &mut Vec<[f64; 3]>, point: [f64; 3]) -> Result<(), ClipError> {
