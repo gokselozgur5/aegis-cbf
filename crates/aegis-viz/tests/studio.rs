@@ -1,4 +1,6 @@
-use aegis_viz::{clip_halfspaces, HalfSpace};
+use std::num::NonZeroUsize;
+
+use aegis_viz::{clip_halfspaces, Frame, HalfSpace, Overlay};
 
 #[derive(Clone, Copy)]
 struct Step {
@@ -41,4 +43,39 @@ const TRACE: [Step; 5] = [
 fn each_step_of_the_trace_has_the_expected_face_count() {
     let counts = TRACE.map(|step| clip_halfspaces(step.rows).unwrap().faces.len());
     assert_eq!(counts, [6, 7, 7, 6, 6]);
+}
+
+fn replay(trace: &[Step]) -> Overlay {
+    let mut overlay = Overlay::new(NonZeroUsize::new(trace.len()).unwrap());
+    for step in trace {
+        overlay.push(Frame {
+            time: step.time,
+            active_row_ids: step.active.to_vec(),
+            after_reset: step.after_reset,
+            position: step.position,
+        });
+    }
+    overlay
+}
+
+#[test]
+fn seeking_shows_the_rows_and_position_of_that_step_only() {
+    let mut overlay = replay(&TRACE);
+    let split = [
+        TRACE[..3].iter().map(|step| step.position).collect(),
+        TRACE[3..]
+            .iter()
+            .map(|step| step.position)
+            .collect::<Vec<_>>(),
+    ];
+    for index in [0, 4, 3, 2, 1, 0, 3, 1, 4, 0] {
+        assert!(overlay.seek(index));
+        let (step, shown) = (&TRACE[index], overlay.shown().unwrap());
+        assert_eq!(shown.time, step.time, "step {index}");
+        assert_eq!(shown.position, step.position, "step {index}");
+        assert_eq!(shown.active_row_ids, step.active, "step {index}");
+        let ids: Vec<_> = overlay.highlights().map(|(id, _)| id).collect();
+        assert_eq!(ids, step.active, "step {index}");
+        assert_eq!(overlay.segments(), split, "step {index}");
+    }
 }
