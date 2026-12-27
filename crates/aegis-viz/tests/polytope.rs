@@ -748,3 +748,19 @@ fn dependent_normals_that_elimination_still_solves_are_not_empty() {
     let clipped = clip_halfspaces(&rows).unwrap();
     assert_eq!(clipped.kind, VolumeKind::Unbounded);
 }
+
+#[test]
+fn a_corner_with_a_rounding_error_above_the_merge_cap_is_listed_once() {
+    let rows = [
+        ([-1.0, 0.0, 0.0], -43.0),
+        ([0.0, -1.0, 0.0], 35.0),
+        ([0.0, 0.0, -1.0], 20.0),
+        ([9124.0, 12101.0, 2.0], -27625.0),
+        ([9123.0, 12104.0, 2.0], -27773.0),
+        ([9124.0, 12102.0, 2.0], -27660.0),
+    ]
+    .map(|(normal, offset)| HalfSpace { normal, offset });
+    let clipped = clip_halfspaces(&rows).unwrap();
+    assert_eq!(clipped.kind, VolumeKind::Bounded);
+    assert_eq!(clipped.vertices.len(), 5);
+}
