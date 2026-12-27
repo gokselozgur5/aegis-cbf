@@ -51,6 +51,17 @@ fn row_is_zero_normal(row: &HalfSpace) -> bool {
     row.normal[0] == 0.0 && row.normal[1] == 0.0 && row.normal[2] == 0.0
 }
 
+// Dividing by the largest component first keeps the squares in range.
+fn unit_row(row: &HalfSpace) -> HalfSpace {
+    let largest = row.normal.iter().fold(0.0_f64, |max, v| max.max(v.abs()));
+    let scaled = row.normal.map(|value| value / largest);
+    let length = norm(scaled);
+    HalfSpace {
+        normal: scaled.map(|value| value / length),
+        offset: ((row.offset / largest) / length).clamp(-f64::MAX, f64::MAX),
+    }
+}
+
 fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
@@ -348,44 +359,41 @@ fn volume(
     }
 }
 
-fn classify(halfspaces: &[HalfSpace]) -> Result<ClippedVolume, ClipError> {
-    if halfspaces.is_empty() {
+fn classify(rows: &[HalfSpace], original: &[HalfSpace]) -> Result<ClippedVolume, ClipError> {
+    if rows.is_empty() {
         return Ok(volume(
             VolumeKind::Unbounded,
             Vec::new(),
             Vec::new(),
-            halfspaces,
+            original,
         ));
     }
-    if !is_feasible(halfspaces)? {
-        return Ok(volume(
-            VolumeKind::Empty,
-            Vec::new(),
-            Vec::new(),
-            halfspaces,
-        ));
+    if !is_feasible(rows)? {
+        return Ok(volume(VolumeKind::Empty, Vec::new(), Vec::new(), original));
     }
-    if recession_nontrivial(halfspaces) {
+    if recession_nontrivial(rows) {
         return Ok(volume(
             VolumeKind::Unbounded,
             Vec::new(),
             Vec::new(),
-            halfspaces,
+            original,
         ));
     }
-    let vertices = enumerate_vertices(halfspaces)?;
+    let vertices = enumerate_vertices(rows)?;
     if affine_rank(&vertices) < 3 {
         return Ok(volume(
             VolumeKind::Degenerate,
             vertices,
             Vec::new(),
-            halfspaces,
+            original,
         ));
     }
-    let faces = supporting_faces(halfspaces, &vertices);
-    Ok(volume(VolumeKind::Bounded, vertices, faces, halfspaces))
+    let faces = supporting_faces(rows, &vertices);
+    Ok(volume(VolumeKind::Bounded, vertices, faces, original))
 }
 
+/// Tolerances apply to unit normals: each row is normalized for the computation,
+/// while the output keeps the input rows and their indices.
 pub fn clip_halfspaces(halfspaces: &[HalfSpace]) -> Result<ClippedVolume, ClipError> {
     if halfspaces.len() > MAX_HALFSPACES {
         return Err(ClipError::CapacityExceeded);
@@ -396,5 +404,6 @@ pub fn clip_halfspaces(halfspaces: &[HalfSpace]) -> Result<ClippedVolume, ClipEr
     if halfspaces.iter().any(row_is_zero_normal) {
         return Err(ClipError::ZeroNormal);
     }
-    classify(halfspaces)
+    let unit_rows: Vec<HalfSpace> = halfspaces.iter().map(unit_row).collect();
+    classify(&unit_rows, halfspaces)
 }
