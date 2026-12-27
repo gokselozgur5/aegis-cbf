@@ -188,3 +188,17 @@ fn a_later_shown_frame_stays_in_view_when_the_oldest_is_dropped() {
     overlay.push(frame(0.3, &[], false));
     assert_eq!(overlay.shown(), Some(&third));
 }
+
+#[test]
+fn a_position_not_finite_on_y_or_z_breaks_the_trajectory() {
+    let expected = [vec![[0.0; 3]], vec![[2.0, 0.0, 0.0]]];
+    for position in [[1.0, f64::NAN, 0.0], [1.0, 0.0, f64::NEG_INFINITY]] {
+        let mut overlay = history(3, &[(0.0, false)]);
+        overlay.push(Frame {
+            position,
+            ..frame_at(1.0, false)
+        });
+        overlay.push(frame_at(2.0, false));
+        assert_eq!(overlay.segments(), expected);
+    }
+}
