@@ -3,6 +3,9 @@
 use aegis_geom::OrientedBox;
 use aegis_linalg::{ColVec, Mat};
 
+const SEED: u64 = 55;
+const SAMPLES: usize = 2000;
+
 fn vec3(x: f64, y: f64, z: f64) -> ColVec<3> {
     Mat {
         data: [[x], [y], [z]],
@@ -33,10 +36,55 @@ fn turned_box(axis: [f64; 3], angle: f64) -> OrientedBox {
     turned
 }
 
+/// Unit boxes under pseudo-random rotations about pseudo-random axes.
+fn rotated_boxes() -> impl Iterator<Item = OrientedBox> {
+    let mut seed = SEED;
+    // Deterministic values in [0.0, 1.0).
+    let mut next = move || {
+        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        (seed >> 11) as f64 / (1u64 << 53) as f64
+    };
+    (0..SAMPLES).map(move |_| {
+        let d = [2.0 * next() - 1.0, 2.0 * next() - 1.0, 2.0 * next() - 1.0];
+        let norm = d.iter().map(|v| v * v).sum::<f64>().sqrt();
+        turned_box(d.map(|v| v / norm), std::f64::consts::TAU * next())
+    })
+}
+
+/// Offset of the lowest-x corner of a rotated unit box from its center.
+fn lowest_corner(rotated: &OrientedBox) -> [f64; 3] {
+    let axes = rotated.axes.data;
+    std::array::from_fn(|row| {
+        (0..3)
+            .map(|col| -0.5 * axes[0][col].signum() * axes[row][col])
+            .sum()
+    })
+}
+
+/// Rotated unit boxes whose lowest-x corner lies `gap` beyond the face x = 0.5
+/// of the unit box, at its middle, so `gap` is the exact separation.
+/// A negative `gap` pushes that corner into the unit box.
+fn pairs(gap: f64) -> impl Iterator<Item = OrientedBox> {
+    rotated_boxes().map(move |mut right| {
+        let corner = lowest_corner(&right);
+        right.center = vec3(0.5 + gap - corner[0], -corner[1], -corner[2]);
+        right
+    })
+}
+
 #[test]
 fn a_quarter_turn_about_z_maps_x_onto_y() {
     let axes = turned_box([0.0, 0.0, 1.0], std::f64::consts::FRAC_PI_2)
         .axes
         .data;
     assert!((axes[1][0] - 1.0).abs() < 1e-15 && axes[0][0].abs() < 1e-15);
+}
+
+#[test]
+fn placed_corners_lie_at_the_gap_beyond_the_face() {
+    for right in pairs(1e-3) {
+        let corner = lowest_corner(&right);
+        let [x, y, z] = std::array::from_fn(|i| right.center.data[i][0] + corner[i]);
+        assert!((x - 0.501).abs() < 1e-15 && y.abs() < 1e-15 && z.abs() < 1e-15);
+    }
 }
