@@ -42,3 +42,23 @@ fn moved_and_removed_rows_are_matched_by_id() {
     assert_eq!(legend[0], (1, Inactive, Active));
     assert_eq!(legend[6..], [(7, Active, Inactive), (8, Inactive, Absent)]);
 }
+
+#[test]
+fn added_rows_follow_and_bad_ids_are_rejected() {
+    let cube = rows(&[]);
+    let ids = [1, 2, 3, 4, 5, 6];
+    let out = compare_snapshots(snap(&[9], &cube[..1]), snap(&ids, &cube)).unwrap();
+    let order: Vec<_> = out.legend.iter().map(|e| e.row_id).collect();
+    assert_eq!(order, [9, 1, 2, 3, 4, 5, 6]);
+    assert_eq!(
+        (out.legend[0].previous, out.legend[0].current),
+        (Inactive, Absent)
+    );
+    assert_eq!(out.legend[1].previous, Absent);
+    for bad in [&[1, 2, 3, 4, 5, 5][..], &ids[..5]] {
+        for (previous, current) in [(bad, &ids[..]), (&ids[..], bad)] {
+            let result = compare_snapshots(snap(previous, &cube), snap(current, &cube));
+            assert_eq!(result, Err(CompareError::RowIds));
+        }
+    }
+}
