@@ -238,6 +238,12 @@ impl<const V: usize, const F: usize> Polytope<V, F> {
         self.faces.get(..self.face_count).unwrap_or(&[])
     }
     /// Adds `point`, replacing the faces it sees. A refusal changes nothing.
+    ///
+    /// In exact arithmetic, a vertex of an accepted polytope lies above a face
+    /// plane by at most `(2 * sqrt(3) * 1e-12 + 32 * f64::EPSILON / s) * M`,
+    /// where `s` is the smallest corner sine of that face and `M` is the largest
+    /// absolute vertex coordinate. The first term is the height counted as zero,
+    /// the second the error of the stored normal.
     pub fn expand(&mut self, point: ColVec<3>) -> Result<(), PolytopeError> {
         if !finite_vec(&point) {
             return Err(PolytopeError::NonFiniteInput);
