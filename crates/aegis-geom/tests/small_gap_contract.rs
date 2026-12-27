@@ -1,6 +1,7 @@
 //! Supported minimum gap of the GJK distance query for rotated unit boxes.
+//! One sphere and box pair pins the distance excess of a small gap near the origin.
 
-use aegis_geom::{gjk_distance, GjkOutcome, OrientedBox};
+use aegis_geom::{gjk_distance, GjkOutcome, OrientedBox, Sphere};
 use aegis_linalg::{ColVec, Mat};
 use std::f64::consts::{FRAC_1_SQRT_2, PI};
 
@@ -226,4 +227,21 @@ fn overlapping_crossing_edges_are_never_separated() {
             panic!("overlap {gap:e} case {case}: separated at {distance:e}");
         });
     }
+}
+
+#[test]
+fn a_small_gap_at_the_origin_adds_an_excess_to_the_distance() {
+    let gap = 1.0 / 1_048_576.0;
+    let sphere = Sphere {
+        center: vec3(1.25, 1.5, 0.5),
+        radius: 1.25 - gap,
+    };
+    let outcome = gjk_distance(&sphere, &unit_box(), 64).unwrap();
+    let GjkOutcome::Separated { distance, .. } = outcome else {
+        panic!("{outcome:?}");
+    };
+    let excess = distance - gap;
+    assert!(excess > 1e-9 * gap, "{excess:e}");
+    assert!(excess <= 1e-3 * distance, "{excess:e}");
+    assert!(excess > 1e-10 && excess < 4e-10, "{excess:e}");
 }
