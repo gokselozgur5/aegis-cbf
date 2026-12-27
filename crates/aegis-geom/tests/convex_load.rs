@@ -129,11 +129,16 @@ fn measure<const N: usize>() {
         });
         assert_eq!((matched, heap), (SAMPLES, 0), "{N} vertices, gap {gap}");
     }
+    assert!(
+        most_calls <= N + 8,
+        "{N} vertices: {most_calls} support calls in one solve"
+    );
     let shape = hull::<N>(GAPS[0]);
     let mut faces = 0;
     let heap = allocations(|| faces = most_faces(black_box(&shape.vertices)));
     assert_eq!(heap, 0, "{N} vertices");
     assert!(faces <= FACES, "{N} vertices: {faces} faces");
+    assert_eq!(faces, 2 * N - 4, "{N} vertices: live faces");
     println!("{N} vertices: most support calls {most_calls}, most live faces {faces}");
 }
 
