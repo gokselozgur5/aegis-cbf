@@ -177,10 +177,11 @@ fn enumerate_vertices(halfspaces: &[HalfSpace]) -> Result<Vec<[f64; 3]>, ClipErr
 }
 
 fn gram_schmidt(halfspaces: &[HalfSpace]) -> Vec<[f64; 3]> {
-    let mut basis = Vec::new();
+    let mut basis: Vec<[f64; 3]> = Vec::new();
     for row in halfspaces {
         let mut vector = row.normal;
-        for axis in &basis {
+        // A second pass removes what rounding leaves along the earlier axes.
+        for axis in basis.iter().chain(&basis) {
             let projection = dot(vector, *axis);
             vector[0] -= projection * axis[0];
             vector[1] -= projection * axis[1];
@@ -190,6 +191,9 @@ fn gram_schmidt(halfspaces: &[HalfSpace]) -> Vec<[f64; 3]> {
         let scale = norm(row.normal);
         if length > RANK_TOL * scale {
             basis.push([vector[0] / length, vector[1] / length, vector[2] / length]);
+        }
+        if basis.len() == 3 {
+            break;
         }
     }
     basis
