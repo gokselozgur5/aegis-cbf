@@ -273,10 +273,15 @@ fn reduced_feasible_2d(rows: &[([f64; 2], f64)]) -> bool {
             }
             let t0 = (b1 * a2[1] - a1[1] * b2) / det;
             let t1 = (a1[0] * b2 - b1 * a2[0]) / det;
-            if rows
-                .iter()
-                .all(|(alpha, offset)| alpha[0] * t0 + alpha[1] * t1 - offset <= FEAS_TOL)
-            {
+            if !(t0.is_finite() && t1.is_finite()) {
+                continue;
+            }
+            // Rounding error of each row's residual grows with its own terms.
+            if rows.iter().all(|(alpha, offset)| {
+                let size = (alpha[0] * t0).abs() + (alpha[1] * t1).abs() + offset.abs();
+                let tol = FEAS_TOL.max(64.0 * f64::EPSILON * size);
+                alpha[0] * t0 + alpha[1] * t1 - offset <= tol
+            }) {
                 return true;
             }
         }
