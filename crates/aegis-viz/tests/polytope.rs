@@ -637,3 +637,15 @@ fn dependent_rows_do_not_give_a_corner() {
     assert_eq!(clipped.kind, VolumeKind::Empty);
     assert!(clipped.vertices.is_empty());
 }
+
+#[test]
+fn a_corner_of_nearly_opposite_coplanar_rows_is_not_empty() {
+    let rows = [
+        ([100000.0, 0.0, 0.0], -99694.0),
+        ([-200000.0, 400000.0, 0.0], -254775000000.0),
+        ([200002.0, -399998.0, 0.0], 254773726122.0),
+    ]
+    .map(|(normal, offset)| HalfSpace { normal, offset });
+    let clipped = clip_halfspaces(&rows).unwrap();
+    assert_eq!(clipped.kind, VolumeKind::Unbounded);
+}
