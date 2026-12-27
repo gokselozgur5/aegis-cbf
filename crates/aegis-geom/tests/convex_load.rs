@@ -150,7 +150,11 @@ fn measure<const N: usize>() {
     );
     let shape = hull::<N>(GAPS[0]);
     let mut faces = 0;
-    let heap = allocations(|| faces = most_faces(black_box(&shape.vertices)));
+    let heap = allocations(|| {
+        for _ in 0..SAMPLES {
+            faces = faces.max(most_faces(black_box(&shape.vertices)));
+        }
+    });
     assert_eq!(heap, 0, "{N} vertices");
     assert!(faces <= FACES, "{N} vertices: {faces} faces");
     assert_eq!(faces, 2 * N - 4, "{N} vertices: live faces");
