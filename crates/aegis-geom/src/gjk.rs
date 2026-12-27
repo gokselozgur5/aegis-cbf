@@ -1,4 +1,4 @@
-use crate::support::{dot, positive_sqrt, SupportError};
+use crate::support::{dot, positive_sqrt, require_direction, SupportError};
 use crate::witness::{minkowski_support, MinkowskiSupport, SupportWitnessMap};
 use crate::{reduce_simplex, ClosestFeature, Simplex, SimplexError};
 use aegis_linalg::{ColVec, Mat};
@@ -294,16 +294,24 @@ where
     Ok(GjkOutcome::Unresolved(GjkStop::IterationLimit))
 }
 
-/// State of repeated distance queries between identified shapes.
+/// Warm start state of repeated distance queries: the last separating direction.
 #[derive(Clone, Copy, Debug, Default)]
-pub struct GjkCache {}
+pub struct GjkCache {
+    entry: Option<(u64, u64, ColVec<3>)>,
+}
 
 impl GjkCache {
-    /// Like [`gjk_distance_with_touching`], for shapes with caller identities.
+    /// Like [`gjk_distance_with_touching`], starting from the direction of the
+    /// last separated result for the same `left` and `right` identities.
+    ///
+    /// The identities are chosen by the caller. The direction changes speed
+    /// only, so a shape may move under the same identity. A warm result other
+    /// than [`GjkOutcome::Separated`] is replaced by the cold one, so a warm
+    /// touching or unresolved pair costs up to two queries.
     ///
     /// # Errors
     ///
-    /// Those of [`gjk_distance_with_touching`].
+    /// Those of [`gjk_distance_with_touching`]. They clear the cache.
     pub fn distance<L, R>(
         &mut self,
         left: (u64, &L),
@@ -315,8 +323,35 @@ impl GjkCache {
         L: SupportWitnessMap,
         R: SupportWitnessMap,
     {
-        gjk_distance_with_touching(left.1, right.1, max_iter, touching)
+        let warm = match self.entry {
+            Some((a, b, start)) if a == left.0 && b == right.0 => {
+                Some(query_from(left.1, right.1, max_iter, touching, start))
+            }
+            _ => None,
+        };
+        let result = match warm {
+            Some(Ok(outcome @ GjkOutcome::Separated { .. })) => Ok(outcome),
+            _ => gjk_distance_with_touching(left.1, right.1, max_iter, touching),
+        };
+        self.entry = match result {
+            Ok(GjkOutcome::Separated {
+                left: from,
+                right: to,
+                ..
+            }) => direction(&from, &to).map(|start| (left.0, right.0, start)),
+            _ => None,
+        };
+        result
     }
+}
+
+/// Vector from `from` to `to`, when it can start a search.
+fn direction(from: &ColVec<3>, to: &ColVec<3>) -> Option<ColVec<3>> {
+    let mut towards = *to;
+    for ([value], [origin]) in towards.data.iter_mut().zip(&from.data) {
+        *value -= origin;
+    }
+    require_direction(&towards).ok().map(|()| towards)
 }
 
 /// Rounding allowance of a bound, per unit of the shapes' size, measured from
