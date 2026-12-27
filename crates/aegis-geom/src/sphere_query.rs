@@ -11,14 +11,18 @@ use crate::{Sphere, SupportError, SupportWitnessMap};
 /// `right` lies on `other`, and `left` lies on the sphere except in the case
 /// below. For an overlap, `left` is the point of the sphere farthest along the
 /// line from the center through `right`. When the center is inside `other` or
-/// within `touching` of it, or when it is within the radius and its exact
-/// distance is not available, `left` is the center up to rounding, and `right`
-/// is a point of `other` that need not be the nearest one.
+/// within `touching` of it, or when it is within the radius plus `touching` and
+/// its exact distance is not available, `left` is the center up to rounding,
+/// and `right` is a point of `other` that need not be the nearest one.
 ///
 /// A unit sphere at (1.25, 1.5, 0.5) or at (0.0, 2.5, 0.0) next to a unit box
 /// at the origin is separated here, where [`gjk_distance`](crate::gjk_distance)
-/// ends as [`GjkOutcome::Unresolved`]. Far from the origin the distance has the
-/// rounding error that the documentation of `gjk_distance` states.
+/// ends as [`GjkOutcome::Unresolved`]. The error bounds that the documentation
+/// of `gjk_distance` states apply to the distance from the center, which is the
+/// gap plus the radius.
+///
+/// The center query runs a second time when it ends without a distance, so up
+/// to twice `max_iter` support points are requested beyond the two initial ones.
 ///
 /// # Errors
 ///
