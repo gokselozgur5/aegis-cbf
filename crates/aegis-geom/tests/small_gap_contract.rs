@@ -245,3 +245,31 @@ fn a_small_gap_at_the_origin_adds_an_excess_to_the_distance() {
     assert!(excess <= 1e-3 * distance, "{excess:e}");
     assert!(excess > 1e-10 && excess < 4e-10, "{excess:e}");
 }
+
+/// Distances of the unit box and the sphere of the test above at `gap`,
+/// sphere first and box first.
+fn sphere_edge_distances(gap: f64) -> [f64; 2] {
+    let sphere = Sphere {
+        center: vec3(1.25, 1.5, 0.5),
+        radius: 1.25 - gap,
+    };
+    [
+        gjk_distance(&sphere, &unit_box(), 64),
+        gjk_distance(&unit_box(), &sphere, 64),
+    ]
+    .map(|outcome| match outcome.unwrap() {
+        GjkOutcome::Separated { distance, .. } => distance,
+        other => panic!("gap {gap:e}: {other:?}"),
+    })
+}
+
+/// Guards the doc of `gjk_distance`: "by at most 1e-3 of the distance".
+/// Update both together.
+#[test]
+fn the_excess_stays_within_the_cap_where_the_cap_decides() {
+    let gap = 1.0 / 4_194_304.0;
+    for distance in sphere_edge_distances(gap) {
+        let excess = distance - gap;
+        assert!(excess <= 1e-3 * distance, "{excess:e}");
+    }
+}
