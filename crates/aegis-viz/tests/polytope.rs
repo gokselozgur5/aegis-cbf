@@ -551,3 +551,30 @@ fn contradictory_rows_stay_empty_when_a_corner_overflows() {
         assert!(clipped.vertices.is_empty());
     }
 }
+
+#[test]
+fn a_far_point_does_not_hide_contradictory_rows() {
+    let mut rows = [
+        ([1.0, 0.0, 0.0], 0.0),
+        ([-1.0, 0.0, 0.0], -1.0),
+        ([0.0, 1.0, 0.0], 0.0),
+        ([0.0, 1.0, 1.0e-9], 1.0e6),
+    ]
+    .map(|(normal, offset)| HalfSpace { normal, offset })
+    .to_vec();
+    let far = [
+        ([0.0, -1.0, 0.0], 0.0),
+        ([0.0, 0.0, -1.0], 0.0),
+        ([0.0, 0.0, 1.0], 1.0e16),
+    ];
+    for extra in [&far[..0], &far[..]] {
+        rows.extend(
+            extra
+                .iter()
+                .map(|&(normal, offset)| HalfSpace { normal, offset }),
+        );
+        let clipped = clip_halfspaces(&rows).unwrap();
+        assert_eq!(clipped.kind, VolumeKind::Empty, "rows {}", rows.len());
+        assert!(clipped.vertices.is_empty());
+    }
+}
