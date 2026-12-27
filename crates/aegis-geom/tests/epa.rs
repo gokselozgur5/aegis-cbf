@@ -93,3 +93,18 @@ fn very_small_boxes_still_have_a_depth() {
         assert!((got - want).abs() < 1e-9, "{normal:?}");
     }
 }
+
+#[test]
+fn curved_pairs_end_either_penetrating_or_out_of_vertices() {
+    let sphere = |center, radius| Sphere { center, radius };
+    let big = sphere(vec3(0.0, 0.0, 0.0), 0.5);
+    let small = sphere(vec3(0.0, 0.5, 0.5), 0.25);
+    let outcome = epa_penetration::<64, 124, _, _>(&big, &small, 64).unwrap();
+    let EpaOutcome::Penetrating { depth, .. } = outcome else {
+        panic!("{outcome:?}");
+    };
+    assert!((depth - (0.75 - 0.5_f64.sqrt())).abs() < 1e-9, "{depth}");
+    let unit = |x| sphere(vec3(x, 0.0, 0.0), 1.0);
+    let outcome = epa_penetration::<64, 124, _, _>(&unit(0.0), &unit(1.0), 64);
+    bounds(outcome, EpaStop::Capacity);
+}
