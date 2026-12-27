@@ -93,3 +93,20 @@ fn seed(
     let d = best(&samples, |p| dot(&normal, &sub(p, &a)).map(f64::abs))?;
     Ok([a, b, c, d])
 }
+
+/// Distance and normal of the closest face; negative while the origin is outside.
+fn closest<const V: usize, const F: usize>(
+    body: &Polytope<V, F>,
+) -> Result<(f64, ColVec<3>), EpaError> {
+    let (mut d, mut normal) = (f64::INFINITY, Mat { data: [[0.0]; 3] });
+    for face in body.faces() {
+        let [first, ..] = face.vertices;
+        let vertex = body.vertices().get(first);
+        let vertex = vertex.ok_or(EpaError::Polytope(PolytopeError::VertexCapacity))?;
+        let distance = dot(&face.normal, vertex).map_err(EpaError::Support)?;
+        if distance < d {
+            (d, normal) = (distance, face.normal);
+        }
+    }
+    Ok((d, normal))
+}
