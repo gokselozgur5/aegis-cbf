@@ -146,3 +146,12 @@ fn about_2_percent_of_edge_contacts_are_unresolved() {
     println!("edge contact, axis aligned: {counts:?} of 4000");
     assert!(counts.iter().all(|c| (40..=120).contains(c)), "{counts:?}");
 }
+
+// Guards the end of the same sentence, update both together:
+// "and about 0.8 percent with the box rotated."
+#[test]
+fn about_0_8_percent_of_rotated_edge_contacts_are_unresolved() {
+    let counts = edge_contact_counts(true);
+    println!("edge contact, rotated: {counts:?} of 4000");
+    assert!(counts.iter().all(|c| (12..=56).contains(c)), "{counts:?}");
+}
