@@ -110,3 +110,50 @@ fn closest<const V: usize, const F: usize>(
     }
     Ok((d, normal))
 }
+
+/// Depth and normal by which `right` must move to leave `left`.
+///
+/// Curved shapes do not reach the tolerance with 64 vertices and end as
+/// [`EpaOutcome::Unresolved`].
+pub fn epa_penetration<const V: usize, const F: usize, L, R>(
+    left: &L,
+    right: &R,
+    _max_iter: usize,
+) -> Result<EpaOutcome, EpaError>
+where
+    L: SupportWitnessMap,
+    R: SupportWitnessMap,
+{
+    let support = |direction: &ColVec<3>| {
+        let pair = minkowski_support(left, right, direction).map_err(EpaError::Support)?;
+        Ok(pair.difference)
+    };
+    let body = match Polytope::<V, F>::from_tetrahedron(seed(support)?) {
+        Ok(body) => body,
+        Err(PolytopeError::DegenerateFace) => return Ok(EpaOutcome::NoVolume),
+        Err(error) => return Err(EpaError::Polytope(error)),
+    };
+    let (mut upper, mut best_normal) = (f64::INFINITY, Mat { data: [[0.0]; 3] });
+    loop {
+        let (d, normal) = closest(&body)?;
+        let w = support(&normal)?;
+        let h = dot(&normal, &w).map_err(EpaError::Support)?;
+        if h < 0.0 {
+            return Ok(EpaOutcome::Separated);
+        }
+        if h < upper {
+            (upper, best_normal) = (h, normal);
+        }
+        let size = positive_sqrt(dot(&w, &w).map_err(EpaError::Support)?);
+        if h - d <= 1e-9 * size.max(d.abs()) {
+            return Ok(EpaOutcome::Penetrating { depth: h, normal });
+        }
+        let stop = EpaStop::IterationLimit;
+        return Ok(EpaOutcome::Unresolved {
+            stop,
+            lower: d.max(0.0),
+            upper,
+            normal: best_normal,
+        });
+    }
+}
