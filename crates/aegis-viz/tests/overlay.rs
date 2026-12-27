@@ -175,3 +175,16 @@ fn rows_less_than_1530_apart_get_different_colors() {
     let high: Vec<u32> = (51_745_830..51_745_830 + 1530).collect();
     assert_eq!(color_count(&high), 1530);
 }
+
+#[test]
+fn a_later_shown_frame_stays_in_view_when_the_oldest_is_dropped() {
+    let [first, second, third] = exported();
+    let mut overlay = Overlay::new(NonZeroUsize::new(3).unwrap());
+    overlay.push(first);
+    overlay.push(second);
+    overlay.push(third.clone());
+    assert!(overlay.seek(2));
+    assert_eq!(overlay.shown(), Some(&third));
+    overlay.push(frame(0.3, &[], false));
+    assert_eq!(overlay.shown(), Some(&third));
+}
