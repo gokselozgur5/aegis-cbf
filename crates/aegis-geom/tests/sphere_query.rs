@@ -1,5 +1,5 @@
-use aegis_geom::{sphere_distance, GjkError, GjkOutcome};
-use aegis_geom::{OrientedBox, Sphere};
+use aegis_geom::{sphere_distance, GjkError, GjkOutcome, GjkStop};
+use aegis_geom::{OrientedBox, Sphere, SupportError};
 use aegis_linalg::{ColVec, Mat};
 
 fn vec3(data: [f64; 3]) -> ColVec<3> {
@@ -113,4 +113,22 @@ fn contact_and_overlap_are_touching() {
     }
     let inside = query([0.1, 0.0, 0.0], 0.05, 0.5).unwrap();
     assert!(matches!(inside, GjkOutcome::Touching { .. }), "{inside:?}");
+}
+
+#[test]
+fn iteration_limit_and_invalid_inputs_are_reported() {
+    let center = [1.25, 1.5, 0.5];
+    let sphere = Sphere {
+        center: vec3(center),
+        radius: 1.0,
+    };
+    let stopped = sphere_distance(&sphere, &cube(0.5), 0, 1e-9);
+    assert_eq!(stopped, Ok(GjkOutcome::Unresolved(GjkStop::IterationLimit)));
+    let negative = sphere_distance(&sphere, &cube(0.5), 64, -1.0);
+    assert_eq!(negative, Err(GjkError::InvalidTouching));
+    let refused = |error| Err(GjkError::Support(error));
+    assert_eq!(query(center, -1.0, 0.5), refused(SupportError::EmptyShape));
+    let non_finite = refused(SupportError::NonFiniteInput);
+    assert_eq!(query(center, f64::NAN, 0.5), non_finite);
+    assert_eq!(query([f64::NAN, 0.0, 0.0], -1.0, 0.5), non_finite);
 }
