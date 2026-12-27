@@ -1,7 +1,8 @@
 //! Measurements behind the counts stated in the doc comments of `GjkOutcome`.
 
 use aegis_geom::{
-    gjk_distance, gjk_distance_with_touching, GjkOutcome, GjkStop, OrientedBox, Sphere,
+    gjk_distance, gjk_distance_with_touching, sphere_distance, GjkOutcome, GjkStop, OrientedBox,
+    Sphere,
 };
 use aegis_linalg::{ColVec, Mat};
 
@@ -201,4 +202,35 @@ fn no_rotated_edge_query_is_unresolved() {
         println!("edge gap {gap}, rotated: {counts:?} of 4000");
         assert_eq!(counts, [0, 0], "gap {gap}");
     }
+}
+
+/// A sphere of radius half the center distance `d`, next to an edge of a
+/// rotated unit box.
+fn close_center_counts(d: f64) -> [usize; 2] {
+    let draw = move |next: &mut dyn FnMut() -> f64| {
+        let phi = next() * std::f64::consts::FRAC_PI_2;
+        let t = next() - 0.5;
+        let center = [0.5 + d * phi.cos(), 0.5 + d * phi.sin(), t];
+        ([0.5; 3], d / 2.0, center)
+    };
+    tally(true, draw, |boxed, ball, _| {
+        let outcome = sphere_distance(ball, boxed, 64, 1e-9).unwrap();
+        matches!(outcome, GjkOutcome::Unresolved(_))
+    })
+}
+
+// Guards the `sphere_distance` doc sentence, update both together:
+// "Next to an edge of a rotated unit box it was about 2 percent of the positions
+// at center distances from 1e-6 to 1e-4, and none of 4000 at 1e-2."
+#[test]
+fn about_2_percent_of_close_center_edge_queries_are_unresolved() {
+    for d in [1e-6, 1e-5, 1e-4] {
+        let counts = close_center_counts(d);
+        println!("close center {d}, rotated edge: {counts:?} of 4000");
+        assert!(
+            counts.iter().all(|c| (20..=200).contains(c)),
+            "{d}: {counts:?}"
+        );
+    }
+    assert_eq!(close_center_counts(1e-2), [0, 0]);
 }
