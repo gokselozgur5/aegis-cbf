@@ -5,10 +5,15 @@ use crate::{Sphere, SupportError, SupportWitnessMap};
 /// Computes the distance between a sphere and a convex shape from a query of
 /// the sphere center against `other`, minus the radius.
 ///
-/// `left` lies on the sphere and `right` on `other`. A gap at or below
-/// `touching`, an overlap and a center inside `other` are reported as
-/// [`GjkOutcome::Touching`]. For an overlap, `left` is the point of the sphere
-/// farthest along the line from the center through `right`.
+/// A gap at or below `touching`, an overlap and a center inside `other` are
+/// reported as [`GjkOutcome::Touching`].
+///
+/// `right` lies on `other`, and `left` lies on the sphere except in the case
+/// below. For an overlap, `left` is the point of the sphere farthest along the
+/// line from the center through `right`. When the center is inside `other` or
+/// within `touching` of it, or when it is within the radius and its exact
+/// distance is not available, `left` is the center up to rounding, and `right`
+/// is a point of `other` that need not be the nearest one.
 ///
 /// A unit sphere at (1.25, 1.5, 0.5) or at (0.0, 2.5, 0.0) next to a unit box
 /// at the origin is separated here, where [`gjk_distance`](crate::gjk_distance)
@@ -42,7 +47,12 @@ where
         center,
         radius: 0.0,
     };
-    let outcome = gjk_distance_with_touching(&core, other, max_iter, touching)?;
+    let mut outcome = gjk_distance_with_touching(&core, other, max_iter, touching)?;
+    // A center within the radius of `other` is an overlap, even where its exact
+    // distance is not available.
+    if matches!(outcome, GjkOutcome::Unresolved(_)) && radius > touching {
+        outcome = gjk_distance_with_touching(&core, other, max_iter, radius)?;
+    }
     let GjkOutcome::Separated {
         distance, right, ..
     } = outcome
