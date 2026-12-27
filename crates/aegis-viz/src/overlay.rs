@@ -6,6 +6,10 @@ use crate::Selection;
 /// One exported step of a transition sequence.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Frame {
+    /// The replay time of the step.
+    ///
+    /// Callers who need every run reachable by time through
+    /// [`inspect`](crate::inspect) must keep it increasing across a reset.
     pub time: f64,
     pub active_row_ids: Vec<u32>,
     /// Set on the first frame that follows a reset.
