@@ -132,16 +132,16 @@ fn solve3(rows: [HalfSpace; 3]) -> Option<[f64; 3]> {
 }
 
 // Rounding error grows with the coordinates of a solved point, over all axes.
-fn rounding_tol(base: f64, points: &[[f64; 3]]) -> f64 {
+fn rounding_tol(base: f64, ulps: f64, points: &[[f64; 3]]) -> f64 {
     let size = points
         .iter()
         .flatten()
         .fold(0.0_f64, |max, value| max.max(value.abs()));
-    base.max(16.0 * f64::EPSILON * size)
+    base.max(ulps * f64::EPSILON * size)
 }
 
 fn point_is_feasible(point: [f64; 3], halfspaces: &[HalfSpace]) -> bool {
-    let tol = rounding_tol(FEAS_TOL, &[point]);
+    let tol = rounding_tol(FEAS_TOL, 16.0, &[point]);
     halfspaces
         .iter()
         .all(|row| dot(row.normal, point) - row.offset <= tol)
@@ -149,7 +149,9 @@ fn point_is_feasible(point: [f64; 3], halfspaces: &[HalfSpace]) -> bool {
 
 fn same_vertex(left: [f64; 3], right: [f64; 3]) -> bool {
     // Only corners closer than their rounding error are one vertex.
-    let tol = rounding_tol(MERGE_TOL, &[left, right]);
+    // Solving amplifies that error when the planes are nearly dependent,
+    // so the merge distance is wider than the residual tolerance.
+    let tol = rounding_tol(MERGE_TOL, 512.0, &[left, right]);
     (0..3).all(|axis| (left[axis] - right[axis]).abs() <= tol)
 }
 
@@ -332,7 +334,7 @@ fn affine_rank(vertices: &[[f64; 3]]) -> usize {
             vector[2] -= projection * axis[2];
         }
         let length = norm(vector);
-        if length > rounding_tol(PLANE_TOL, &[origin, *vertex]) {
+        if length > rounding_tol(PLANE_TOL, 16.0, &[origin, *vertex]) {
             basis.push([vector[0] / length, vector[1] / length, vector[2] / length]);
         }
         if basis.len() == 3 {
@@ -348,7 +350,7 @@ fn supporting_faces(halfspaces: &[HalfSpace], vertices: &[[f64; 3]]) -> Vec<Face
         let mut vertex_indices = Vec::new();
         for (index, vertex) in vertices.iter().enumerate() {
             let residual = dot(row.normal, *vertex) - row.offset;
-            if residual.abs() <= rounding_tol(PLANE_TOL, &[*vertex]) {
+            if residual.abs() <= rounding_tol(PLANE_TOL, 16.0, &[*vertex]) {
                 vertex_indices.push(index);
             }
         }
