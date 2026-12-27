@@ -13,3 +13,7 @@ pub use slice::{slice_plane, PlaneSlice};
 mod selection;
 
 pub use selection::Selection;
+
+mod overlay;
+
+pub use overlay::{Frame, Overlay};
