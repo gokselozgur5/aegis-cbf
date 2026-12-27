@@ -11,6 +11,8 @@ const SEPARATED_AT_1E_3: usize = 2000;
 /// Every sampled pair at or above this gap is separated. It equals the limit
 /// named in the doc comment of `GjkOutcome::Unresolved`: "Gaps below about 1e-6".
 const SUPPORTED_MINIMUM_GAP: f64 = 1e-6;
+/// Gaps between the supported minimum and 1e-3. #317 failed at both.
+const MIDDLE_GAPS: [f64; 2] = [1e-4, 1e-5];
 
 fn vec3(x: f64, y: f64, z: f64) -> ColVec<3> {
     Mat {
@@ -180,6 +182,19 @@ fn every_corner_pair_at_the_supported_minimum_gap_is_separated() {
         assert!((distance - gap).abs() < 1e-12, "case {case}: {distance:e}");
     });
     assert_eq!(separated, SAMPLES);
+}
+
+#[test]
+fn every_corner_pair_at_the_middle_gaps_is_separated() {
+    for gap in MIDDLE_GAPS {
+        let [separated, _, _] = tally("corner", gap, pairs(gap), |case, distance| {
+            assert!(
+                (distance - gap).abs() < 1e-12,
+                "gap {gap:e} case {case}: {distance:e}"
+            );
+        });
+        assert_eq!(separated, SAMPLES, "gap {gap:e}");
+    }
 }
 
 #[test]
