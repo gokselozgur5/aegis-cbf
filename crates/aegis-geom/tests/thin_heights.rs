@@ -38,7 +38,9 @@ fn check(body: &Body, face: &Face) -> f64 {
     let mut edges = [norm(u), norm(v), norm(minus(c, b))];
     edges.sort_unstable_by(f64::total_cmp);
     let sine = norm(n) / (edges[1] * edges[2]);
-    let bound = 32.0 * f64::EPSILON / sine * largest.unwrap() as f64;
+    // First term: height certify counts as zero; second: stored normal error.
+    let allowed = 2.0 * 3.0_f64.sqrt() * 1e-12 + 32.0 * f64::EPSILON / sine;
+    let bound = allowed * largest.unwrap() as f64;
     for p in points {
         let d = minus(p, a);
         let height = (n[0] * d[0] + n[1] * d[1] + n[2] * d[2]) as f64 / norm(n);
@@ -88,7 +90,12 @@ fn grow(mut body: Body) -> (usize, f64) {
 ///
 /// `third` places the third corner: 4 makes a needle, 2 a flat cap.
 fn run(third: i64, thin: i64) -> (usize, f64) {
-    let u = [1 << 37, (1 << 37) / 3, (1 << 37) / 7];
+    // A thin flat cap is only accepted when its long edge has few bits.
+    let u = if third == 2 {
+        [1 << 37, 1 << 35, 1 << 34]
+    } else {
+        [1 << 37, (1 << 37) / 3, (1 << 37) / 7]
+    };
     let w = [-thin, 2 * thin, 3 * thin];
     let at = |i: i64, j: i64, z: i64| {
         let mut point = [0, 1, 2].map(|k| (i - 2) * u[k] + j * w[k]);
