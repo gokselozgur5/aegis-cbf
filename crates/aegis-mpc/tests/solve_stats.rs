@@ -159,13 +159,15 @@ fn trajectory_reports_work_counts_and_residuals() {
         (iterations[STEPS / 2 - 1] + iterations[STEPS / 2]) as f64 / 2.0,
         iterations[STEPS - 1]
     );
-    let search = budgets.map(|budget| budget.0);
-    let phase_one = budgets.map(|budget| budget.1);
+    let mut search = budgets.map(|budget| budget.0);
+    let mut phase_one = budgets.map(|budget| budget.1);
+    search.sort_unstable();
+    phase_one.sort_unstable();
     println!(
-        "check smallest budgets: search min {:?} max {:?}, phase one min {:?} max {:?}",
-        search.iter().min(),
-        search.iter().max(),
-        phase_one.iter().min(),
-        phase_one.iter().max()
+        "check smallest budgets: search min {} max {}, phase one min {} max {}",
+        search[0],
+        search[STEPS - 1],
+        phase_one[0],
+        phase_one[STEPS - 1]
     );
 }
