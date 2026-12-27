@@ -1,4 +1,5 @@
-use aegis_geom::{sphere_distance, GjkOutcome, OrientedBox, Sphere};
+use aegis_geom::{sphere_distance, GjkError, GjkOutcome};
+use aegis_geom::{OrientedBox, Sphere};
 use aegis_linalg::{ColVec, Mat};
 
 fn vec3(data: [f64; 3]) -> ColVec<3> {
@@ -42,4 +43,36 @@ fn edge_end_placement_is_separated_with_witnesses_on_both_shapes() {
     assert!((distance - 0.25).abs() <= 1e-12, "{distance}");
     close(left, [0.65, 0.7, 0.5], 1e-12);
     close(right, [0.5; 3], 1e-12);
+}
+
+fn query(center: [f64; 3], radius: f64, half: f64) -> Result<GjkOutcome, GjkError> {
+    let center = vec3(center);
+    sphere_distance(&Sphere { center, radius }, &cube(half), 64, 1e-9)
+}
+
+#[test]
+fn separated_pairs_report_the_gap_beyond_the_radius() {
+    for (center, radius, gap, left, right) in [
+        ([0.0, 2.5, 0.0], 1.0, 1.0, [0.0, 1.5, 0.0], [0.0, 0.5, 0.0]),
+        (
+            [1.25, 1.5, 0.0],
+            1.24,
+            0.01,
+            [0.506, 0.508, 0.0],
+            [0.5, 0.5, 0.0],
+        ),
+    ] {
+        let outcome = query(center, radius, 0.5).unwrap();
+        let GjkOutcome::Separated {
+            distance,
+            left: a,
+            right: b,
+        } = outcome
+        else {
+            panic!("expected a separated pair: {outcome:?}");
+        };
+        assert!((distance - gap).abs() <= 1e-12, "{distance}");
+        close(a, left, 1e-12);
+        close(b, right, 1e-12);
+    }
 }
