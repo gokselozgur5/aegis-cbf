@@ -165,3 +165,25 @@ fn exhausted_penetration_asks_fourteen_seeds_and_one_step() {
     );
     assert_stopped(penetrate::<4, 4, _, _>(left, right, 64), EpaStop::Capacity);
 }
+
+#[test]
+fn nearly_touching_boxes_penetrate_within_the_support_budget() {
+    let right = unit_box(1.0 - 1e-12);
+    let (outcome, calls) = penetrate::<64, 124, _, _>(unit_box(0.0), right, 64);
+    assert!(
+        matches!(outcome, EpaOutcome::Penetrating { depth, .. }
+            if (depth - 1e-12).abs() <= 1e-14)
+            && calls.0.max(calls.1) <= 14 + 64 + 1,
+        "overlap 1e-12: {calls:?} calls, {outcome:?}"
+    );
+}
+
+#[test]
+fn flat_boxes_stop_after_the_seed_requests() {
+    let flat = OrientedBox {
+        half_extents: [0.5, 0.5, 0.0],
+        ..unit_box(0.0)
+    };
+    let result = penetrate::<64, 124, _, _>(flat, flat, 64);
+    assert_eq!(result, (EpaOutcome::NoVolume, (14, 14)));
+}
