@@ -100,6 +100,11 @@ impl Overlay {
         segments
     }
 
+    /// The shown frame, which is the one `highlights()` reads.
+    pub fn shown(&self) -> Option<&Frame> {
+        self.frames.get(self.shown).map(|(_, frame)| frame)
+    }
+
     /// The active rows of the shown frame only, each with its color.
     pub fn highlights(&self) -> impl Iterator<Item = (u32, [u8; 3])> + '_ {
         let shown = self.frames.get(self.shown).into_iter();
