@@ -354,3 +354,23 @@ fn nearly_parallel_rows_keep_the_basis_orthogonal() {
     ]);
     assert_eq!(clip_halfspaces(&flat).unwrap().kind, VolumeKind::Unbounded);
 }
+
+#[test]
+fn corners_are_listed_once_at_large_coordinates() {
+    for size in [1.0, 10_000.0, 30_000.0, 100_000.0, 1_000_000.0] {
+        for normal in [[0.0, 1.0, 2.0], [0.0, 1.0, 3.0]] {
+            let mut rows = unit_cube().to_vec();
+            for row in &mut rows {
+                row.offset *= size;
+            }
+            rows.push(HalfSpace {
+                normal,
+                offset: size,
+            });
+            let cut = clip_halfspaces(&rows).unwrap();
+            assert_eq!(cut.kind, VolumeKind::Bounded, "size {size} {normal:?}");
+            let counts = (cut.vertices.len(), cut.faces.len());
+            assert_eq!(counts, (6, 5), "size {size} {normal:?}");
+        }
+    }
+}
