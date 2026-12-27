@@ -47,15 +47,19 @@ fn each_step_of_the_trace_has_the_expected_face_count() {
     assert_eq!(counts, [6, 7, 7, 6, 6]);
 }
 
+fn frame_of(step: &Step) -> Frame {
+    Frame {
+        time: step.time,
+        active_row_ids: step.active.to_vec(),
+        after_reset: step.after_reset,
+        position: step.position,
+    }
+}
+
 fn replay(trace: &[Step]) -> Overlay {
     let mut overlay = Overlay::new(NonZeroUsize::new(trace.len()).unwrap());
     for step in trace {
-        overlay.push(Frame {
-            time: step.time,
-            active_row_ids: step.active.to_vec(),
-            after_reset: step.after_reset,
-            position: step.position,
-        });
+        overlay.push(frame_of(step));
     }
     overlay
 }
@@ -97,15 +101,29 @@ fn digest(trace: &[Step]) -> u64 {
     hasher.finish()
 }
 
+fn frame_digest<'a>(frames: impl Iterator<Item = &'a Frame>) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    for frame in frames {
+        frame.time.to_bits().hash(&mut hasher);
+        frame.position.map(f64::to_bits).hash(&mut hasher);
+        frame.active_row_ids.hash(&mut hasher);
+        frame.after_reset.hash(&mut hasher);
+    }
+    hasher.finish()
+}
+
 #[test]
 fn playback_leaves_the_trace_unchanged() {
     let before = digest(&TRACE);
+    let pushed: Vec<Frame> = TRACE.iter().map(frame_of).collect();
+    let expected = frame_digest(pushed.iter());
     let mut overlay = replay(&TRACE);
     for (index, step) in TRACE.iter().enumerate().rev() {
         assert!(overlay.seek(index));
         clip_halfspaces(step.rows).unwrap();
     }
     assert_eq!(digest(&TRACE), before);
+    assert_eq!(frame_digest(overlay.frames()), expected);
 
     let mut changed = TRACE;
     changed[2].position[1] = f64::from_bits(changed[2].position[1].to_bits() ^ 1);
