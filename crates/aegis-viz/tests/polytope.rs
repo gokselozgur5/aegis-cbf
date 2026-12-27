@@ -736,3 +736,15 @@ fn dependent_normals_with_a_nearly_parallel_pair_are_not_empty() {
     let clipped = clip_halfspaces(&rows).unwrap();
     assert_eq!(clipped.kind, VolumeKind::Unbounded);
 }
+
+#[test]
+fn dependent_normals_that_elimination_still_solves_are_not_empty() {
+    let rows = [
+        ([299999.0, 300000.0, -1.0], 1200096.0),
+        ([300001.0, 300002.0, -4.0], 1200098.0),
+        ([-1.0, 0.0, 449999.0], 900096.0),
+    ]
+    .map(|(normal, offset)| HalfSpace { normal, offset });
+    let clipped = clip_halfspaces(&rows).unwrap();
+    assert_eq!(clipped.kind, VolumeKind::Unbounded);
+}
