@@ -131,10 +131,20 @@ fn solve3(rows: [HalfSpace; 3]) -> Option<[f64; 3]> {
     Some(canon_point([matrix[0][3], matrix[1][3], matrix[2][3]]))
 }
 
+// Rounding error grows with the coordinates of a solved point, over all axes.
+fn rounding_tol(base: f64, points: &[[f64; 3]]) -> f64 {
+    let size = points
+        .iter()
+        .flatten()
+        .fold(0.0_f64, |max, value| max.max(value.abs()));
+    base.max(16.0 * f64::EPSILON * size)
+}
+
 fn point_is_feasible(point: [f64; 3], halfspaces: &[HalfSpace]) -> bool {
+    let tol = rounding_tol(FEAS_TOL, &[point]);
     halfspaces
         .iter()
-        .all(|row| dot(row.normal, point) - row.offset <= FEAS_TOL)
+        .all(|row| dot(row.normal, point) - row.offset <= tol)
 }
 
 fn same_vertex(left: [f64; 3], right: [f64; 3]) -> bool {
