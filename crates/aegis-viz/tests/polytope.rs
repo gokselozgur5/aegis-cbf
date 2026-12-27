@@ -764,3 +764,20 @@ fn a_corner_with_a_rounding_error_above_the_merge_cap_is_listed_once() {
     assert_eq!(clipped.kind, VolumeKind::Bounded);
     assert_eq!(clipped.vertices.len(), 5);
 }
+
+#[test]
+fn corners_of_a_thin_slab_with_nearly_parallel_planes_stay_distinct() {
+    let rows = [
+        ([44053.0, 32613.0, 1.0], 1076758.0),
+        ([44054.0, 32609.0, 3.0], 1076794.0),
+        ([44054.0, 32612.0, 1.0], 1076772.0),
+        ([-1.0, 0.0, 0.0], -17.0),
+        ([0.0, -1.0, 0.0], -6.0),
+        ([0.0, 0.0, -10000.0], -199999.0),
+        ([0.0, 0.0, 10000.0], 200004.0),
+    ]
+    .map(|(normal, offset)| HalfSpace { normal, offset });
+    let clipped = clip_halfspaces(&rows).unwrap();
+    assert_eq!(clipped.kind, VolumeKind::Bounded);
+    assert_eq!(clipped.vertices.len(), 9);
+}
