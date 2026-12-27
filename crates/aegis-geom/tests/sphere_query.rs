@@ -191,3 +191,10 @@ fn radius_far_above_the_separation_keeps_finite_witnesses() {
     assert!((x / -1e308 - 1.0).abs() <= 1e-12, "{left:?}");
     assert!(y.abs() <= 1e296 && z.abs() <= 1e296, "{left:?}");
 }
+
+#[test]
+fn overflowing_left_witness_is_a_non_finite_result() {
+    let outcome = query([1.3, 0.2, 0.0], f64::MAX, 0.5);
+    let error = GjkError::Support(SupportError::NonFiniteResult);
+    assert_eq!(outcome, Err(error));
+}
