@@ -85,6 +85,24 @@ fn bounds_cover_only_a_bounded_volume() {
 }
 
 #[test]
+fn bounds_are_componentwise_over_all_vertices() {
+    let row = |normal, offset| HalfSpace { normal, offset };
+    let rows = [
+        row([-1.0, 0.0, 0.0], 0.0),
+        row([0.0, -1.0, 0.0], 0.0),
+        row([0.0, 0.0, -1.0], 0.0),
+        row([1.0, 1.0, 1.0], 1.0),
+    ];
+    let found = inspect(&history(), 0.0, VIEW, |_| &rows).unwrap();
+    let corners = found.bounds.expect("the tetrahedron is bounded");
+    for (corner, expected) in corners.iter().zip([[0.0; 3], [1.0; 3]]) {
+        for (value, want) in corner.iter().zip(expected) {
+            assert!((value - want).abs() < 1e-9, "{corners:?}");
+        }
+    }
+}
+
+#[test]
 fn rejects_bad_requests() {
     let overlay = history();
     let rows = cube(1.0);
