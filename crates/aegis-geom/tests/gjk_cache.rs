@@ -102,3 +102,29 @@ fn non_finite_center_returns_the_cold_error_and_clears_the_cache() {
     assert!(query(&broken).0.is_err());
     assert_eq!(query(&right), cold);
 }
+
+/// One cached query under left identity 1: its outcome and its request count.
+fn counted_query(
+    cache: &mut GjkCache,
+    left: &Counted<Sphere>,
+    right_id: u64,
+    right: &Counted<Sphere>,
+) -> (GjkOutcome, usize) {
+    left.1.set(0);
+    right.1.set(0);
+    let outcome = cache.distance((1, left), (right_id, right), 64, 1e-9);
+    (outcome.expect("finite spheres"), left.1.get())
+}
+
+#[test]
+fn changed_left_identity_starts_cold() {
+    let left = sphere(vec3(0.0, 0.0, 0.0));
+    let right = sphere(vec3(3.0, 4.0, 0.0));
+    let mut cache = GjkCache::default();
+    let (_, cold) = counted_query(&mut cache, &left, 2, &right);
+    left.1.set(0);
+    right.1.set(0);
+    let outcome = cache.distance((3, &left), (2, &right), 64, 1e-9);
+    assert!(matches!(outcome, Ok(GjkOutcome::Separated { .. })));
+    assert_eq!((left.1.get(), right.1.get()), (cold, cold));
+}
