@@ -126,7 +126,10 @@ fn sphere_pairs_at_small_gaps_resolve_within_128_iterations() {
         seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
         2.0 * ((seed >> 11) as f64 / (1u64 << 53) as f64) - 1.0
     };
-    for gap in [1e-3, 1e-5] {
+    // Guards the `GjkOutcome::Unresolved` doc sentence, update both together:
+    // "of 2000 unit sphere pairs per gap, about 15 at a gap of 1e-3 and about
+    // 140 at 1e-5 need more than 64 iterations, and all resolve with 128".
+    for (gap, documented) in [(1e-3, 10..=20), (1e-5, 110..=170)] {
         let mut limited = 0;
         for case in 0..2000 {
             let d = [component(), component(), component()];
@@ -146,7 +149,8 @@ fn sphere_pairs_at_small_gaps_resolve_within_128_iterations() {
                 "case {case}: {distance}"
             );
         }
-        assert!(limited > 0, "gap {gap}");
+        println!("gap {gap}: {limited} of 2000 limited at 64");
+        assert!(documented.contains(&limited), "gap {gap}: {limited}");
     }
 }
 
