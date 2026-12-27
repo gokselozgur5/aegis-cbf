@@ -1,6 +1,7 @@
 use aegis_geom::{epa_penetration, EpaOutcome, OrientedBox};
 use aegis_linalg::{ColVec, Mat};
 
+const STEP: f64 = 1e-6;
 const UPRIGHT: [[f64; 3]; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
 
 fn cube([x, y, z]: [f64; 3], axes: [[f64; 3]; 3]) -> OrientedBox {
@@ -21,6 +22,28 @@ fn contact(left: &OrientedBox, right: &OrientedBox) -> (f64, ColVec<3>) {
     (depth, normal)
 }
 
+fn shifted_depth(left: &OrientedBox, right: &OrientedBox, axis: usize, step: f64) -> f64 {
+    let mut moved = *right;
+    if let Some([value]) = moved.center.data.get_mut(axis) {
+        *value += step;
+    }
+    contact(left, &moved).0
+}
+
+/// Central difference of the depth with respect to the centre of `right`.
+fn gradient(left: &OrientedBox, right: &OrientedBox) -> [f64; 3] {
+    core::array::from_fn(|axis| {
+        let shifted = |step| shifted_depth(left, right, axis, step);
+        (shifted(STEP) - shifted(-STEP)) / (2.0 * STEP)
+    })
+}
+
+/// Moving `right` along the normal lowers the depth, so `n = -gradient`.
+fn agrees(normal: [f64; 3], gradient: [f64; 3]) -> bool {
+    let mut pairs = normal.iter().zip(gradient);
+    pairs.all(|(n, g)| (n + g).abs() < 1e-5)
+}
+
 fn check(right: OrientedBox, expected_depth: f64, expected: [f64; 3]) {
     let left = cube([0.0; 3], UPRIGHT);
     let (depth, normal) = contact(&left, &right);
@@ -29,6 +52,10 @@ fn check(right: OrientedBox, expected_depth: f64, expected: [f64; 3]) {
     for (got, want) in normal.iter().zip(expected) {
         assert!((got - want).abs() < 1e-9, "{right:?}: {normal:?}");
     }
+    let slope = gradient(&left, &right);
+    assert!(agrees(normal, slope), "{right:?}: {normal:?} {slope:?}");
+    let flipped = normal.map(|value| -value);
+    assert!(!agrees(flipped, slope), "{right:?}: {flipped:?} {slope:?}");
 }
 
 #[test]
