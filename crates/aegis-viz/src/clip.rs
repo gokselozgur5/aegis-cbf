@@ -369,7 +369,7 @@ fn has_solvable_triple(halfspaces: &[HalfSpace]) -> bool {
     (0..count).any(|i| {
         ((i + 1)..count).any(|j| {
             ((j + 1)..count)
-                .any(|k| solve3([halfspaces[i], halfspaces[j], halfspaces[k]]).is_some())
+                .any(|k| solve_corner([halfspaces[i], halfspaces[j], halfspaces[k]]).is_some())
         })
     })
 }
