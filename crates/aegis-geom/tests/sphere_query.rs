@@ -132,3 +132,17 @@ fn iteration_limit_and_invalid_inputs_are_reported() {
     assert_eq!(query(center, f64::NAN, 0.5), non_finite);
     assert_eq!(query([f64::NAN, 0.0, 0.0], -1.0, 0.5), non_finite);
 }
+
+#[test]
+fn overlap_with_the_center_close_to_a_face_is_touching() {
+    for (center, radius) in [([0.5000001, 0.1, 0.2], 1.0), ([0.50000001, 0.1, 0.2], 0.4)] {
+        let outcome = query(center, radius, 0.5).unwrap();
+        assert!(
+            matches!(outcome, GjkOutcome::Touching { .. }),
+            "{outcome:?}"
+        );
+    }
+    let apart = query([0.5000001, 0.1, 0.2], 1e-8, 0.5);
+    let unresolved = GjkOutcome::Unresolved(GjkStop::DuplicateSupport);
+    assert_eq!(apart, Ok(unresolved));
+}
