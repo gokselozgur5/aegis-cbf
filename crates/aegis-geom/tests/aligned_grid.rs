@@ -29,6 +29,8 @@ fn away_sq(point: [f64; 3]) -> f64 {
 fn round_position_spheres_stay_on_the_safe_side() {
     let cube = unit_box();
     let steps = || (-8..=8).map(|n| 0.25 * f64::from(n));
+    // Unresolved pairs that are apart, box first and sphere first.
+    let mut unresolved = [0_usize; 2];
     for radius in [0.25, 0.5, 1.0] {
         for (x, y, z) in
             steps().flat_map(|x| steps().flat_map(move |y| steps().map(move |z| (x, y, z))))
@@ -50,7 +52,30 @@ fn round_position_spheres_stay_on_the_safe_side() {
                     let touching = matches!(outcome, GjkOutcome::Touching { .. });
                     assert!(touching, "{input}: {outcome:?}");
                 }
+                if reference <= radius * radius {
+                    continue;
+                }
+                match outcome {
+                    GjkOutcome::Touching { .. } => panic!("{input}: {outcome:?}"),
+                    GjkOutcome::Separated { distance, .. } => {
+                        let exact = reference.sqrt() - radius;
+                        assert!(
+                            distance - exact <= 1e-9 * distance + 1e-12
+                                && exact - distance <= 1e-12,
+                            "{input}: distance {distance}, exact {exact}"
+                        );
+                    }
+                    GjkOutcome::Unresolved(_) => {
+                        unresolved[usize::from(order == "sphere first")] += 1;
+                    }
+                }
             }
         }
     }
+    let [box_first, sphere_first] = unresolved;
+    println!("unresolved apart: box first {box_first}, sphere first {sphere_first}");
+    assert!(
+        box_first <= 700 && sphere_first <= 700,
+        "unresolved apart: box first {box_first}, sphere first {sphere_first}"
+    );
 }
