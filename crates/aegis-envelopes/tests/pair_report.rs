@@ -92,3 +92,15 @@ fn names_the_body_that_carries_non_finite_input() {
         Err(PairReportError::Share(ShareError::NegativeWeight))
     );
 }
+
+#[test]
+fn accepts_a_consistent_pair_at_large_separation() {
+    let mut other = body(2, 0.0, 0.0);
+    other.weight = 2.0;
+    let mut wide = config();
+    wide.radius = 1.0;
+    let zero = Some([0.0; 3]);
+    let pair = evaluate_pair(body(1, 123_456.7, 0.0), other, zero, zero, wide).unwrap();
+    assert!(pair.direct > 0.0);
+    assert_eq!(pair.flag, PairFlag::Consistent);
+}
