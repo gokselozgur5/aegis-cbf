@@ -7,6 +7,9 @@ const SEED: u64 = 55;
 const SAMPLES: usize = 2000;
 /// Pairs reported as separated at a gap of 1e-3.
 const SEPARATED_AT_1E_3: usize = 2000;
+/// Every sampled pair at or above this gap is separated. It equals the limit
+/// named in the doc comment of `GjkOutcome::Unresolved`: "Gaps below about 1e-6".
+const SUPPORTED_MINIMUM_GAP: f64 = 1e-6;
 
 fn vec3(x: f64, y: f64, z: f64) -> ColVec<3> {
     Mat {
@@ -119,7 +122,7 @@ fn gaps_below_the_supported_minimum_never_give_a_wrong_distance() {
     for gap in [1e-6, 1e-8] {
         let [_, touching, _] = tally(gap, |case, distance| {
             assert!(
-                (distance - gap).abs() < 1e-9,
+                (distance - gap).abs() < 1e-12,
                 "gap {gap:e} case {case}: {distance:e}"
             );
         });
@@ -143,4 +146,13 @@ fn every_pair_at_a_gap_of_1e_3_is_separated() {
         assert!((distance - gap).abs() < 1e-9, "case {case}: {distance:e}");
     });
     assert_eq!(separated, SEPARATED_AT_1E_3);
+}
+
+#[test]
+fn every_corner_pair_at_the_supported_minimum_gap_is_separated() {
+    let gap = SUPPORTED_MINIMUM_GAP;
+    let [separated, _, _] = tally(gap, |case, distance| {
+        assert!((distance - gap).abs() < 1e-12, "case {case}: {distance:e}");
+    });
+    assert_eq!(separated, SAMPLES);
 }
