@@ -3,6 +3,7 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+mod epa;
 mod gjk;
 mod polytope;
 mod simplex;
@@ -10,6 +11,7 @@ mod sphere_query;
 mod support;
 mod witness;
 
+pub use epa::{EpaError, EpaOutcome, EpaStop};
 pub use gjk::{gjk_distance, gjk_distance_bound, gjk_distance_with_touching, DistanceBound};
 pub use gjk::{GjkCache, GjkError, GjkOutcome, GjkStop};
 pub use polytope::{order_horizon, Face, Polytope, PolytopeError};
