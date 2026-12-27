@@ -113,6 +113,19 @@ fn placed_corners_lie_at_the_gap_beyond_the_face() {
 }
 
 #[test]
+fn gaps_below_the_supported_minimum_never_give_a_wrong_distance() {
+    for gap in [1e-6, 1e-8] {
+        let [_, touching, _] = tally(gap, |case, distance| {
+            assert!(
+                (distance - gap).abs() < 1e-9,
+                "gap {gap:e} case {case}: {distance:e}"
+            );
+        });
+        assert_eq!(touching, 0, "gap {gap:e}");
+    }
+}
+
+#[test]
 fn overlapping_boxes_are_never_separated() {
     for gap in [-1e-6, -1e-8] {
         tally(gap, |case, distance| {
