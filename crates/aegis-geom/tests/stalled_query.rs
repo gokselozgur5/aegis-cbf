@@ -1,6 +1,6 @@
 //! Distance error of a GJK query accepted after it stops improving.
 
-use aegis_geom::{gjk_distance, GjkOutcome, OrientedBox};
+use aegis_geom::{gjk_distance, gjk_distance_bound, DistanceBound, GjkOutcome, OrientedBox};
 use aegis_linalg::{ColVec, Mat};
 
 fn vec3(x: f64, y: f64, z: f64) -> ColVec<3> {
@@ -54,4 +54,18 @@ fn distance(left: &OrientedBox, right: &OrientedBox) -> f64 {
 fn stalled_query_exceeds_the_true_distance_by_at_most_1e_9_of_it() {
     let excess = distance(&unit_box(), &nearly_parallel_box()) - 10.0;
     assert!(excess > 1e-9 && excess <= 1e-9 * 10.0, "excess {excess:e}");
+}
+
+#[test]
+fn swapped_query_and_bound_hold_the_true_distance() {
+    let (near, far) = (unit_box(), nearly_parallel_box());
+    let swapped = distance(&far, &near);
+    assert!((swapped - 10.0).abs() <= 1e-12, "distance {swapped}");
+    match gjk_distance_bound(&near, &far, 64).unwrap() {
+        DistanceBound::Separated { lower, upper, .. } => {
+            assert!(lower <= 10.0 && 10.0 <= upper, "{lower} {upper}");
+            assert!(upper - lower <= 1e-7, "{lower} {upper}");
+        }
+        other => panic!("expected a separated bound, got {other:?}"),
+    }
 }
