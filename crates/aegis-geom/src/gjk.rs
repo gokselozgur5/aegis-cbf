@@ -51,13 +51,13 @@ pub enum GjkOutcome {
     /// gaps of 1e-4 and 1e-5, and up to at least 0.1, mostly when two faces are
     /// nearly parallel. Some nearly aligned box pairs reach an iteration bound
     /// even at a gap of 10. Curved shapes reach one well above 1e-6 too: of
-    /// 2000 unit sphere pairs per gap, about 60 at a gap of 1e-3 and about 900
+    /// 2000 unit sphere pairs per gap, about 15 at a gap of 1e-3 and about 140
     /// at 1e-5 need more than 64 iterations, and all resolve with 128. A sphere
     /// of radius 0.4 nearest to an edge of a box with half extents 0.5, 1.0
     /// and 0.75 ended here at 64 iterations in none of 4000 sampled queries,
     /// with the box axis aligned or rotated, at each gap of 0.1, 0.01 and
     /// 0.001. Nearest to a corner of that box at a gap of 0.001,
-    /// about 15 percent of such queries need more than 64 iterations, and the
+    /// about 7 percent of such queries need more than 64 iterations, and the
     /// sampled pairs resolve with 128.
     Unresolved(GjkStop),
 }
