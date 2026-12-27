@@ -2,6 +2,45 @@
 
 use aegis_geom::{gjk_distance, GjkOutcome, Hull, OrientedBox};
 use aegis_linalg::{ColVec, Mat};
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::cell::Cell;
+use std::hint::black_box;
+
+const SAMPLES: usize = 1000;
+
+thread_local! {
+    // The test harness may allocate on its own threads while a sample runs.
+    static MEASURING: Cell<bool> = const { Cell::new(false) };
+    static ALLOCATIONS: Cell<usize> = const { Cell::new(0) };
+}
+
+struct Counting;
+
+// SAFETY: every request is forwarded unchanged to `System`.
+unsafe impl GlobalAlloc for Counting {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        if MEASURING.get() {
+            ALLOCATIONS.set(ALLOCATIONS.get() + 1);
+        }
+        System.alloc(layout)
+    }
+
+    unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
+        System.dealloc(pointer, layout)
+    }
+}
+
+#[global_allocator]
+static ALLOCATOR: Counting = Counting;
+
+/// Allocation requests made by this thread while `work` runs.
+fn allocations(work: impl FnOnce()) -> usize {
+    let before = ALLOCATIONS.get();
+    MEASURING.set(true);
+    work();
+    MEASURING.set(false);
+    ALLOCATIONS.get() - before
+}
 
 /// Hull placements against the box: separating gap, negative when overlapping.
 const GAPS: [f64; 3] = [1.0, 0.0, -0.1];
@@ -55,16 +94,22 @@ fn measure<const N: usize>() {
         half_extents: [0.5; 3],
     };
     for gap in GAPS {
-        let outcome = gjk_distance(&hull::<N>(gap), &cube, 64).unwrap();
-        assert!(
-            expected(gap, outcome),
-            "{N} vertices, gap {gap}: {outcome:?}"
-        );
+        let body = hull::<N>(gap);
+        let mut matched = 0;
+        let heap = allocations(|| {
+            for _ in 0..SAMPLES {
+                let outcome = gjk_distance(black_box(&body), black_box(&cube), 64);
+                matched += usize::from(outcome.is_ok_and(|o| expected(gap, o)));
+            }
+        });
+        assert_eq!((matched, heap), (SAMPLES, 0), "{N} vertices, gap {gap}");
     }
 }
 
 #[test]
-fn hull_queries_classify_each_placement() {
+fn hull_queries_stay_bounded_and_allocation_free() {
+    // Positive control: a counter that sees nothing would pass vacuously.
+    assert_eq!(allocations(|| drop(black_box(Box::new(0_u8)))), 1);
     measure::<4>();
     measure::<8>();
     measure::<16>();
