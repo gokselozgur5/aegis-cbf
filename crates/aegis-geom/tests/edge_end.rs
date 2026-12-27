@@ -164,3 +164,13 @@ fn edge_end_placements_all_resolve_on_the_lower_face_plane() {
         assert_eq!(edge_end_counts(gap, -0.5), [0, 0], "gap {gap}");
     }
 }
+
+// Guards the doc sentence of `GjkOutcome::Unresolved`: "At a gap of 1e-5 it
+// ended here at under a tenth of the positions." Update both together.
+#[test]
+fn edge_end_placements_mostly_resolve_at_a_gap_of_1e_5() {
+    let count = edge_end_counts(1e-5, 0.5);
+    println!("not separated of 999 at gap 1e-5: {count:?}");
+    assert!(count.iter().all(|&c| c <= 99), "{count:?}");
+    assert_eq!(edge_end_counts(1e-5, -0.5), [0, 0]);
+}
