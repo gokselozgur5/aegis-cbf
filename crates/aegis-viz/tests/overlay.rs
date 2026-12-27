@@ -11,6 +11,21 @@ fn frame(time: f64, active: &[u32], after_reset: bool) -> Frame {
     }
 }
 
+fn frame_at(x: f64, after_reset: bool) -> Frame {
+    Frame {
+        position: [x, 0.0, 0.0],
+        ..frame(0.0, &[], after_reset)
+    }
+}
+
+fn history(capacity: usize, frames: &[(f64, bool)]) -> Overlay {
+    let mut overlay = Overlay::new(NonZeroUsize::new(capacity).unwrap());
+    for &(x, after_reset) in frames {
+        overlay.push(frame_at(x, after_reset));
+    }
+    overlay
+}
+
 fn exported() -> [Frame; 3] {
     [
         frame(0.0, &[20], false),
@@ -87,4 +102,30 @@ fn selection_is_dropped_when_eviction_moves_the_view_past_a_reset() {
     overlay.select(row_20());
     overlay.push(third);
     assert_eq!(overlay.selection(), None);
+}
+
+#[test]
+fn trajectory_is_split_at_a_reset() {
+    let overlay = history(2, &[(0.0, false), (1.0, false), (5.0, true)]);
+    let expected = [vec![[1.0, 0.0, 0.0]], vec![[5.0, 0.0, 0.0]]];
+    assert_eq!(overlay.segments(), expected);
+}
+
+#[test]
+fn trajectory_without_a_reset_is_one_segment() {
+    let overlay = history(3, &[(0.0, false), (1.0, false), (5.0, false)]);
+    let expected = [vec![[0.0; 3], [1.0, 0.0, 0.0], [5.0, 0.0, 0.0]]];
+    assert_eq!(overlay.segments(), expected);
+}
+
+#[test]
+fn a_retained_reset_frame_does_not_start_a_second_segment() {
+    let overlay = history(2, &[(0.0, false), (1.0, true), (5.0, false)]);
+    let expected = [vec![[1.0, 0.0, 0.0], [5.0, 0.0, 0.0]]];
+    assert_eq!(overlay.segments(), expected);
+}
+
+#[test]
+fn empty_history_has_no_segments() {
+    assert!(history(2, &[]).segments().is_empty());
 }
