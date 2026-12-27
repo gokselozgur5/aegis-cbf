@@ -300,8 +300,19 @@ fn reduced_feasible_2d(rows: &[([f64; 2], f64)]) -> bool {
             if det.abs() < PIVOT_TOL {
                 continue;
             }
-            let t0 = (b1 * a2[1] - a1[1] * b2) / det;
-            let t1 = (a1[0] * b2 - b1 * a2[0]) / det;
+            let solve = |b1: f64, b2: f64| {
+                (
+                    (b1 * a2[1] - a1[1] * b2) / det,
+                    (a1[0] * b2 - b1 * a2[0]) / det,
+                )
+            };
+            // A second solve for the leftover offsets keeps the point on its rows.
+            let (p0, p1) = solve(b1, b2);
+            let (s0, s1) = solve(
+                b1 - (a1[0] * p0 + a1[1] * p1),
+                b2 - (a2[0] * p0 + a2[1] * p1),
+            );
+            let (t0, t1) = (p0 + s0, p1 + s1);
             if !(t0.is_finite() && t1.is_finite()) {
                 continue;
             }
