@@ -10,6 +10,8 @@ pub struct Frame {
     pub active_row_ids: Vec<u32>,
     /// Set on the first frame that follows a reset.
     pub after_reset: bool,
+    /// The exported state position of that step.
+    pub position: [f64; 3],
 }
 
 /// The display color of a row, as red, green and blue.
