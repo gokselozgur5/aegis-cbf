@@ -724,3 +724,15 @@ fn a_corner_with_a_large_rounding_error_is_listed_once() {
     assert_eq!(clipped.kind, VolumeKind::Bounded);
     assert_eq!(clipped.vertices.len(), 7);
 }
+
+#[test]
+fn dependent_normals_with_a_nearly_parallel_pair_are_not_empty() {
+    let rows = [
+        ([300000.0, 0.0, 100000.0], 800372.0),
+        ([300000.0, 2.0, 99998.0], 800000.0),
+        ([300000.0, 100000.0, 0.0], 800510.0),
+    ]
+    .map(|(normal, offset)| HalfSpace { normal, offset });
+    let clipped = clip_halfspaces(&rows).unwrap();
+    assert_eq!(clipped.kind, VolumeKind::Unbounded);
+}
