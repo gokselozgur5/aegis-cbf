@@ -60,6 +60,14 @@ pub enum GjkOutcome {
     /// 0.001. Nearest to a corner of that box at a gap of 0.001,
     /// about 7 percent of such queries need more than 64 iterations, and the
     /// sampled pairs resolve with 128.
+    /// A unit sphere nearest to an edge of a unit box ends here for most
+    /// positions at gaps of 0.5 and below when its center lies on the plane of
+    /// a box face, so that the nearest point is the end of the edge. A unit
+    /// sphere centered over a face of a unit box can end here too: over the
+    /// face at y = 0.5 it did so at about 45 percent of 400 gaps from 0.01 to
+    /// 4, and over the face at x = 0.5 at none. More iterations do not help in
+    /// either case, and [`gjk_distance_bound`] still gives a tight interval
+    /// for such pairs.
     Unresolved(GjkStop),
 }
 
