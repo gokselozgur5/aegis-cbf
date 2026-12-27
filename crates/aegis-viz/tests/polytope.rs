@@ -595,3 +595,29 @@ fn a_prism_with_a_far_corner_is_not_empty() {
     let clipped = clip_halfspaces(&closed).unwrap();
     assert_eq!(clipped.kind, VolumeKind::Empty);
 }
+
+#[test]
+fn a_corner_with_one_large_coordinate_is_not_empty() {
+    let sets = [
+        [
+            ([1.0, 0.0, -2.0], 755.0),
+            ([0.0, 0.0, -4.0], 313.0),
+            ([4.0, 1.0, 0.0], 67797096529.0),
+        ],
+        [
+            ([-3.0, -2.0, -2.0], 45635033.0),
+            ([0.0, 0.0, -1.0], 561.0),
+            ([2.0, 0.0, 4.0], 451.0),
+        ],
+        [
+            ([2.0, 0.0, 4.0], 22.0),
+            ([2.0, 0.0, 3.0], 17.0),
+            ([-4.0, -2.0, -1.0], 38734198427.0),
+        ],
+    ];
+    for set in sets {
+        let rows = set.map(|(normal, offset)| HalfSpace { normal, offset });
+        let clipped = clip_halfspaces(&rows).unwrap();
+        assert_eq!(clipped.kind, VolumeKind::Unbounded, "{rows:?}");
+    }
+}
