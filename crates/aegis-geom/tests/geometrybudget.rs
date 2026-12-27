@@ -115,7 +115,11 @@ fn grow<const F: usize>(steps: usize) -> Polytope<8, F> {
     body
 }
 
-fn assert_refused<const F: usize>(mut body: Polytope<8, F>, point: [f64; 3], error: PolytopeError) {
+fn assert_refused<const V: usize, const F: usize>(
+    mut body: Polytope<V, F>,
+    point: [f64; 3],
+    error: PolytopeError,
+) {
     let before = body;
     let point = Mat {
         data: point.map(|value| [value]),
@@ -186,4 +190,22 @@ fn flat_boxes_stop_after_the_seed_requests() {
     };
     let result = penetrate::<64, 124, _, _>(flat, flat, 64);
     assert_eq!(result, (EpaOutcome::NoVolume, (14, 14)));
+}
+
+#[test]
+fn repeated_corners_are_refused_and_leave_the_cube_unchanged() {
+    let at = |signs: [f64; 3]| Mat {
+        data: signs.map(|sign| [sign]),
+    };
+    let start = [[1., 1., 1.], [1., -1., -1.], [-1., 1., -1.], [-1., -1., 1.]];
+    let added = [[-1., -1., -1.], [1., 1., -1.], [1., -1., 1.], [-1., 1., 1.]];
+    // Spare vertex slots, so a repeat is not answered by VertexCapacity.
+    let mut body = Polytope::<16, 28>::from_tetrahedron(start.map(at)).unwrap();
+    for (step, corner) in added.into_iter().enumerate() {
+        assert_eq!(body.expand(at(corner)), Ok(()), "{corner:?}");
+        assert_eq!(body.faces().len(), 2 * step + 6, "{corner:?}");
+    }
+    for corner in start.into_iter().chain(added) {
+        assert_refused(body, corner, PolytopeError::PointNotOutside);
+    }
 }
