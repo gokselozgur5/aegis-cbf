@@ -160,3 +160,22 @@ fn center_within_the_threshold_is_the_left_witness() {
     close(left, [0.59, 0.0, 0.0], 1e-12);
     close(right, [0.5, 0.0, 0.0], 1e-12);
 }
+
+#[test]
+fn contact_within_the_threshold_of_a_small_sphere_is_touching() {
+    let rows = [
+        ([0.5000001, 0.1, 0.2], 9.95e-8),
+        ([0.5000000015, 0.1, 0.2], 9e-10),
+    ];
+    for (center, radius) in rows {
+        let outcome = query(center, radius, 0.5).unwrap();
+        assert!(
+            matches!(outcome, GjkOutcome::Touching { .. }),
+            "{center:?} {radius:e}: {outcome:?}"
+        );
+    }
+    let (center, radius) = ([0.5000001, 0.1, 0.2], 9.8e-8);
+    let unresolved = GjkOutcome::Unresolved(GjkStop::DuplicateSupport);
+    let apart = query(center, radius, 0.5);
+    assert_eq!(apart, Ok(unresolved), "{center:?} {radius:e}");
+}
