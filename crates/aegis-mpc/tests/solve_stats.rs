@@ -77,8 +77,14 @@ fn check(state: f64, nominal: f64) -> ActiveSetSolution<1, 4> {
 }
 
 /// Smallest `(search, phase_one)` budgets at which the check succeeds.
-fn smallest_budgets(_problem: &QpProblem<1, 4>) -> (usize, usize) {
-    (CHECK_MAX_ITER, CHECK_PHASE_ONE)
+fn smallest_budgets(problem: &QpProblem<1, 4>) -> (usize, usize) {
+    let search = (0..=CHECK_MAX_ITER)
+        .find(|&k| problem.solve_active_set(CHECK_PHASE_ONE, k).is_ok())
+        .expect("the reserved search budget succeeds");
+    let phase_one = (0..=CHECK_PHASE_ONE)
+        .find(|&p| problem.solve_active_set(p, search).is_ok())
+        .expect("the reserved phase-one budget succeeds");
+    (search, phase_one)
 }
 
 fn plan_violation(mut state: f64, controls: &[ColVec<1>; 2]) -> f64 {
