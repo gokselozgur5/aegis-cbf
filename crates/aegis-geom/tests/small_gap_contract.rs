@@ -1,6 +1,6 @@
 //! Supported minimum gap of the GJK distance query for rotated unit boxes.
 
-use aegis_geom::OrientedBox;
+use aegis_geom::{gjk_distance, GjkOutcome, OrientedBox};
 use aegis_linalg::{ColVec, Mat};
 
 const SEED: u64 = 55;
@@ -72,6 +72,29 @@ fn pairs(gap: f64) -> impl Iterator<Item = OrientedBox> {
     })
 }
 
+/// Counts of separated, touching and unresolved outcomes, in that order.
+/// Every separated distance is passed to `check`.
+fn tally(gap: f64, check: impl Fn(usize, f64)) -> [usize; 3] {
+    let mut counts = [0; 3];
+    for (case, right) in pairs(gap).enumerate() {
+        let outcome = gjk_distance(&unit_box(), &right, 64).unwrap();
+        match outcome {
+            GjkOutcome::Separated { distance, .. } => {
+                check(case, distance);
+                counts[0] += 1;
+            }
+            GjkOutcome::Touching { .. } => counts[1] += 1,
+            GjkOutcome::Unresolved(_) => counts[2] += 1,
+        }
+    }
+    let [separated, touching, unresolved] = counts;
+    println!(
+        "seed {SEED}, {SAMPLES} samples, gap {gap:e}: separated {separated}, \
+         touching {touching}, unresolved {unresolved}"
+    );
+    counts
+}
+
 #[test]
 fn a_quarter_turn_about_z_maps_x_onto_y() {
     let axes = turned_box([0.0, 0.0, 1.0], std::f64::consts::FRAC_PI_2)
@@ -86,5 +109,14 @@ fn placed_corners_lie_at_the_gap_beyond_the_face() {
         let corner = lowest_corner(&right);
         let [x, y, z] = std::array::from_fn(|i| right.center.data[i][0] + corner[i]);
         assert!((x - 0.501).abs() < 1e-15 && y.abs() < 1e-15 && z.abs() < 1e-15);
+    }
+}
+
+#[test]
+fn overlapping_boxes_are_never_separated() {
+    for gap in [-1e-6, -1e-8] {
+        tally(gap, |case, distance| {
+            panic!("overlap {gap:e} case {case}: separated at {distance:e}");
+        });
     }
 }
