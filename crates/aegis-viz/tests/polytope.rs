@@ -527,3 +527,27 @@ fn slanted_corners_at_large_coordinates_keep_faces_and_flatness() {
         assert_eq!(found, expected);
     }
 }
+
+#[test]
+fn contradictory_rows_stay_empty_when_a_corner_overflows() {
+    let cases = [
+        [
+            ([1.0, -3.0, 2.0], -1.0e300),
+            ([-1.0, 3.0, -2.0], -1.0e300),
+            ([1.0, -2.99999999, 2.00000001], 2.0e300),
+            ([1.00000001, -2.99999999, 2.0], -1.0e300),
+        ],
+        [
+            ([2.0, -3.0, 4.0], -1.0e300),
+            ([-2.0, 3.0, -4.0], -1.0e300),
+            ([-2.0, 3.0, -3.99999999], 0.0),
+            ([1.99999999, -3.0, 4.0], 2.0e300),
+        ],
+    ];
+    for case in cases {
+        let rows = case.map(|(normal, offset)| HalfSpace { normal, offset });
+        let clipped = clip_halfspaces(&rows).unwrap();
+        assert_eq!(clipped.kind, VolumeKind::Empty);
+        assert!(clipped.vertices.is_empty());
+    }
+}
