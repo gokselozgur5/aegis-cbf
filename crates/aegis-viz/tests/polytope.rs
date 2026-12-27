@@ -621,3 +621,19 @@ fn a_corner_with_one_large_coordinate_is_not_empty() {
         assert_eq!(clipped.kind, VolumeKind::Unbounded, "{rows:?}");
     }
 }
+
+#[test]
+fn dependent_rows_do_not_give_a_corner() {
+    let rows = [
+        ([751.0, -925.0, -848.0], 3499907.0),
+        ([-679.0, 457.0, 889.0], 23936733.0),
+        ([916.0, -794.0, 353.0], 17030510.0),
+        ([-326.0, -168.0, 66.0], 27267572.0),
+        ([3.0, -2.0, 3.0], 6.0),
+        ([-3.0, 2.0, -3.0], -7.0),
+    ]
+    .map(|(normal, offset)| HalfSpace { normal, offset });
+    let clipped = clip_halfspaces(&rows).unwrap();
+    assert_eq!(clipped.kind, VolumeKind::Empty);
+    assert!(clipped.vertices.is_empty());
+}
