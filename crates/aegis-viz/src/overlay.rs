@@ -18,14 +18,17 @@ pub struct Frame {
 
 /// The display color of a row, as red, green and blue.
 ///
-/// It depends on the row identifier only; unrelated rows may share a color.
+/// It depends on the row identifier only.
+///
+/// Rows less than 1530 identifiers apart get different colors, and rows
+/// exactly 1530 apart share one.
 fn row_color(row_id: u32) -> [u8; 3] {
-    // Spread neighboring identifiers over the 1536 steps of the hue circle.
-    let hue = (u64::from(row_id.wrapping_mul(0x9E37_79B9)) * 1536) >> 32;
-    [0, 1024, 512].map(|shift| {
-        let position = (hue + shift) % 1536;
-        let distance = position.min(1536 - position);
-        distance.saturating_sub(256).min(255) as u8
+    // 83 has no common factor with the 1530 steps of the hue circle.
+    let hue = (u64::from(row_id) * 83) % 1530;
+    [0, 1020, 510].map(|shift| {
+        let position = (hue + shift) % 1530;
+        let distance = position.min(1530 - position);
+        distance.saturating_sub(255).min(255) as u8
     })
 }
 
