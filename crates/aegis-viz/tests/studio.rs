@@ -1,3 +1,5 @@
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
 use std::num::NonZeroUsize;
 
 use aegis_viz::{clip_halfspaces, Frame, HalfSpace, Overlay};
@@ -78,4 +80,34 @@ fn seeking_shows_the_rows_and_position_of_that_step_only() {
         assert_eq!(ids, step.active, "step {index}");
         assert_eq!(overlay.segments(), split, "step {index}");
     }
+}
+
+fn digest(trace: &[Step]) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    for step in trace {
+        step.time.to_bits().hash(&mut hasher);
+        step.position.map(f64::to_bits).hash(&mut hasher);
+        step.active.hash(&mut hasher);
+        step.after_reset.hash(&mut hasher);
+        for row in step.rows {
+            row.normal.map(f64::to_bits).hash(&mut hasher);
+            row.offset.to_bits().hash(&mut hasher);
+        }
+    }
+    hasher.finish()
+}
+
+#[test]
+fn playback_leaves_the_trace_unchanged() {
+    let before = digest(&TRACE);
+    let mut overlay = replay(&TRACE);
+    for (index, step) in TRACE.iter().enumerate().rev() {
+        assert!(overlay.seek(index));
+        clip_halfspaces(step.rows).unwrap();
+    }
+    assert_eq!(digest(&TRACE), before);
+
+    let mut changed = TRACE;
+    changed[2].position[1] = f64::from_bits(changed[2].position[1].to_bits() ^ 1);
+    assert_ne!(digest(&changed), before);
 }
