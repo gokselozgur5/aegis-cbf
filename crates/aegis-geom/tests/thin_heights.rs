@@ -83,3 +83,44 @@ fn grow(mut body: Body) -> (usize, f64) {
     }
     (accepted, least)
 }
+
+/// Runs a base of corner sine near `thin * 3e-11` under near and far apexes.
+///
+/// `third` places the third corner: 4 makes a needle, 2 a flat cap.
+fn run(third: i64, thin: i64) -> (usize, f64) {
+    let u = [1 << 37, (1 << 37) / 3, (1 << 37) / 7];
+    let w = [-thin, 2 * thin, 3 * thin];
+    let at = |i: i64, j: i64, z: i64| {
+        let mut point = [0, 1, 2].map(|k| (i - 2) * u[k] + j * w[k]);
+        point[2] += z;
+        point
+    };
+    let (mut accepted, mut least) = (0, 1.0_f64);
+    for height in [1, -1, 1 << 20, 1 << 38] {
+        let points = [at(0, 0, 0), at(4, 0, 0), at(third, 4, 0), at(2, 1, height)];
+        let Ok(mut body) = Body::from_tetrahedron(points.map(float)) else {
+            continue;
+        };
+        for point in [at(2, 1, -1), at(2, 1, 1), at(5, 1, 1), at(-1, 1, -1)] {
+            if body.expand(float(point)).is_ok() {
+                accepted += 1;
+                least = least.min(check_all(&body));
+            }
+        }
+        let (more, sine) = grow(body);
+        (accepted, least) = (accepted + more, least.min(sine));
+    }
+    (accepted, least)
+}
+
+#[test]
+fn exact_heights_stay_within_the_bound_on_thin_faces() {
+    for third in [4, 2] {
+        for (thin, limit) in [(40_000, 1e-5), (4, 1e-9)] {
+            let (accepted, least) = run(third, thin);
+            println!("third {third} thin {thin}: {accepted} steps, sine {least:e}");
+            assert!(accepted > 0, "no accepted step");
+            assert!(least < limit, "no thin face: {least:e}");
+        }
+    }
+}
