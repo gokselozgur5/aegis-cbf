@@ -6,6 +6,7 @@
 mod gjk;
 mod polytope;
 mod simplex;
+mod sphere_query;
 mod support;
 mod witness;
 
@@ -13,5 +14,6 @@ pub use gjk::{gjk_distance, gjk_distance_bound, gjk_distance_with_touching, Dist
 pub use gjk::{GjkError, GjkOutcome, GjkStop};
 pub use polytope::{order_horizon, Face, Polytope, PolytopeError};
 pub use simplex::{reduce_simplex, ClosestFeature, Simplex, SimplexError};
+pub use sphere_query::sphere_distance;
 pub use support::{ConvexShape, Hull, OrientedBox, Sphere, SupportError};
 pub use witness::{minkowski_support, MinkowskiSupport, SupportWitness, SupportWitnessMap};
