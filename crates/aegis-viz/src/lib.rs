@@ -21,3 +21,7 @@ pub use overlay::{Frame, Overlay};
 mod inspection;
 
 pub use inspection::{inspect, InspectError, Inspection, View};
+
+mod compare;
+
+pub use compare::{compare_snapshots, CompareError, Comparison, LegendEntry, RowState, Snapshot};
