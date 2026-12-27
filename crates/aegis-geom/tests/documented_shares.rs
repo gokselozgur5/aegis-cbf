@@ -189,3 +189,16 @@ fn no_edge_query_is_unresolved() {
         assert_eq!(counts, [0, 0], "gap {gap}");
     }
 }
+
+// Guards the same sentence for a rotated box, update both together:
+// "A sphere of radius 0.4 nearest to an edge of a box with half extents 0.5, 1.0
+// and 0.75 ended here at 64 iterations in none of 4000 sampled queries, with the
+// box axis aligned or rotated, at each gap of 0.1, 0.01 and 0.001."
+#[test]
+fn no_rotated_edge_query_is_unresolved() {
+    for gap in [0.1, 0.01, 0.001] {
+        let counts = edge_gap_counts(true, gap);
+        println!("edge gap {gap}, rotated: {counts:?} of 4000");
+        assert_eq!(counts, [0, 0], "gap {gap}");
+    }
+}
