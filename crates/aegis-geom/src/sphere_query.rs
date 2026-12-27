@@ -35,7 +35,9 @@ use crate::{Sphere, SupportError, SupportWitnessMap};
 /// A non-finite center or radius returns [`SupportError::NonFiniteInput`] and a
 /// negative radius returns [`SupportError::EmptyShape`], both inside
 /// [`GjkError::Support`]. A negative or non-finite `touching` returns
-/// [`GjkError::InvalidTouching`]. Errors of the center query are passed on.
+/// [`GjkError::InvalidTouching`]. A `left` witness that overflows, which takes a
+/// radius next to `f64::MAX`, returns [`SupportError::NonFiniteResult`] inside
+/// [`GjkError::Support`]. Errors of the center query are passed on.
 pub fn sphere_distance<S>(
     sphere: &Sphere,
     other: &S,
