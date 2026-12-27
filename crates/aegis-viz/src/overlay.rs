@@ -10,6 +10,19 @@ pub struct Frame {
     pub after_reset: bool,
 }
 
+/// The display color of a row, as red, green and blue.
+///
+/// It depends on the row identifier only; unrelated rows may share a color.
+fn row_color(row_id: u32) -> [u8; 3] {
+    // Spread neighboring identifiers over the 1536 steps of the hue circle.
+    let hue = (u64::from(row_id.wrapping_mul(0x9E37_79B9)) * 1536) >> 32;
+    [0, 1024, 512].map(|shift| {
+        let position = (hue + shift) % 1536;
+        let distance = position.min(1536 - position);
+        distance.saturating_sub(256).min(255) as u8
+    })
+}
+
 /// A bounded history of frames and the one currently shown.
 #[derive(Clone, Debug)]
 pub struct Overlay {
@@ -50,5 +63,13 @@ impl Overlay {
     /// The retained frames, oldest first.
     pub fn frames(&self) -> impl Iterator<Item = &Frame> {
         self.frames.iter()
+    }
+
+    /// The active rows of the shown frame only, each with its color.
+    pub fn highlights(&self) -> impl Iterator<Item = (u32, [u8; 3])> + '_ {
+        let shown = self.frames.get(self.shown).into_iter();
+        shown
+            .flat_map(|frame| &frame.active_row_ids)
+            .map(|&row_id| (row_id, row_color(row_id)))
     }
 }
