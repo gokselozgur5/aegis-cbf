@@ -32,11 +32,11 @@ fn unit_sphere(center: [f64; 3]) -> Sphere {
 }
 
 /// Outcomes with the box first and with the sphere first.
-fn both_orders(center: [f64; 3]) -> [GjkOutcome; 2] {
+fn both_orders(center: [f64; 3], max_iter: usize) -> [GjkOutcome; 2] {
     let (cube, ball) = (unit_box(), unit_sphere(center));
     [
-        gjk_distance(&cube, &ball, 64).unwrap(),
-        gjk_distance(&ball, &cube, 64).unwrap(),
+        gjk_distance(&cube, &ball, max_iter).unwrap(),
+        gjk_distance(&ball, &cube, max_iter).unwrap(),
     ]
 }
 
@@ -49,10 +49,10 @@ fn assert_separated(outcome: GjkOutcome, exact: f64, tolerance: f64) {
 
 #[test]
 fn sphere_level_with_a_face_next_to_an_edge_is_unresolved() {
-    for outcome in both_orders([1.25, 1.5, 0.5]) {
+    for outcome in both_orders([1.25, 1.5, 0.5], 64) {
         assert_eq!(outcome, GjkOutcome::Unresolved(GjkStop::IterationLimit));
     }
-    for outcome in both_orders([1.25, 1.5, 0.25]) {
+    for outcome in both_orders([1.25, 1.5, 0.25], 64) {
         assert_separated(outcome, 0.25, 1e-9);
     }
 }
@@ -75,10 +75,10 @@ fn bound_stays_tight_for_both_aligned_placements() {
 
 #[test]
 fn sphere_centered_over_the_y_face_is_unresolved_but_not_over_x() {
-    for outcome in both_orders([0.0, 2.5, 0.0]) {
+    for outcome in both_orders([0.0, 2.5, 0.0], 64) {
         assert_eq!(outcome, GjkOutcome::Unresolved(GjkStop::IterationLimit));
     }
-    for outcome in both_orders([2.5, 0.0, 0.0]) {
+    for outcome in both_orders([2.5, 0.0, 0.0], 64) {
         assert_separated(outcome, 1.0, 1e-12);
     }
 }
@@ -90,7 +90,7 @@ fn not_separated(axis: usize) -> [usize; 2] {
         let gap = f64::from(i) / 100.0;
         let mut center = [0.0; 3];
         center[axis] = 1.5 + gap;
-        for (order, outcome) in both_orders(center).into_iter().enumerate() {
+        for (order, outcome) in both_orders(center, 64).into_iter().enumerate() {
             if let GjkOutcome::Separated { distance, .. } = outcome {
                 assert!((distance - gap).abs() < 1e-9, "gap {gap}: {distance}");
             } else {
