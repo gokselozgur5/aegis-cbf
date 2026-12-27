@@ -131,6 +131,19 @@ fn solve3(rows: [HalfSpace; 3]) -> Option<[f64; 3]> {
     Some(canon_point([matrix[0][3], matrix[1][3], matrix[2][3]]))
 }
 
+// Solving once more for the leftover offsets removes the error that elimination
+// carries from a row with large terms into the other rows.
+fn solve_corner(rows: [HalfSpace; 3]) -> Option<[f64; 3]> {
+    let point = solve3(rows)?;
+    let step = solve3(rows.map(|row| HalfSpace {
+        normal: row.normal,
+        offset: row.offset - dot(row.normal, point),
+    }))?;
+    let refined = canon_point([0, 1, 2].map(|k| point[k] + step[k]));
+    let finite = refined.iter().all(|value| value.is_finite());
+    Some(if finite { refined } else { point })
+}
+
 // Rounding error grows with the coordinates of a solved point, over all axes.
 fn rounding_tol(base: f64, ulps: f64, points: &[[f64; 3]]) -> f64 {
     let size = points
@@ -199,7 +212,7 @@ fn enumerate_vertices(halfspaces: &[HalfSpace]) -> Result<Vec<[f64; 3]>, ClipErr
         for j in (i + 1)..count {
             for k in (j + 1)..count {
                 let solved = [halfspaces[i], halfspaces[j], halfspaces[k]];
-                let Some(point) = solve3(solved) else {
+                let Some(point) = solve_corner(solved) else {
                     continue;
                 };
                 if point_is_feasible(point, solved, halfspaces) {
