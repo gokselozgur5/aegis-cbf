@@ -248,6 +248,14 @@ fn point_is_feasible(point: [f64; 3], solved: [HalfSpace; 3], halfspaces: &[Half
         let reach = [0, 1, 2].map(|k| error[k] + point[k].abs());
         let own = dot(row.normal.map(f64::abs), reach) + row.offset.abs();
         let tol = FEAS_TOL.max(top.min(16.0 * f64::EPSILON * own));
+        // Corners are refined to the rounding of their own coordinates, so the
+        // exact residual is known to a few ulps of the terms at the point. A
+        // wider tolerance admits points off nearly parallel planes.
+        let size = dot(row.normal.map(f64::abs), point.map(f64::abs)) + row.offset.abs();
+        let excess = -residual(row, point);
+        if excess.is_finite() && size.is_finite() {
+            return excess <= tol.min(4.0 * f64::EPSILON * size);
+        }
         dot(row.normal, point) - row.offset <= tol
     })
 }
