@@ -194,3 +194,21 @@ fn every_crossing_edge_pair_from_the_supported_minimum_gap_is_separated() {
         assert_eq!(separated, SAMPLES, "gap {gap:e}");
     }
 }
+
+#[test]
+fn crossing_edges_below_the_supported_minimum_never_give_a_wrong_distance() {
+    let gap = 1e-8;
+    let [_, touching, _] = tally("edge", gap, edge_pairs(gap), |case, distance| {
+        assert!((distance - gap).abs() < 1e-12, "case {case}: {distance:e}");
+    });
+    assert_eq!(touching, 0);
+}
+
+#[test]
+fn overlapping_crossing_edges_are_never_separated() {
+    for gap in [-1e-6, -1e-8] {
+        tally("edge", gap, edge_pairs(gap), |case, distance| {
+            panic!("overlap {gap:e} case {case}: separated at {distance:e}");
+        });
+    }
+}
