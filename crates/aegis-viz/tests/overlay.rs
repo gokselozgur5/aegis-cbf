@@ -7,6 +7,7 @@ fn frame(time: f64, active: &[u32], after_reset: bool) -> Frame {
         time,
         active_row_ids: active.to_vec(),
         after_reset,
+        position: [0.0; 3],
     }
 }
 
