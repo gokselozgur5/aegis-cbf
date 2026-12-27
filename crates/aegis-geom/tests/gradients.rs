@@ -38,6 +38,15 @@ fn gradient(left: &OrientedBox, right: &OrientedBox) -> [f64; 3] {
     })
 }
 
+/// The depth has no gradient where its one-sided differences disagree.
+fn is_tie(left: &OrientedBox, right: &OrientedBox) -> bool {
+    let (depth, _) = contact(left, right);
+    (0..3).any(|axis| {
+        let changed = |step| (shifted_depth(left, right, axis, step) - depth) / step;
+        (changed(STEP) - changed(-STEP)).abs() > 1e-3
+    })
+}
+
 /// Moving `right` along the normal lowers the depth, so `n = -gradient`.
 fn agrees(normal: [f64; 3], gradient: [f64; 3]) -> bool {
     let mut pairs = normal.iter().zip(gradient);
@@ -52,6 +61,7 @@ fn check(right: OrientedBox, expected_depth: f64, expected: [f64; 3]) {
     for (got, want) in normal.iter().zip(expected) {
         assert!((got - want).abs() < 1e-9, "{right:?}: {normal:?}");
     }
+    assert!(!is_tie(&left, &right), "{right:?}: classified as a tie");
     let slope = gradient(&left, &right);
     assert!(agrees(normal, slope), "{right:?}: {normal:?} {slope:?}");
     let flipped = normal.map(|value| -value);
@@ -69,4 +79,11 @@ fn rotated_normal_matches_finite_differences() {
     let axes = [[0.8, -0.6, 0.0], [0.6, 0.8, 0.0], [0.0, 0.0, 1.0]];
     let right = cube([0.8, 0.6, 0.125], axes);
     check(right, 0.2, [0.8, 0.6, 0.0]);
+}
+
+#[test]
+fn equal_overlaps_are_classified_as_a_tie() {
+    let left = cube([0.0; 3], UPRIGHT);
+    let right = cube([0.75, 0.75, 0.125], UPRIGHT);
+    assert!(is_tie(&left, &right), "{right:?}: classified as smooth");
 }
