@@ -66,7 +66,7 @@ where
     };
     let mut left = center;
     for ([coordinate], [toward]) in left.data.iter_mut().zip(right.data) {
-        *coordinate += (toward - *coordinate) * (radius / distance);
+        *coordinate += (toward - *coordinate) / distance * radius;
     }
     if !finite_vec(&left) {
         return Err(GjkError::Support(SupportError::NonFiniteResult));
