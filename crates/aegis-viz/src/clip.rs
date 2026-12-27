@@ -131,9 +131,25 @@ fn solve3(rows: [HalfSpace; 3]) -> Option<[f64; 3]> {
     Some(canon_point([matrix[0][3], matrix[1][3], matrix[2][3]]))
 }
 
+// A determinant below its own rounding error means the normals are dependent.
+fn is_dependent(rows: &[HalfSpace; 3]) -> bool {
+    let [n0, n1, n2] = rows.map(|row| row.normal);
+    let det = dot(n0, cross(n1, n2));
+    let size: f64 = (0..3)
+        .map(|k| {
+            let (a, b) = ((k + 1) % 3, (k + 2) % 3);
+            n0[k].abs() * ((n1[a] * n2[b]).abs() + (n1[b] * n2[a]).abs())
+        })
+        .sum();
+    det.abs() <= 8.0 * f64::EPSILON * size
+}
+
 // Solving once more for the leftover offsets removes the error that elimination
 // carries from a row with large terms into the other rows.
 fn solve_corner(rows: [HalfSpace; 3]) -> Option<[f64; 3]> {
+    if is_dependent(&rows) {
+        return None;
+    }
     let point = solve3(rows)?;
     let step = solve3(rows.map(|row| HalfSpace {
         normal: row.normal,
