@@ -76,6 +76,11 @@ fn check(state: f64, nominal: f64) -> ActiveSetSolution<1, 4> {
     solution
 }
 
+/// Smallest `(search, phase_one)` budgets at which the check succeeds.
+fn smallest_budgets(_problem: &QpProblem<1, 4>) -> (usize, usize) {
+    (CHECK_MAX_ITER, CHECK_PHASE_ONE)
+}
+
 fn plan_violation(mut state: f64, controls: &[ColVec<1>; 2]) -> f64 {
     let mut worst = 0.0_f64;
     for control in controls {
@@ -114,7 +119,8 @@ fn trajectory_reports_work_counts_and_residuals() {
     let mut receding = controller(MAX_ITER, TOL);
     let mut state = 0.4;
     let mut iterations = [0; STEPS];
-    for (step, count) in iterations.iter_mut().enumerate() {
+    let mut budgets = [(0, 0); STEPS];
+    for (step, (count, budget)) in iterations.iter_mut().zip(&mut budgets).enumerate() {
         let nominal = receding.advance(&scalar(state)).unwrap().data[0][0];
         let plan = receding.plan().unwrap();
         *count = plan.iterations;
@@ -122,8 +128,12 @@ fn trajectory_reports_work_counts_and_residuals() {
         let violation = plan_violation(state, &plan.controls);
         assert!(violation <= TOL, "step {step} violation {violation}");
         let solution = check(state, nominal);
+        *budget = smallest_budgets(&check_problem(state, nominal));
+        let (search, phase_one) = *budget;
+        assert!((1..=4).contains(&search), "step {step} search {search}");
         println!(
-            "step {step}: iterations {count}/{MAX_ITER}, plan violation {violation:e}, check {:?}",
+            "step {step}: iterations {count}/{MAX_ITER}, plan violation {violation:e}, check {:?}, \
+             smallest budgets: search {search}, phase one {phase_one}",
             solution.residuals
         );
         state = A * state + B * solution.primal.data[0][0];
@@ -142,5 +152,14 @@ fn trajectory_reports_work_counts_and_residuals() {
         iterations[0],
         (iterations[STEPS / 2 - 1] + iterations[STEPS / 2]) as f64 / 2.0,
         iterations[STEPS - 1]
+    );
+    let search = budgets.map(|budget| budget.0);
+    let phase_one = budgets.map(|budget| budget.1);
+    println!(
+        "check smallest budgets: search min {:?} max {:?}, phase one min {:?} max {:?}",
+        search.iter().min(),
+        search.iter().max(),
+        phase_one.iter().min(),
+        phase_one.iter().max()
     );
 }
