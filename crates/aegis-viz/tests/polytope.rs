@@ -394,3 +394,30 @@ fn a_far_vertex_does_not_make_the_volume_empty() {
     let clipped = clip_halfspaces(&rows).unwrap();
     assert_eq!(clipped.kind, VolumeKind::Unbounded);
 }
+
+// The six axis rows of the box spanning low to high.
+fn box_rows(low: [f64; 3], high: [f64; 3]) -> Vec<HalfSpace> {
+    let mut rows = Vec::new();
+    for axis in 0..3 {
+        for (sign, offset) in [(1.0, high[axis]), (-1.0, -low[axis])] {
+            let mut normal = [0.0; 3];
+            normal[axis] = sign;
+            rows.push(HalfSpace { normal, offset });
+        }
+    }
+    rows
+}
+
+#[test]
+fn a_thin_box_far_from_the_origin_keeps_its_corners() {
+    let cases = [
+        ([1.0e12 - 1.0, -0.4, -0.4], [1.0e12 + 1.0, 0.4, 0.4]),
+        ([1.0e6, -1.0, -1.0], [1.0e6 + 5.0e-7, 1.0, 1.0]),
+    ];
+    for (low, high) in cases {
+        let clipped = clip_halfspaces(&box_rows(low, high)).unwrap();
+        assert_eq!(clipped.kind, VolumeKind::Bounded, "low {low:?}");
+        let counts = (clipped.vertices.len(), clipped.faces.len());
+        assert_eq!(counts, (8, 6), "low {low:?}");
+    }
+}
