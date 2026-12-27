@@ -199,7 +199,7 @@ fn every_corner_pair_at_the_middle_gaps_is_separated() {
 
 #[test]
 fn every_crossing_edge_pair_from_the_supported_minimum_gap_is_separated() {
-    for gap in [1e-3, SUPPORTED_MINIMUM_GAP] {
+    for gap in [1e-3, SUPPORTED_MINIMUM_GAP].into_iter().chain(MIDDLE_GAPS) {
         let [separated, _, _] = tally("edge", gap, edge_pairs(gap), |case, distance| {
             assert!(
                 (distance - gap).abs() < 1e-12,
