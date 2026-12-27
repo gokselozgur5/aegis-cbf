@@ -273,3 +273,14 @@ fn the_excess_stays_within_the_cap_where_the_cap_decides() {
         assert!(excess <= 1e-3 * distance, "{excess:e}");
     }
 }
+
+/// Guards the doc of `gjk_distance`: "by about 1.8e-15 times the squared size
+/// of the shapes, divided by the distance". Update both together.
+#[test]
+fn the_excess_stays_within_the_rounding_share_where_rounding_decides() {
+    let gap = 1.0 / 262_144.0;
+    for distance in sphere_edge_distances(gap) {
+        let excess = distance - gap;
+        assert!(excess * distance <= 2e-15, "{excess:e}");
+    }
+}
