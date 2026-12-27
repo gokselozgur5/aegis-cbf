@@ -127,8 +127,9 @@ fn closest<const V: usize, const F: usize>(
 
 /// Depth and normal by which `right` must move to leave `left`.
 ///
-/// Curved shapes do not reach the tolerance with 64 vertices and end as
-/// [`EpaOutcome::Unresolved`].
+/// Curved shapes may run out of 64 vertices before the bounds meet and then end
+/// as [`EpaOutcome::Unresolved`], so callers handle both that and
+/// [`EpaOutcome::Penetrating`].
 pub fn epa_penetration<const V: usize, const F: usize, L, R>(
     left: &L,
     right: &R,
