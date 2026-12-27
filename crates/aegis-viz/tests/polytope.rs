@@ -374,3 +374,23 @@ fn corners_are_listed_once_at_large_coordinates() {
         }
     }
 }
+
+#[test]
+fn a_far_vertex_does_not_make_the_volume_empty() {
+    let rows = [
+        HalfSpace {
+            normal: [1.0, 1.0, 1.0],
+            offset: 1.0,
+        },
+        HalfSpace {
+            normal: [1.0, 1.0000001, 1.0],
+            offset: 2.0,
+        },
+        HalfSpace {
+            normal: [1.0, 2.0, 0.0],
+            offset: 1.0,
+        },
+    ];
+    let clipped = clip_halfspaces(&rows).unwrap();
+    assert_eq!(clipped.kind, VolumeKind::Unbounded);
+}
