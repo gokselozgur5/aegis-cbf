@@ -708,3 +708,19 @@ fn far_coplanar_rows_with_a_common_point_are_not_empty() {
     let clipped = clip_halfspaces(&rows).unwrap();
     assert_eq!(clipped.kind, VolumeKind::Unbounded);
 }
+
+#[test]
+fn a_corner_with_a_large_rounding_error_is_listed_once() {
+    let rows = [
+        ([-1.0, 0.0, 0.0], 44.0),
+        ([0.0, -1.0, 0.0], -27.0),
+        ([0.0, 0.0, -1.0], -34.0),
+        ([744.0, 857.0, 2.0], -6323.0),
+        ([742.0, 859.0, 2.0], -6181.0),
+        ([746.0, 861.0, 1.0], -6327.0),
+    ]
+    .map(|(normal, offset)| HalfSpace { normal, offset });
+    let clipped = clip_halfspaces(&rows).unwrap();
+    assert_eq!(clipped.kind, VolumeKind::Bounded);
+    assert_eq!(clipped.vertices.len(), 7);
+}
