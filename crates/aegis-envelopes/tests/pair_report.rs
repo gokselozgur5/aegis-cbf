@@ -1,5 +1,6 @@
 use aegis_envelopes::local::{decide, snapshot, Body, LocalConfig};
-use aegis_envelopes::pair_report::{evaluate_pair, report, PairFlag};
+use aegis_envelopes::pair_report::{evaluate_pair, report, PairFlag, PairReportError};
+use aegis_envelopes::share::ShareError;
 
 fn body(id: u32, x: f64, vx: f64) -> Body {
     Body {
@@ -68,4 +69,26 @@ fn compares_pair_sum_to_direct_inequality_and_flags_missing_or_inconsistent() {
     .unwrap();
     assert_eq!(bad.flag, PairFlag::Inconsistent);
     assert!(bad.direct < -1e-7);
+}
+
+#[test]
+fn names_the_body_that_carries_non_finite_input() {
+    let good = body(1, 0.0, 0.0);
+    let bad_position = body(2, f64::NAN, 0.0);
+    let mut bad_weight = good;
+    bad_weight.weight = f64::NAN;
+    for (left, right, id) in [(good, bad_position, 2), (bad_weight, body(2, 1.0, 0.0), 1)] {
+        for (a, b) in [(left, right), (right, left)] {
+            assert_eq!(
+                evaluate_pair(a, b, None, None, config()),
+                Err(PairReportError::NonFiniteInput { id })
+            );
+        }
+    }
+    let mut negative = good;
+    negative.weight = -1.0;
+    assert_eq!(
+        evaluate_pair(negative, body(2, 1.0, 0.0), None, None, config()),
+        Err(PairReportError::Share(ShareError::NegativeWeight))
+    );
 }
