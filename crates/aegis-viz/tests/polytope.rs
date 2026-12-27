@@ -485,3 +485,45 @@ fn a_corner_shared_by_slanted_planes_near_the_origin_is_listed_once() {
     assert_eq!(cut.kind, VolumeKind::Bounded);
     assert_eq!((cut.vertices.len(), cut.faces.len()), (9, 7));
 }
+
+#[test]
+fn slanted_corners_at_large_coordinates_keep_faces_and_flatness() {
+    let cases = [
+        (
+            box_rows([-1.0e7; 3], [1.0e7; 3]),
+            vec![
+                ([3.0, -1.0, 3.0], -4.4e7),
+                ([-2.0, 1.0, -2.0], 3.2e7),
+                ([-2.0, 3.0, -1.0], 4.4e7),
+                ([-2.0, 3.0, -3.0], 5.2e7),
+                ([-2.0, 1.0, -1.0], 2.8e7),
+                ([1.0, 0.0, -3.0], 4.0e6),
+            ],
+            (VolumeKind::Bounded, 5, 5),
+        ),
+        (
+            box_rows(
+                [609189.0, -282858.0, -19659.0],
+                [609209.0, -282838.0, -19639.0],
+            ),
+            vec![
+                ([0.0, -2.0, 1.0], 546056.0),
+                ([3.0, -3.0, -1.0], 2695793.0),
+                ([-1.0, -2.0, 2.0], -82788.0),
+                ([-1.0, 0.0, -2.0], -569906.0),
+                ([1.0, 0.0, 2.0], 569906.0),
+            ],
+            (VolumeKind::Degenerate, 5, 0),
+        ),
+    ];
+    for (mut rows, slanted, expected) in cases {
+        rows.extend(
+            slanted
+                .into_iter()
+                .map(|(normal, offset)| HalfSpace { normal, offset }),
+        );
+        let cut = clip_halfspaces(&rows).unwrap();
+        let found = (cut.kind, cut.vertices.len(), cut.faces.len());
+        assert_eq!(found, expected);
+    }
+}
