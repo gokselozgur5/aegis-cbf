@@ -281,3 +281,44 @@ fn guard_errors_and_redundant_rows() {
     assert_eq!(volume.kind, VolumeKind::Bounded);
     assert_eq!(volume.vertices.len(), 8);
 }
+
+fn centered_cube(scale: f64) -> Vec<HalfSpace> {
+    let mut rows = Vec::new();
+    for axis in 0..3 {
+        for sign in [1.0, -1.0] {
+            let mut normal = [0.0; 3];
+            normal[axis] = sign * scale;
+            rows.push(HalfSpace {
+                normal,
+                offset: scale,
+            });
+        }
+    }
+    rows
+}
+
+#[test]
+fn row_magnitude_does_not_change_the_volume() {
+    let mut rows = centered_cube(1.0);
+    rows.push(HalfSpace {
+        normal: [1.0e-10, 0.0, 0.0],
+        offset: 5.0e-11,
+    });
+    let clipped = clip_halfspaces(&rows).unwrap();
+    let largest_x = clipped
+        .vertices
+        .iter()
+        .fold(f64::NEG_INFINITY, |max, vertex| max.max(vertex[0]));
+    assert!((largest_x - 0.5).abs() <= VERTEX_TOL, "x = {largest_x}");
+    assert_eq!(clipped.halfspaces, rows);
+
+    for scale in [1.0e-15, 1.0e-11] {
+        let rows = centered_cube(scale);
+        let cube = clip_halfspaces(&rows).unwrap();
+        assert_eq!(cube.kind, VolumeKind::Bounded, "scale {scale:e}");
+        assert_eq!(cube.vertices.len(), 8);
+        assert_eq!(cube.faces.len(), 6);
+        assert!(cube.faces.iter().all(|face| face.vertex_indices.len() == 4));
+        assert_eq!(cube.halfspaces, rows);
+    }
+}
