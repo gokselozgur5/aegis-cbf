@@ -60,6 +60,13 @@ fn sphere_level_with_a_face_next_to_an_edge_is_unresolved() {
 }
 
 #[test]
+fn sphere_level_with_the_lower_face_next_to_an_edge_is_separated() {
+    for outcome in both_orders([1.25, 1.5, -0.5], 64) {
+        assert_separated(outcome, 0.25, 1e-9);
+    }
+}
+
+#[test]
 fn bound_stays_tight_for_both_aligned_placements() {
     for (center, exact) in [([1.25, 1.5, 0.5], 0.25), ([0.0, 2.5, 0.0], 1.0)] {
         let (cube, ball) = (unit_box(), unit_sphere(center));
