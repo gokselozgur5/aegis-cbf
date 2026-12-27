@@ -129,3 +129,15 @@ fn a_retained_reset_frame_does_not_start_a_second_segment() {
 fn empty_history_has_no_segments() {
     assert!(history(2, &[]).segments().is_empty());
 }
+
+#[test]
+fn a_frame_without_a_finite_position_breaks_the_trajectory() {
+    let overlay = history(3, &[(0.0, false), (f64::NAN, false), (2.0, false)]);
+    let expected = [vec![[0.0; 3]], vec![[2.0, 0.0, 0.0]]];
+    assert_eq!(overlay.segments(), expected);
+
+    let overlay = history(2, &[(f64::INFINITY, false), (1.0, false)]);
+    assert_eq!(overlay.segments(), [vec![[1.0, 0.0, 0.0]]]);
+
+    assert!(history(2, &[(f64::NAN, false)]).segments().is_empty());
+}
