@@ -21,6 +21,12 @@ use crate::{Sphere, SupportError, SupportWitnessMap};
 /// of `gjk_distance` states apply to the distance from the center, which is the
 /// gap plus the radius.
 ///
+/// A separated pair can still end as [`GjkOutcome::Unresolved`] when the center
+/// is close to `other`, which happens for small spheres. For a unit box this is
+/// common at center distances of 1e-7 and below. Next to an edge of a rotated
+/// unit box it was about 2 percent of the positions at center distances from
+/// 1e-6 to 1e-4, and none of 4000 at 1e-2. More iterations do not help.
+///
 /// The center query runs a second time when it ends without a distance, so up
 /// to twice `max_iter` support points are requested beyond the two initial ones.
 ///
