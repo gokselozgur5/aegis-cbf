@@ -128,3 +128,17 @@ fn changed_left_identity_starts_cold() {
     assert!(matches!(outcome, Ok(GjkOutcome::Separated { .. })));
     assert_eq!((left.1.get(), right.1.get()), (cold, cold));
 }
+
+#[test]
+fn result_that_is_not_separated_clears_the_entry() {
+    let left = sphere(vec3(0.0, 0.0, 0.0));
+    let right = sphere(vec3(3.0, 4.0, 0.0));
+    let overlapping = sphere(vec3(1.0, 0.0, 0.0));
+    let mut cache = GjkCache::default();
+    let (_, cold) = counted_query(&mut cache, &left, 2, &right);
+    let (outcome, _) = counted_query(&mut cache, &left, 2, &overlapping);
+    assert!(!matches!(outcome, GjkOutcome::Separated { .. }));
+    let (outcome, requests) = counted_query(&mut cache, &left, 2, &right);
+    assert!(matches!(outcome, GjkOutcome::Separated { .. }));
+    assert_eq!(requests, cold);
+}
