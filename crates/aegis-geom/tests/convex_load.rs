@@ -146,7 +146,11 @@ fn measure<const N: usize>() {
 fn hull_queries_stay_bounded_and_allocation_free() {
     assert_eq!(allocations(|| drop(black_box(Box::new(0_u8)))), 1);
     let debug = cfg!(debug_assertions);
-    println!("debug assertions {debug}, {SAMPLES} solves per placement, no warm-up");
+    println!(
+        "target {}-{}, debug assertions {debug}, {SAMPLES} samples per placement, warm-up 0",
+        std::env::consts::ARCH,
+        std::env::consts::OS
+    );
     measure::<4>();
     measure::<8>();
     measure::<16>();
