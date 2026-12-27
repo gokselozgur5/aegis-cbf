@@ -1,4 +1,4 @@
-use aegis_geom::{epa_penetration, EpaOutcome, OrientedBox};
+use aegis_geom::{epa_penetration, EpaError, EpaOutcome, EpaStop, OrientedBox, Sphere};
 use aegis_linalg::{ColVec, Mat};
 
 fn vec3(x: f64, y: f64, z: f64) -> ColVec<3> {
@@ -33,4 +33,28 @@ fn offset_boxes_give_the_separating_translation_in_both_orders() {
     let far = cube(vec3(1.5, 0.0, 0.0));
     let outcome = epa_penetration::<64, 124, _, _>(&left, &far, 64);
     assert_eq!(outcome, Ok(EpaOutcome::Separated));
+}
+
+fn bounds(outcome: Result<EpaOutcome, EpaError>, expected: EpaStop) {
+    let Ok(EpaOutcome::Unresolved {
+        stop, lower, upper, ..
+    }) = outcome
+    else {
+        panic!("{outcome:?}");
+    };
+    assert_eq!(stop, expected);
+    assert!(lower <= 1.0 && 1.0 <= upper, "{lower} {upper}");
+}
+
+#[test]
+fn exhausted_budgets_keep_the_depth_between_the_bounds() {
+    let sphere = |x| Sphere {
+        center: vec3(x, 0.0, 0.0),
+        radius: 1.0,
+    };
+    let (left, right) = (sphere(0.0), sphere(1.0));
+    let outcome = epa_penetration::<64, 124, _, _>(&left, &right, 0);
+    bounds(outcome, EpaStop::IterationLimit);
+    let outcome = epa_penetration::<4, 4, _, _>(&left, &right, 64);
+    bounds(outcome, EpaStop::Capacity);
 }
