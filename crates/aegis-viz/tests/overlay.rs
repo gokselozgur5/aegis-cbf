@@ -1,6 +1,6 @@
 use std::num::NonZeroUsize;
 
-use aegis_viz::{Frame, Overlay};
+use aegis_viz::{clip_halfspaces, Frame, HalfSpace, Overlay, Selection};
 
 fn frame(time: f64, active: &[u32], after_reset: bool) -> Frame {
     Frame {
@@ -39,4 +39,51 @@ fn highlights_follow_the_shown_frame_and_history_is_bounded() {
     assert_ne!(colors[0], colors[1]);
     assert!(overlay.frames().eq([&second, &third]));
     assert!(!overlay.seek(2));
+}
+
+/// Selects row 20 on a face of a unit cube whose rows are 20 to 25.
+fn row_20() -> Selection {
+    let rows: Vec<_> = (0..6)
+        .map(|row| {
+            let sign = if row % 2 == 0 { 1.0 } else { -1.0 };
+            let mut normal = [0.0; 3];
+            normal[row / 2] = sign;
+            let offset = f64::max(sign, 0.0);
+            HalfSpace { normal, offset }
+        })
+        .collect();
+    let volume = clip_halfspaces(&rows).unwrap();
+    let ids = [20, 21, 22, 23, 24, 25];
+    let position = volume
+        .faces
+        .iter()
+        .position(|face| face.halfspace_index == 0);
+    Selection::select(&volume, &ids, position.unwrap()).unwrap()
+}
+
+#[test]
+fn selection_does_not_survive_a_seek_across_a_reset() {
+    let [first, second, third] = exported();
+    let mut overlay = Overlay::new(NonZeroUsize::new(2).unwrap());
+    overlay.push(first);
+    overlay.select(row_20());
+    overlay.push(second);
+    assert_eq!(overlay.selection(), Some(row_20()));
+    overlay.push(third);
+    assert_eq!(overlay.selection(), Some(row_20()));
+    assert!(overlay.seek(1));
+    assert_eq!(ids(&overlay), [20, 30]);
+    assert_eq!(overlay.selection(), None);
+    assert!(overlay.seek(0));
+    assert_eq!(overlay.selection(), None);
+}
+
+#[test]
+fn selection_is_dropped_when_eviction_moves_the_view_past_a_reset() {
+    let [first, _, third] = exported();
+    let mut overlay = Overlay::new(NonZeroUsize::new(1).unwrap());
+    overlay.push(first);
+    overlay.select(row_20());
+    overlay.push(third);
+    assert_eq!(overlay.selection(), None);
 }
