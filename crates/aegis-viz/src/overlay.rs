@@ -110,9 +110,9 @@ impl Overlay {
 
     /// The active rows of the shown frame only, each with its color.
     pub fn highlights(&self) -> impl Iterator<Item = (u32, [u8; 3])> + '_ {
-        let shown = self.frames.get(self.shown).into_iter();
-        shown
-            .flat_map(|(_, frame)| &frame.active_row_ids)
+        self.shown()
+            .into_iter()
+            .flat_map(|frame| &frame.active_row_ids)
             .map(|&row_id| (row_id, row_color(row_id)))
     }
 
