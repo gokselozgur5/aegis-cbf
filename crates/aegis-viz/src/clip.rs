@@ -151,7 +151,7 @@ fn same_vertex(left: [f64; 3], right: [f64; 3]) -> bool {
     // Only corners closer than their rounding error are one vertex.
     // Solving amplifies that error when the planes are nearly dependent,
     // so the merge distance is wider than the residual tolerance.
-    let tol = rounding_tol(MERGE_TOL, 512.0, &[left, right]);
+    let tol = rounding_tol(MERGE_TOL, 2048.0, &[left, right]);
     (0..3).all(|axis| (left[axis] - right[axis]).abs() <= tol)
 }
 
