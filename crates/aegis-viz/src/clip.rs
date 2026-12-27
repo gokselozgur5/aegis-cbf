@@ -131,17 +131,37 @@ fn solve3(rows: [HalfSpace; 3]) -> Option<[f64; 3]> {
     Some(canon_point([matrix[0][3], matrix[1][3], matrix[2][3]]))
 }
 
-// A determinant below its own rounding error means the normals are dependent.
+// a * b - c * d without the cancellation error of two rounded products.
+fn diff_of_products(a: f64, b: f64, c: f64, d: f64) -> f64 {
+    let cd = c * d;
+    let error = (-c).mul_add(d, cd);
+    a.mul_add(b, -cd) + error
+}
+
+fn exact_cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [
+        diff_of_products(a[1], b[2], a[2], b[1]),
+        diff_of_products(a[2], b[0], a[0], b[2]),
+        diff_of_products(a[0], b[1], a[1], b[0]),
+    ]
+}
+
+// The normals are dependent when rounding their components can make the
+// determinant zero. Nearly parallel normals have small cofactors, so a small
+// determinant alone does not make them dependent.
 fn is_dependent(rows: &[HalfSpace; 3]) -> bool {
     let [n0, n1, n2] = rows.map(|row| row.normal);
-    let det = dot(n0, cross(n1, n2));
-    let size: f64 = (0..3)
-        .map(|k| {
-            let (a, b) = ((k + 1) % 3, (k + 2) % 3);
-            n0[k].abs() * ((n1[a] * n2[b]).abs() + (n1[b] * n2[a]).abs())
-        })
+    let cofactors = [
+        exact_cross(n1, n2),
+        exact_cross(n2, n0),
+        exact_cross(n0, n1),
+    ];
+    let size: f64 = [n0, n1, n2]
+        .iter()
+        .zip(&cofactors)
+        .map(|(normal, cofactor)| dot(normal.map(f64::abs), cofactor.map(f64::abs)))
         .sum();
-    det.abs() <= 8.0 * f64::EPSILON * size
+    dot(n0, cofactors[0]).abs() <= 8.0 * f64::EPSILON * size
 }
 
 // Solving once more for the leftover offsets removes the error that elimination
