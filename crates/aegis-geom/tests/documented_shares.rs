@@ -1,6 +1,8 @@
 //! Measurements behind the counts stated in the doc comments of `GjkOutcome`.
 
-use aegis_geom::{gjk_distance, GjkOutcome, GjkStop, OrientedBox, Sphere};
+use aegis_geom::{
+    gjk_distance, gjk_distance_with_touching, GjkOutcome, GjkStop, OrientedBox, Sphere,
+};
 use aegis_linalg::{ColVec, Mat};
 
 fn vec3(v: [f64; 3]) -> ColVec<3> {
@@ -111,4 +113,36 @@ fn about_7_percent_of_rotated_corner_queries_exceed_64_iterations() {
     let counts = corner_counts(true);
     println!("corner, rotated: {counts:?} of 4000");
     assert!(counts.iter().all(|c| (200..=360).contains(c)), "{counts:?}");
+}
+
+/// A unit sphere in exact contact with an edge of a unit box, at a touching
+/// threshold of 3e-9.
+fn edge_contact_counts(rotated: bool) -> [usize; 2] {
+    let draw = |next: &mut dyn FnMut() -> f64| {
+        let phi = next() * std::f64::consts::FRAC_PI_2;
+        let t = next() - 0.5;
+        ([0.5; 3], 1.0, [0.5 + phi.cos(), 0.5 + phi.sin(), t])
+    };
+    tally(rotated, draw, |boxed, ball, box_first| {
+        let outcome = if box_first {
+            gjk_distance_with_touching(boxed, ball, 64, 3e-9).unwrap()
+        } else {
+            gjk_distance_with_touching(ball, boxed, 64, 3e-9).unwrap()
+        };
+        assert!(
+            !matches!(outcome, GjkOutcome::Separated { .. }),
+            "{ball:?} gave {outcome:?}"
+        );
+        matches!(outcome, GjkOutcome::Unresolved(_))
+    })
+}
+
+// Guards the `GjkOutcome::Touching` doc sentence, update both together:
+// "Contact of a unit sphere with an edge of an axis aligned unit box does so for
+// about 2 percent of the positions at a threshold of 3e-9".
+#[test]
+fn about_2_percent_of_edge_contacts_are_unresolved() {
+    let counts = edge_contact_counts(false);
+    println!("edge contact, axis aligned: {counts:?} of 4000");
+    assert!(counts.iter().all(|c| (40..=120).contains(c)), "{counts:?}");
 }
