@@ -46,6 +46,10 @@ fn bounds(volume: &ClippedVolume) -> Option<[[f64; 3]; 2]> {
 /// Describes the last retained frame at or before `time`.
 ///
 /// The result does not depend on the shown frame or on earlier seeks.
+///
+/// "Last" means last in history order, and `time` only filters the frames.
+/// When replay time restarts after a reset, the newest run therefore wins, and
+/// a frame of an earlier run can be out of reach at every requested time.
 pub fn inspect<'a>(
     overlay: &Overlay,
     time: f64,
