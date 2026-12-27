@@ -36,3 +36,33 @@ pub enum EpaError {
     Support(SupportError),
     Polytope(PolytopeError),
 }
+
+fn sub(left: &ColVec<3>, right: &ColVec<3>) -> ColVec<3> {
+    let ([[a], [b], [c]], [[x], [y], [z]]) = (left.data, right.data);
+    Mat {
+        data: [[a - x], [b - y], [c - z]],
+    }
+}
+
+fn cross(left: &ColVec<3>, right: &ColVec<3>) -> ColVec<3> {
+    let ([[a], [b], [c]], [[x], [y], [z]]) = (left.data, right.data);
+    Mat {
+        data: [[b * z - c * y], [c * x - a * z], [a * y - b * x]],
+    }
+}
+
+/// Sample with the largest score; the first one wins a tie.
+fn best(
+    samples: &[ColVec<3>; 14],
+    score: impl Fn(&ColVec<3>) -> Result<f64, SupportError>,
+) -> Result<ColVec<3>, EpaError> {
+    let [mut chosen, ..] = *samples;
+    let mut most = score(&chosen).map_err(EpaError::Support)?;
+    for sample in samples {
+        let value = score(sample).map_err(EpaError::Support)?;
+        if value > most {
+            (chosen, most) = (*sample, value);
+        }
+    }
+    Ok(chosen)
+}
