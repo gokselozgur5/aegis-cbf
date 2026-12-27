@@ -84,6 +84,18 @@ fn seed(
         };
         *sample = support(&Mat { data: direction })?;
     }
+    // Squared cross products of tiny edges underflow, so select on samples scaled
+    // up by a power of two, which is exact to apply and to undo.
+    let values = samples.iter().flat_map(|sample| sample.data);
+    let largest = values.fold(0.0_f64, |most, [value]| most.max(value.abs()));
+    let factor = if largest > 0.0 && largest < 1.0 {
+        f64::from_bits((2046 - (largest.to_bits() >> 52)) << 52)
+    } else {
+        1.0
+    };
+    for sample in &mut samples {
+        sample.data = sample.data.map(|[value]| [value * factor]);
+    }
     let [a, ..] = samples;
     let square = |v: &ColVec<3>| dot(v, v);
     let b = best(&samples, |p| square(&sub(p, &a)))?;
@@ -91,7 +103,9 @@ fn seed(
     let c = best(&samples, |p| square(&cross(&edge, &sub(p, &a))))?;
     let normal = cross(&edge, &sub(&c, &a));
     let d = best(&samples, |p| dot(&normal, &sub(p, &a)).map(f64::abs))?;
-    Ok([a, b, c, d])
+    Ok([a, b, c, d].map(|point| Mat {
+        data: point.data.map(|[value]| [value / factor]),
+    }))
 }
 
 /// Distance and normal of the closest face; negative while the origin is outside.
