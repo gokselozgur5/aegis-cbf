@@ -177,6 +177,11 @@ impl Vertices {
 /// larger one. Unit boxes with nearly parallel faces at a gap of 10 gave 8.8e-9
 /// too much in one argument order and the exact distance in the other. The
 /// lower end of [`gjk_distance_bound`] stays at or below the true distance.
+///
+/// At small gaps the distance can also exceed the true one by about 1.8e-15
+/// times the squared size of the shapes, divided by the distance, and by at
+/// most 1e-3 of the distance. A sphere of radius 1.25 next to an edge of a
+/// unit box at a gap of 9.5e-7 gave 2.2e-10 too much.
 pub fn gjk_distance<L, R>(left: &L, right: &R, max_iter: usize) -> Result<GjkOutcome, GjkError>
 where
     L: SupportWitnessMap,
