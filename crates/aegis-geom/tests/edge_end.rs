@@ -82,3 +82,32 @@ fn sphere_centered_over_the_y_face_is_unresolved_but_not_over_x() {
         assert_separated(outcome, 1.0, 1e-12);
     }
 }
+
+/// Results without a distance per argument order, over 400 gaps along `axis`.
+fn not_separated(axis: usize) -> [usize; 2] {
+    let mut count = [0; 2];
+    for i in 1..=400 {
+        let gap = f64::from(i) / 100.0;
+        let mut center = [0.0; 3];
+        center[axis] = 1.5 + gap;
+        for (order, outcome) in both_orders(center).into_iter().enumerate() {
+            if let GjkOutcome::Separated { distance, .. } = outcome {
+                assert!((distance - gap).abs() < 1e-9, "gap {gap}: {distance}");
+            } else {
+                count[order] += 1;
+            }
+        }
+    }
+    count
+}
+
+// Guards the doc sentence of `GjkOutcome::Unresolved`: "over the face at
+// y = 0.5 it did so at about 45 percent of 400 gaps from 0.01 to 4, and over
+// the face at x = 0.5 at none." Update both together.
+#[test]
+fn share_of_centered_placements_matches_the_doc() {
+    let (over_y, over_x) = (not_separated(1), not_separated(0));
+    println!("not separated of 400: over y {over_y:?}, over x {over_x:?}");
+    assert!(over_y.iter().all(|c| (140..=220).contains(c)), "{over_y:?}");
+    assert_eq!(over_x, [0, 0]);
+}
