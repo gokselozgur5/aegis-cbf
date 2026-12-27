@@ -578,3 +578,20 @@ fn a_far_point_does_not_hide_contradictory_rows() {
         assert!(clipped.vertices.is_empty());
     }
 }
+
+#[test]
+fn a_prism_with_a_far_corner_is_not_empty() {
+    let open = [([1.0, 1.0, 0.0], 1.0e7), ([1.0, 3.0, 0.0], -3.0e7)]
+        .map(|(normal, offset)| HalfSpace { normal, offset });
+    let clipped = clip_halfspaces(&open).unwrap();
+    assert_eq!(clipped.kind, VolumeKind::Unbounded);
+
+    let closed = [
+        ([1.0, 0.0, 0.0], 0.0),
+        ([-1.0, 0.0, 0.0], -1.0),
+        ([1.0, 1.0e-11, 0.0], 1.0e6),
+    ]
+    .map(|(normal, offset)| HalfSpace { normal, offset });
+    let clipped = clip_halfspaces(&closed).unwrap();
+    assert_eq!(clipped.kind, VolumeKind::Empty);
+}
