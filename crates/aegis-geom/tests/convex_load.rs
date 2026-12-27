@@ -6,6 +6,7 @@ use aegis_linalg::{ColVec, Mat};
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use std::hint::black_box;
+use std::time::Instant;
 
 const SAMPLES: usize = 1000;
 /// Faces of a closed triangle mesh over sixteen vertices.
@@ -106,6 +107,19 @@ fn most_faces<const N: usize>(vertices: &[ColVec<3>; N]) -> usize {
     most
 }
 
+/// Prints the smallest, median and largest time of `SAMPLES` single solves.
+fn report_times<const N: usize>(body: &Hull<N>, cube: &OrientedBox, gap: f64) {
+    let mut times = [0_u64; SAMPLES];
+    for time in &mut times {
+        let start = Instant::now();
+        black_box(&gjk_distance(black_box(body), black_box(cube), 64));
+        *time = u64::try_from(start.elapsed().as_nanos()).unwrap();
+    }
+    times.sort_unstable();
+    let [least, median, most] = [times[0], times[SAMPLES / 2], times[SAMPLES - 1]];
+    println!("{N} vertices, gap {gap}: min {least} ns, median {median} ns, max {most} ns");
+}
+
 fn measure<const N: usize>() {
     let cube = OrientedBox {
         center: vec3(0.0, 0.0, 0.0),
@@ -128,6 +142,7 @@ fn measure<const N: usize>() {
             }
         });
         assert_eq!((matched, heap), (SAMPLES, 0), "{N} vertices, gap {gap}");
+        report_times(&body, &cube, gap);
     }
     assert!(
         most_calls <= N + 8,
