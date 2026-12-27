@@ -317,7 +317,11 @@ fn reduced_feasible_1d(rows: &[([f64; 2], f64)]) -> bool {
     lower <= upper + FEAS_TOL
 }
 
-fn reduced_feasible_2d(rows: &[([f64; 2], f64)]) -> bool {
+fn reduced_feasible_2d(
+    rows: &[([f64; 2], f64)],
+    halfspaces: &[HalfSpace],
+    basis: &[[f64; 3]],
+) -> bool {
     let count = rows.len();
     for i in 0..count {
         for j in (i + 1)..count {
@@ -343,10 +347,13 @@ fn reduced_feasible_2d(rows: &[([f64; 2], f64)]) -> bool {
             if !(t0.is_finite() && t1.is_finite()) {
                 continue;
             }
+            let point = [0, 1, 2].map(|k| t0 * basis[0][k] + t1 * basis[1][k]);
             // Rounding error of each row's residual grows with its own terms.
-            if rows.iter().all(|(alpha, offset)| {
+            if rows.iter().zip(halfspaces).all(|((alpha, offset), row)| {
                 let size = (alpha[0] * t0).abs() + (alpha[1] * t1).abs() + offset.abs();
-                let tol = FEAS_TOL.max(64.0 * f64::EPSILON * size);
+                let tol = FEAS_TOL
+                    .max(64.0 * f64::EPSILON * size)
+                    .max(f64::EPSILON * terms(row, point));
                 alpha[0] * t0 + alpha[1] * t1 - offset <= tol
             }) {
                 return true;
@@ -378,7 +385,7 @@ fn is_feasible(halfspaces: &[HalfSpace]) -> Result<bool, ClipError> {
     if basis.len() == 1 {
         Ok(reduced_feasible_1d(&reduced))
     } else {
-        Ok(reduced_feasible_2d(&reduced))
+        Ok(reduced_feasible_2d(&reduced, halfspaces, &basis))
     }
 }
 
