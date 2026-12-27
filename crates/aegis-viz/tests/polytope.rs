@@ -421,3 +421,33 @@ fn a_thin_box_far_from_the_origin_keeps_its_corners() {
         assert_eq!(counts, (8, 6), "low {low:?}");
     }
 }
+
+#[test]
+fn a_slanted_plane_through_a_large_cube_is_a_face() {
+    let size = 1.0e8;
+    let mut rows = box_rows([-size; 3], [size; 3]);
+    rows.push(HalfSpace {
+        normal: [0.0, 1.0, 3.0],
+        offset: size,
+    });
+    let cut = clip_halfspaces(&rows).unwrap();
+    assert_eq!(cut.kind, VolumeKind::Bounded);
+    assert_eq!((cut.vertices.len(), cut.faces.len()), (8, 6));
+}
+
+#[test]
+fn a_flat_cut_through_a_large_cube_is_degenerate() {
+    let s = 1.0e10;
+    let mut rows = box_rows([-s; 3], [s; 3]);
+    rows.push(HalfSpace {
+        normal: [1.0, 1.0, 1.0],
+        offset: s / 3.0,
+    });
+    rows.push(HalfSpace {
+        normal: [-1.0, -1.0, -1.0],
+        offset: -s / 3.0,
+    });
+    let flat = clip_halfspaces(&rows).unwrap();
+    assert_eq!(flat.kind, VolumeKind::Degenerate);
+    assert!(flat.faces.is_empty());
+}
