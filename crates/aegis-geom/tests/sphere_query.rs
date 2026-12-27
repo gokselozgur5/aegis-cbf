@@ -146,3 +146,17 @@ fn overlap_with_the_center_close_to_a_face_is_touching() {
     let unresolved = GjkOutcome::Unresolved(GjkStop::DuplicateSupport);
     assert_eq!(apart, Ok(unresolved));
 }
+
+#[test]
+fn center_within_the_threshold_is_the_left_witness() {
+    let sphere = Sphere {
+        center: vec3([0.59, 0.0, 0.0]),
+        radius: 0.05,
+    };
+    let outcome = sphere_distance(&sphere, &cube(0.5), 64, 0.1).unwrap();
+    let GjkOutcome::Touching { left, right } = outcome else {
+        panic!("expected contact: {outcome:?}");
+    };
+    close(left, [0.59, 0.0, 0.0], 1e-12);
+    close(right, [0.5, 0.0, 0.0], 1e-12);
+}
