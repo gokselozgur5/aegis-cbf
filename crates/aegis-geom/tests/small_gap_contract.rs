@@ -170,7 +170,7 @@ fn overlapping_boxes_are_never_separated() {
 fn every_pair_at_a_gap_of_1e_3_is_separated() {
     let gap = 1e-3;
     let [separated, _, _] = tally("corner", gap, pairs(gap), |case, distance| {
-        assert!((distance - gap).abs() < 1e-9, "case {case}: {distance:e}");
+        assert!((distance - gap).abs() < 1e-12, "case {case}: {distance:e}");
     });
     assert_eq!(separated, SEPARATED_AT_1E_3);
 }
