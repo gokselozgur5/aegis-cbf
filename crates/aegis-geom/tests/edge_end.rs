@@ -2,7 +2,9 @@
 //! names. These tests pin current behavior and fail once #332 makes the pairs
 //! resolve, which is the signal to shorten the doc sentences.
 
-use aegis_geom::{gjk_distance, GjkOutcome, GjkStop, OrientedBox, Sphere};
+use aegis_geom::{
+    gjk_distance, gjk_distance_bound, DistanceBound, GjkOutcome, GjkStop, OrientedBox, Sphere,
+};
 use aegis_linalg::{ColVec, Mat};
 
 fn vec3(x: f64, y: f64, z: f64) -> ColVec<3> {
@@ -52,5 +54,21 @@ fn sphere_level_with_a_face_next_to_an_edge_is_unresolved() {
     }
     for outcome in both_orders([1.25, 1.5, 0.25]) {
         assert_separated(outcome, 0.25, 1e-9);
+    }
+}
+
+#[test]
+fn bound_stays_tight_for_both_aligned_placements() {
+    for (center, exact) in [([1.25, 1.5, 0.5], 0.25), ([0.0, 2.5, 0.0], 1.0)] {
+        let (cube, ball) = (unit_box(), unit_sphere(center));
+        for bound in [
+            gjk_distance_bound(&cube, &ball, 64).unwrap(),
+            gjk_distance_bound(&ball, &cube, 64).unwrap(),
+        ] {
+            assert!(matches!(bound, DistanceBound::Separated { .. }));
+            assert!(bound.lower() <= exact, "{bound:?}");
+            assert!(exact <= bound.upper(), "{bound:?}");
+            assert!(bound.upper() - bound.lower() <= 1e-8, "{bound:?}");
+        }
     }
 }
