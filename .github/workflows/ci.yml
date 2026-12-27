@@ -57,6 +57,7 @@ jobs:
           export LLVM_NM="$(rustc +stable --print sysroot)/lib/rustlib/$host/bin/llvm-nm"
           export AEGIS_ARM_ARTIFACT="$PWD/target/thumbv7em-none-eabihf/release/libaegis_ffi.rlib"
           cargo +stable test -p aegis-ffi --test symbols -- --ignored
+          cargo +stable test -p aegis-ffi --test archive -- --ignored
 
           arm_source="$RUNNER_TEMP/aegis_ffi_image.rs"
           arm_image="$RUNNER_TEMP/aegis_ffi_image.elf"
