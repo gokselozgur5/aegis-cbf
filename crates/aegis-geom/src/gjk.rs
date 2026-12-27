@@ -294,6 +294,31 @@ where
     Ok(GjkOutcome::Unresolved(GjkStop::IterationLimit))
 }
 
+/// State of repeated distance queries between identified shapes.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct GjkCache {}
+
+impl GjkCache {
+    /// Like [`gjk_distance_with_touching`], for shapes with caller identities.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`gjk_distance_with_touching`].
+    pub fn distance<L, R>(
+        &mut self,
+        left: (u64, &L),
+        right: (u64, &R),
+        max_iter: usize,
+        touching: f64,
+    ) -> Result<GjkOutcome, GjkError>
+    where
+        L: SupportWitnessMap,
+        R: SupportWitnessMap,
+    {
+        gjk_distance_with_touching(left.1, right.1, max_iter, touching)
+    }
+}
+
 /// Rounding allowance of a bound, per unit of the shapes' size, measured from
 /// the origin.
 const BOUND_ROUNDING: f64 = 16.0 * f64::EPSILON;
