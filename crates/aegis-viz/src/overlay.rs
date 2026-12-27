@@ -78,6 +78,20 @@ impl Overlay {
         self.frames.iter().map(|(_, frame)| frame)
     }
 
+    /// The state positions of the retained frames, oldest first, split at resets.
+    pub fn segments(&self) -> Vec<Vec<[f64; 3]>> {
+        let mut segments: Vec<Vec<[f64; 3]>> = Vec::new();
+        let mut previous = None;
+        for (resets, frame) in &self.frames {
+            match segments.last_mut() {
+                Some(segment) if previous == Some(resets) => segment.push(frame.position),
+                _ => segments.push(vec![frame.position]),
+            }
+            previous = Some(resets);
+        }
+        segments
+    }
+
     /// The active rows of the shown frame only, each with its color.
     pub fn highlights(&self) -> impl Iterator<Item = (u32, [u8; 3])> + '_ {
         let shown = self.frames.get(self.shown).into_iter();
