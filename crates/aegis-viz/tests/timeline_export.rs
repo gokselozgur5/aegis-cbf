@@ -54,6 +54,27 @@ fn the_requested_time_picks_the_frame_whatever_is_shown() {
 }
 
 #[test]
+fn the_newest_run_wins_when_time_restarts() {
+    let mut overlay = Overlay::new(NonZeroUsize::new(4).unwrap());
+    for (time, id, after_reset) in [
+        (0.1, 1, false),
+        (0.2, 2, false),
+        (0.3, 3, false),
+        (0.0, 50, true),
+    ] {
+        overlay.push(Frame {
+            time,
+            active_row_ids: vec![id],
+            after_reset,
+            position: [0.0; 3],
+        });
+    }
+    let rows = cube(1.0);
+    let found = inspect(&overlay, 0.25, VIEW, |_| &rows).unwrap();
+    assert_eq!(found.row_ids, [50]);
+}
+
+#[test]
 fn bounds_cover_only_a_bounded_volume() {
     let overlay = history();
     let rows = cube(1.0);
