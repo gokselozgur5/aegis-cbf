@@ -58,3 +58,21 @@ fn exhausted_budgets_keep_the_depth_between_the_bounds() {
     let outcome = epa_penetration::<4, 4, _, _>(&left, &right, 64);
     bounds(outcome, EpaStop::Capacity);
 }
+
+#[test]
+fn very_small_boxes_still_have_a_depth() {
+    let tiny = |center| OrientedBox {
+        half_extents: [1e-100; 3],
+        ..cube(center)
+    };
+    let left = tiny(vec3(0.0, 0.0, 0.0));
+    let right = tiny(vec3(1.5e-100, 0.5e-100, 0.25e-100));
+    let outcome = epa_penetration::<64, 124, _, _>(&left, &right, 64).unwrap();
+    let EpaOutcome::Penetrating { depth, normal } = outcome else {
+        panic!("{outcome:?}");
+    };
+    assert!((depth - 5e-101).abs() < 1e-110, "{depth}");
+    for ([got], want) in normal.data.iter().zip([1.0, 0.0, 0.0]) {
+        assert!((got - want).abs() < 1e-9, "{normal:?}");
+    }
+}
