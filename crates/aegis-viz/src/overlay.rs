@@ -11,6 +11,8 @@ pub struct Frame {
     /// Set on the first frame that follows a reset.
     pub after_reset: bool,
     /// The exported state position of that step.
+    ///
+    /// A component that is not finite keeps the frame out of the trajectory.
     pub position: [f64; 3],
 }
 
@@ -79,10 +81,16 @@ impl Overlay {
     }
 
     /// The state positions of the retained frames, oldest first, split at resets.
+    ///
+    /// A frame whose position is not finite is left out and breaks the line.
     pub fn segments(&self) -> Vec<Vec<[f64; 3]>> {
         let mut segments: Vec<Vec<[f64; 3]>> = Vec::new();
         let mut previous = None;
         for (resets, frame) in &self.frames {
+            if !frame.position.iter().all(|value| value.is_finite()) {
+                previous = None;
+                continue;
+            }
             match segments.last_mut() {
                 Some(segment) if previous == Some(resets) => segment.push(frame.position),
                 _ => segments.push(vec![frame.position]),
