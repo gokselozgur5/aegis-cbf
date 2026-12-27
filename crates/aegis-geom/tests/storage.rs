@@ -1,6 +1,7 @@
 //! Heap use of bounded geometry queries, counted on the measuring thread.
 
-use aegis_geom::{gjk_distance, GjkOutcome, OrientedBox, Polytope, PolytopeError, Sphere};
+use aegis_geom::{epa_penetration, gjk_distance, EpaOutcome, EpaStop, GjkOutcome};
+use aegis_geom::{OrientedBox, Polytope, PolytopeError, Sphere};
 use aegis_linalg::{ColVec, Mat};
 use core::mem::size_of;
 use std::alloc::{GlobalAlloc, Layout, System};
@@ -142,4 +143,49 @@ fn exhausted_slots_give_a_bounded_refusal() {
     });
     assert_eq!((refused, heap), (SAMPLES, 0));
     assert_eq!(full, filled);
+}
+
+#[test]
+fn penetration_query_does_not_allocate() {
+    assert_eq!(allocations(|| drop(black_box(Box::new(0_u8)))), 1);
+
+    let axes = Mat {
+        data: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+    };
+    let cube = |center| OrientedBox {
+        center,
+        axes,
+        half_extents: [1.0; 3],
+    };
+    let (left, right) = (cube(vec3(0.0, 0.0, 0.0)), cube(vec3(1.5, 0.5, 0.25)));
+    let mut deep = 0;
+    let success = allocations(|| {
+        for _ in 0..SAMPLES {
+            let result = epa_penetration::<64, 124, _, _>(black_box(&left), black_box(&right), 64);
+            deep += usize::from(matches!(result, Ok(EpaOutcome::Penetrating { depth, .. })
+                if (depth - 0.5).abs() <= 1e-9));
+        }
+    });
+    assert_eq!((deep, success), (SAMPLES, 0));
+
+    let ball = |x| Sphere {
+        center: vec3(x, 0.0, 0.0),
+        radius: 1.0,
+    };
+    let (left, right) = (ball(0.0), ball(1.0));
+    let mut exhausted = 0;
+    let failure = allocations(|| {
+        for _ in 0..SAMPLES {
+            let result = epa_penetration::<4, 4, _, _>(black_box(&left), black_box(&right), 64);
+            let full = matches!(result, Ok(EpaOutcome::Unresolved { stop, .. })
+                if stop == EpaStop::Capacity);
+            exhausted += usize::from(full);
+        }
+    });
+    assert_eq!((exhausted, failure), (SAMPLES, 0));
+
+    // One polytope and the samples that the seed tetrahedron is chosen from.
+    let scratch = size_of::<Polytope<64, 124>>() + size_of::<[ColVec<3>; 14]>();
+    println!("penetration query scratch {scratch} bytes");
+    assert!(scratch <= 8_016, "query scratch grew to {scratch} bytes");
 }
