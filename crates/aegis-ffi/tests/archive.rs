@@ -70,3 +70,48 @@ fn an_unused_member_cannot_hide_a_host_symbol() {
     );
     assert!(errors.contains("undefined symbol: write"), "{errors}");
 }
+
+/// Lists the directories below `root` that hold Rust libraries, in any Cargo layout.
+fn library_dirs(root: &std::path::Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    let mut pending = vec![root.to_path_buf()];
+    while let Some(dir) = pending.pop() {
+        for entry in std::fs::read_dir(&dir).expect("read the artifact directory") {
+            let path = entry.expect("read a directory entry").path();
+            if path.is_dir() {
+                pending.push(path);
+            } else if path.extension() == Some("rlib".as_ref()) && !found.contains(&dir) {
+                found.push(dir.clone());
+            }
+        }
+    }
+    found
+}
+
+#[test]
+#[ignore = "requires AEGIS_ARM_ARTIFACT, LLVM_NM and the ARM target"]
+fn the_target_artifact_links_without_host_symbols() {
+    let artifact = env::var_os("AEGIS_ARM_ARTIFACT").expect("set AEGIS_ARM_ARTIFACT");
+    let artifact = std::fs::canonicalize(artifact).expect("resolve the ARM artifact");
+    let nm = env::var_os("LLVM_NM").expect("set LLVM_NM");
+    let mut import = std::ffi::OsString::from("aegis_ffi=");
+    import.push(&artifact);
+    let mut extra = vec!["--extern".into(), import];
+    let release = artifact.parent().expect("artifact directory");
+    for dir in library_dirs(release) {
+        let mut search = std::ffi::OsString::from("dependency=");
+        search.push(dir);
+        extra.extend(["-L".into(), search]);
+    }
+    let extra: Vec<&OsStr> = extra.iter().map(|arg| arg.as_os_str()).collect();
+    let source = "pub use aegis_ffi::aegis_shield_step;\n";
+    let library = staticlib("artifact", source, &extra);
+    let (linked, image) = link(&library, &["--entry=aegis_shield_step", "--whole-archive"]);
+    let errors = String::from_utf8_lossy(&linked.stderr);
+    assert!(linked.status.success(), "{errors}");
+    let symbols = checked(nm, &["--defined-only".as_ref(), image.as_os_str()]);
+    let entry = symbols
+        .lines()
+        .any(|line| line.ends_with(" T aegis_shield_step"));
+    assert!(entry, "the public entry was not retained");
+}
