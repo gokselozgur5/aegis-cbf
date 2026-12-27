@@ -141,3 +141,17 @@ fn a_frame_without_a_finite_position_breaks_the_trajectory() {
 
     assert!(history(2, &[(f64::NAN, false)]).segments().is_empty());
 }
+
+#[test]
+fn the_shown_frame_follows_the_history_when_the_oldest_is_dropped() {
+    let [first, second, third] = exported();
+    let mut overlay = Overlay::new(NonZeroUsize::new(2).unwrap());
+    assert_eq!(overlay.shown(), None);
+    overlay.push(first);
+    overlay.push(second.clone());
+    assert!(overlay.seek(1));
+    overlay.push(third.clone());
+    assert_eq!(overlay.shown(), Some(&second));
+    overlay.push(frame(0.3, &[], false));
+    assert_eq!(overlay.shown(), Some(&third));
+}
