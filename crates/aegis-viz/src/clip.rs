@@ -52,9 +52,22 @@ fn row_is_zero_normal(row: &HalfSpace) -> bool {
     row.normal[0] == 0.0 && row.normal[1] == 0.0 && row.normal[2] == 0.0
 }
 
-// Dividing by the largest component first keeps the squares in range.
+// Dividing by a power of two keeps the row exact. It is the smallest one that is
+// not below the largest component, read from the exponent bits.
 fn unit_row(row: &HalfSpace) -> HalfSpace {
     let largest = row.normal.iter().fold(0.0_f64, |max, v| max.max(v.abs()));
+    let bits = largest.to_bits();
+    let inexact = bits & ((1 << 52) - 1) != 0;
+    let exponent = (bits >> 52) as i64 - 1023 + i64::from(inexact);
+    if (-999..=1000).contains(&exponent) {
+        let scale = f64::from_bits(((exponent + 1023) as u64) << 52);
+        return HalfSpace {
+            normal: row.normal.map(|value| value / scale),
+            offset: (row.offset / scale).clamp(-f64::MAX, f64::MAX),
+        };
+    }
+    // Near the ends of the range, divide by the length, largest component
+    // first so that the squares stay finite.
     let scaled = row.normal.map(|value| value / largest);
     let length = norm(scaled);
     HalfSpace {
@@ -532,8 +545,10 @@ fn classify(rows: &[HalfSpace], original: &[HalfSpace]) -> Result<ClippedVolume,
     Ok(volume(VolumeKind::Bounded, vertices, faces, original))
 }
 
-/// Tolerances apply to unit normals: each row is normalized for the computation,
-/// while the output keeps the input rows and their indices.
+/// Tolerances apply to scaled rows: for the computation each row is divided by a
+/// power of two that puts its largest normal component in `(0.5, 1]`, or by its
+/// length near the ends of the float range. The output keeps the input rows and
+/// their indices.
 pub fn clip_halfspaces(halfspaces: &[HalfSpace]) -> Result<ClippedVolume, ClipError> {
     if halfspaces.len() > MAX_HALFSPACES {
         return Err(ClipError::CapacityExceeded);
