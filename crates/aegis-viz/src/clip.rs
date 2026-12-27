@@ -2,6 +2,7 @@ pub const MAX_HALFSPACES: usize = 32;
 
 const MAX_VERTICES: usize = 256;
 const MERGE_TOL: f64 = 1.0e-12;
+const MAX_MERGE: f64 = 1.0e-6;
 const FEAS_TOL: f64 = 1.0e-9;
 const RANK_TOL: f64 = 1.0e-12;
 const PLANE_TOL: f64 = 1.0e-9;
@@ -231,7 +232,7 @@ fn same_vertex((left, left_error): Corner, (right, right_error): Corner) -> bool
     let tol = rounding_tol(MERGE_TOL, 2048.0, &[left, right]);
     (0..3).all(|axis| {
         let error = 4.0 * f64::EPSILON * (left_error[axis] + right_error[axis]);
-        (left[axis] - right[axis]).abs() <= tol.max(error.min(FEAS_TOL))
+        (left[axis] - right[axis]).abs() <= tol.max(error.min(MAX_MERGE))
     })
 }
 
