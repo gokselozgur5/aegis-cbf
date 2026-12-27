@@ -140,14 +140,37 @@ fn rounding_tol(base: f64, ulps: f64, points: &[[f64; 3]]) -> f64 {
     base.max(ulps * f64::EPSILON * size)
 }
 
-fn point_is_feasible(point: [f64; 3], halfspaces: &[HalfSpace]) -> bool {
+fn terms(row: &HalfSpace, point: [f64; 3]) -> f64 {
+    let products: f64 = (0..3).map(|k| (row.normal[k] * point[k]).abs()).sum();
+    products + row.offset.abs()
+}
+
+// How far rounding can move each coordinate of the point the solved rows give.
+fn error_scale(point: [f64; 3], solved: &[HalfSpace; 3]) -> [f64; 3] {
+    let [n0, n1, n2] = solved.map(|row| row.normal);
+    let cofactors = [cross(n1, n2), cross(n2, n0), cross(n0, n1)];
+    let det = dot(n0, cofactors[0]);
+    let sizes = solved.map(|row| terms(&row, point));
+    [0, 1, 2].map(|k| {
+        (0..3)
+            .map(|i| (cofactors[i][k] / det).abs() * sizes[i])
+            .sum()
+    })
+}
+
+// A row's tolerance covers only the rounding error that can reach that row.
+fn point_is_feasible(point: [f64; 3], solved: [HalfSpace; 3], halfspaces: &[HalfSpace]) -> bool {
     if !point.iter().all(|value| value.is_finite()) {
         return false;
     }
-    let tol = rounding_tol(FEAS_TOL, 16.0, &[point]);
-    halfspaces
-        .iter()
-        .all(|row| dot(row.normal, point) - row.offset <= tol)
+    let top = rounding_tol(FEAS_TOL, 16.0, &[point]);
+    let error = error_scale(point, &solved);
+    halfspaces.iter().all(|row| {
+        let reach = [0, 1, 2].map(|k| error[k] + point[k].abs());
+        let own = dot(row.normal.map(f64::abs), reach) + row.offset.abs();
+        let tol = FEAS_TOL.max(top.min(16.0 * f64::EPSILON * own));
+        dot(row.normal, point) - row.offset <= tol
+    })
 }
 
 fn same_vertex(left: [f64; 3], right: [f64; 3]) -> bool {
@@ -175,10 +198,11 @@ fn enumerate_vertices(halfspaces: &[HalfSpace]) -> Result<Vec<[f64; 3]>, ClipErr
     for i in 0..count {
         for j in (i + 1)..count {
             for k in (j + 1)..count {
-                let Some(point) = solve3([halfspaces[i], halfspaces[j], halfspaces[k]]) else {
+                let solved = [halfspaces[i], halfspaces[j], halfspaces[k]];
+                let Some(point) = solve3(solved) else {
                     continue;
                 };
-                if point_is_feasible(point, halfspaces) {
+                if point_is_feasible(point, solved, halfspaces) {
                     push_unique(&mut vertices, point)?;
                 }
             }
