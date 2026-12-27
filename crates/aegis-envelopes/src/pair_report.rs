@@ -48,13 +48,24 @@ fn lie_pair(delta: [f64; 3], command: [f64; 3], sign: f64) -> f64 {
     sign * 2.0 * (delta[0] * command[0] + delta[1] * command[1] + delta[2] * command[2])
 }
 
+/// Absolute slack of the pair checks.
+///
+/// The reconstruction check follows rounding: its tolerance is the larger of
+/// this value and `16 * EPSILON * (|left| + |right| + |alpha * barrier|)`.
+/// The violation check `direct < -PAIR_TOL` stays absolute.
 const PAIR_TOL: f64 = 1e-7;
 
-fn classify(contribution_i: Option<f64>, contribution_j: Option<f64>, direct: f64) -> PairFlag {
+fn classify(
+    contribution_i: Option<f64>,
+    contribution_j: Option<f64>,
+    direct: f64,
+    term: f64,
+) -> PairFlag {
     match (contribution_i, contribution_j) {
         (Some(left), Some(right)) => {
             let sum = left + right;
-            if !sum.is_finite() || (sum - direct).abs() > PAIR_TOL || direct < -PAIR_TOL {
+            let tol = PAIR_TOL.max(16.0 * f64::EPSILON * (left.abs() + right.abs() + term));
+            if !sum.is_finite() || (sum - direct).abs() > tol || direct < -PAIR_TOL {
                 PairFlag::Inconsistent
             } else {
                 PairFlag::Consistent
@@ -254,7 +265,12 @@ pub fn evaluate_pair(
         contribution_i,
         contribution_j,
         direct,
-        flag: classify(contribution_i, contribution_j, direct),
+        flag: classify(
+            contribution_i,
+            contribution_j,
+            direct,
+            (config.alpha * barrier).abs(),
+        ),
     })
 }
 
