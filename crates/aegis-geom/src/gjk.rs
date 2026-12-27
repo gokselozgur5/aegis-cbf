@@ -41,8 +41,9 @@ pub enum GjkOutcome {
     /// contact and overlap can end as `Unresolved`. On curved shapes,
     /// contact and overlaps shallower than about 1e-5 times the size can also
     /// end as `Unresolved` when the threshold is smaller than that. Contact of
-    /// a unit sphere with an edge of a unit box does so for about 2 percent of
-    /// the positions at a threshold of 3e-9, and more iterations do not help.
+    /// a unit sphere with an edge of an axis aligned unit box does so for about
+    /// 2 percent of the positions at a threshold of 3e-9, and about 0.8 percent
+    /// with the box rotated. More iterations do not help.
     /// The witnesses of a grazing contact on curved shapes are accurate to
     /// about 1e-5.
     Touching { left: ColVec<3>, right: ColVec<3> },
