@@ -2,6 +2,7 @@
 
 use aegis_geom::{gjk_distance, GjkOutcome, OrientedBox};
 use aegis_linalg::{ColVec, Mat};
+use std::f64::consts::{FRAC_1_SQRT_2, PI};
 
 const SEED: u64 = 55;
 const SAMPLES: usize = 2000;
@@ -41,14 +42,18 @@ fn turned_box(axis: [f64; 3], angle: f64) -> OrientedBox {
     turned
 }
 
-/// Unit boxes under pseudo-random rotations about pseudo-random axes.
-fn rotated_boxes() -> impl Iterator<Item = OrientedBox> {
+/// Deterministic values in [0.0, 1.0).
+fn generator() -> impl FnMut() -> f64 {
     let mut seed = SEED;
-    // Deterministic values in [0.0, 1.0).
-    let mut next = move || {
+    move || {
         seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
         (seed >> 11) as f64 / (1u64 << 53) as f64
-    };
+    }
+}
+
+/// Unit boxes under pseudo-random rotations about pseudo-random axes.
+fn rotated_boxes() -> impl Iterator<Item = OrientedBox> {
+    let mut next = generator();
     (0..SAMPLES).map(move |_| {
         let d = [2.0 * next() - 1.0, 2.0 * next() - 1.0, 2.0 * next() - 1.0];
         let norm = d.iter().map(|v| v * v).sum::<f64>().sqrt();
@@ -73,6 +78,21 @@ fn pairs(gap: f64) -> impl Iterator<Item = OrientedBox> {
     rotated_boxes().map(move |mut right| {
         let corner = lowest_corner(&right);
         right.center = vec3(0.5 + gap - corner[0], -corner[1], -corner[2]);
+        right
+    })
+}
+
+/// Unit boxes turned about n = (1, 1, 0) / sqrt(2) whose lowest edge along n
+/// crosses the edge x = y = 0.5 of the unit box, `gap` apart along n.
+/// A negative `gap` pushes that edge into the unit box.
+fn edge_pairs(gap: f64) -> impl Iterator<Item = OrientedBox> {
+    let mut next = generator();
+    (0..SAMPLES).map(move |_| {
+        let psi = (0.1 + 0.8 * next()) * PI;
+        let t = 0.6 * next() - 0.3;
+        let mut right = turned_box([FRAC_1_SQRT_2, FRAC_1_SQRT_2, 0.0], psi);
+        let across = 1.0 + gap * FRAC_1_SQRT_2;
+        right.center = vec3(across, across, t);
         right
     })
 }
@@ -160,4 +180,17 @@ fn every_corner_pair_at_the_supported_minimum_gap_is_separated() {
         assert!((distance - gap).abs() < 1e-12, "case {case}: {distance:e}");
     });
     assert_eq!(separated, SAMPLES);
+}
+
+#[test]
+fn every_crossing_edge_pair_from_the_supported_minimum_gap_is_separated() {
+    for gap in [1e-3, SUPPORTED_MINIMUM_GAP] {
+        let [separated, _, _] = tally("edge", gap, edge_pairs(gap), |case, distance| {
+            assert!(
+                (distance - gap).abs() < 1e-12,
+                "gap {gap:e} case {case}: {distance:e}"
+            );
+        });
+        assert_eq!(separated, SAMPLES, "gap {gap:e}");
+    }
 }
