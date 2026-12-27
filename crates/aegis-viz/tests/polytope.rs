@@ -451,3 +451,19 @@ fn a_flat_cut_through_a_large_cube_is_degenerate() {
     assert_eq!(flat.kind, VolumeKind::Degenerate);
     assert!(flat.faces.is_empty());
 }
+
+#[test]
+fn a_corner_shared_by_four_slanted_planes_is_listed_once() {
+    let rows = [
+        ([1.0, 0.0, 0.0], 1000.0),
+        ([0.0, 0.0, -1.0], 1000.0),
+        ([-1.0, -1.0, 2.0], -514.0),
+        ([-3.0, 3.0, 2.0], -2948.0),
+        ([0.0, 2.0, -2.0], -228.0),
+        ([-3.0, 1.0, 3.0], -2359.0),
+    ]
+    .map(|(normal, offset)| HalfSpace { normal, offset });
+    let cut = clip_halfspaces(&rows).unwrap();
+    assert_eq!(cut.kind, VolumeKind::Bounded);
+    assert_eq!((cut.vertices.len(), cut.faces.len()), (6, 5));
+}
