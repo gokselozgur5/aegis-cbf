@@ -5,6 +5,8 @@ use aegis_linalg::{ColVec, Mat};
 
 const SEED: u64 = 55;
 const SAMPLES: usize = 2000;
+/// Pairs reported as separated at a gap of 1e-3.
+const SEPARATED_AT_1E_3: usize = 2000;
 
 fn vec3(x: f64, y: f64, z: f64) -> ColVec<3> {
     Mat {
@@ -132,4 +134,13 @@ fn overlapping_boxes_are_never_separated() {
             panic!("overlap {gap:e} case {case}: separated at {distance:e}");
         });
     }
+}
+
+#[test]
+fn every_pair_at_a_gap_of_1e_3_is_separated() {
+    let gap = 1e-3;
+    let [separated, _, _] = tally(gap, |case, distance| {
+        assert!((distance - gap).abs() < 1e-9, "case {case}: {distance:e}");
+    });
+    assert_eq!(separated, SEPARATED_AT_1E_3);
 }
