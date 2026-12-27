@@ -179,3 +179,15 @@ fn contact_within_the_threshold_of_a_small_sphere_is_touching() {
     let apart = query(center, radius, 0.5);
     assert_eq!(apart, Ok(unresolved), "{center:?} {radius:e}");
 }
+
+#[test]
+fn radius_far_above_the_separation_keeps_finite_witnesses() {
+    let outcome = query([0.75, 0.0, 0.0], 1e308, 0.5).unwrap();
+    let GjkOutcome::Touching { left, right } = outcome else {
+        panic!("expected contact: {outcome:?}");
+    };
+    close(right, [0.5, 0.0, 0.0], 1e-12);
+    let [[x], [y], [z]] = left.data;
+    assert!((x / -1e308 - 1.0).abs() <= 1e-12, "{left:?}");
+    assert!(y.abs() <= 1e296 && z.abs() <= 1e296, "{left:?}");
+}
