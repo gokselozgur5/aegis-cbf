@@ -1,3 +1,4 @@
+use aegis_geom::{epa_penetration, EpaOutcome, EpaStop};
 use aegis_geom::{gjk_distance, gjk_distance_bound, DistanceBound, GjkOutcome, GjkStop};
 use aegis_geom::{OrientedBox, Polytope, PolytopeError, Sphere};
 use aegis_geom::{SupportError, SupportWitness, SupportWitnessMap};
@@ -130,4 +131,37 @@ fn expansions_fill_the_fixed_capacities_and_no_more() {
     assert_refused(full, [3.0, 0.0, 0.0], PolytopeError::VertexCapacity);
     // Ten face slots hold three steps; the fourth needs twelve.
     assert_refused(grow::<10>(3), [-1.5, 1.5, 1.5], PolytopeError::FaceCapacity);
+}
+
+/// Runs one penetration query and returns the requests each shape received.
+fn penetrate<const V: usize, const F: usize, L, R>(
+    left: L,
+    right: R,
+    max_iter: usize,
+) -> (EpaOutcome, (usize, usize))
+where
+    L: SupportWitnessMap,
+    R: SupportWitnessMap,
+{
+    let (left, right) = (Counted(left, Cell::new(0)), Counted(right, Cell::new(0)));
+    let outcome = epa_penetration::<V, F, _, _>(&left, &right, max_iter).unwrap();
+    (outcome, (left.1.get(), right.1.get()))
+}
+
+fn assert_stopped((outcome, calls): (EpaOutcome, (usize, usize)), expected: EpaStop) {
+    assert!(
+        matches!(outcome, EpaOutcome::Unresolved { stop, .. } if stop == expected)
+            && calls == (15, 15),
+        "{expected:?}: {calls:?} calls, {outcome:?}"
+    );
+}
+
+#[test]
+fn exhausted_penetration_asks_fourteen_seeds_and_one_step() {
+    let (left, right) = (unit_sphere(0.0), unit_sphere(1.0));
+    assert_stopped(
+        penetrate::<64, 124, _, _>(left, right, 0),
+        EpaStop::IterationLimit,
+    );
+    assert_stopped(penetrate::<4, 4, _, _>(left, right, 64), EpaStop::Capacity);
 }
