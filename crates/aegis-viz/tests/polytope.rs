@@ -467,3 +467,21 @@ fn a_corner_shared_by_four_slanted_planes_is_listed_once() {
     assert_eq!(cut.kind, VolumeKind::Bounded);
     assert_eq!((cut.vertices.len(), cut.faces.len()), (6, 5));
 }
+
+#[test]
+fn a_corner_shared_by_slanted_planes_near_the_origin_is_listed_once() {
+    let mut rows = box_rows([-10.0; 3], [10.0; 3]);
+    rows.extend(
+        [
+            ([-1.0, -6.0, -1.0], 37.0),
+            ([-9.0, -8.0, 1.0], 83.0),
+            ([-9.0, -6.0, -2.0], 79.0),
+            ([2.0, -4.0, -7.0], 24.0),
+            ([-8.0, 7.0, 0.0], 5.0),
+        ]
+        .map(|(normal, offset)| HalfSpace { normal, offset }),
+    );
+    let cut = clip_halfspaces(&rows).unwrap();
+    assert_eq!(cut.kind, VolumeKind::Bounded);
+    assert_eq!((cut.vertices.len(), cut.faces.len()), (9, 7));
+}
