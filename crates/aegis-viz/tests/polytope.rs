@@ -322,3 +322,35 @@ fn row_magnitude_does_not_change_the_volume() {
         assert_eq!(cube.halfspaces, rows);
     }
 }
+
+fn unit_offset(normals: [[f64; 3]; 4]) -> Vec<HalfSpace> {
+    normals
+        .map(|normal| HalfSpace {
+            normal,
+            offset: 1.0,
+        })
+        .to_vec()
+}
+
+#[test]
+fn nearly_parallel_rows_keep_the_basis_orthogonal() {
+    let mut rows = unit_offset([
+        [1.0, 1.0, 1.0],
+        [1.0, 1.0, 1.0001],
+        [1.0, 1.0001, 1.0],
+        [0.0, 0.0, 1.0],
+    ]);
+    assert_eq!(clip_halfspaces(&rows).unwrap().kind, VolumeKind::Unbounded);
+    rows.extend(unit_cube());
+    let cut = clip_halfspaces(&rows).unwrap();
+    assert_eq!(cut.kind, VolumeKind::Bounded);
+    assert_eq!((cut.vertices.len(), cut.faces.len()), (5, 5));
+
+    let flat = unit_offset([
+        [1.0, 1.0, 0.0],
+        [1.0, 1.0001, 0.0],
+        [0.0, 1.0, 0.0],
+        [1.0, 3.0, 0.0],
+    ]);
+    assert_eq!(clip_halfspaces(&flat).unwrap().kind, VolumeKind::Unbounded);
+}
