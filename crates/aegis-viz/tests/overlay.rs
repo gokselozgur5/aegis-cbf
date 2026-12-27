@@ -155,3 +155,23 @@ fn the_shown_frame_follows_the_history_when_the_oldest_is_dropped() {
     overlay.push(frame(0.3, &[], false));
     assert_eq!(overlay.shown(), Some(&third));
 }
+
+/// Number of different colors in one frame with these active rows.
+fn color_count(active: &[u32]) -> usize {
+    let mut overlay = Overlay::new(NonZeroUsize::new(1).unwrap());
+    overlay.push(frame(0.0, active, false));
+    let mut colors: Vec<_> = overlay.highlights().map(|(_, color)| color).collect();
+    colors.sort_unstable();
+    colors.dedup();
+    colors.len()
+}
+
+#[test]
+fn rows_less_than_1530_apart_get_different_colors() {
+    assert_eq!(color_count(&[0, 610]), 2);
+    let low: Vec<u32> = (0..1530).collect();
+    assert_eq!(color_count(&low), 1530);
+    // The product with the multiplier leaves u32 inside this run.
+    let high: Vec<u32> = (51_745_830..51_745_830 + 1530).collect();
+    assert_eq!(color_count(&high), 1530);
+}
