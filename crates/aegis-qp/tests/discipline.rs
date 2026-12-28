@@ -18,6 +18,10 @@ const MATH_CRATES: [&str; 7] = [
 /// Returns every manifest line that pulls in a package from outside the workspace.
 fn outside_dependencies(manifest: &str) -> Vec<String> {
     let is_linked = |name: &str| name == "dependencies" || name == "build-dependencies";
+    let bare = |part: &str| {
+        let quoted = |c: char| c.is_whitespace() || c == '"' || c == '\'';
+        is_linked(part.trim_matches(quoted))
+    };
     let mut linked = false;
     let mut offending = Vec::new();
     for line in manifest.lines().map(str::trim) {
@@ -27,13 +31,19 @@ fn outside_dependencies(manifest: &str) -> Vec<String> {
         if let Some(header) = line.strip_prefix('[') {
             let header = header.split(']').next().unwrap_or(header);
             let mut parts = header.split('.').rev();
-            linked = parts.next().is_some_and(is_linked);
+            linked = parts.next().is_some_and(bare);
             // A `[dependencies.name]` table could hide its source on a later line.
-            if parts.next().is_some_and(is_linked) {
+            if parts.next().is_some_and(bare) {
                 offending.push(line.to_string());
             }
-        } else if linked && !line.contains("path = \"../aegis-") {
-            offending.push(line.to_string());
+        } else {
+            let key = line.split('=').next().unwrap_or(line);
+            let dotted = key.split('.').rev().skip(1).any(bare);
+            let code = line.split('#').next().unwrap_or(line);
+            let outside = !code.contains("path = \"../aegis-");
+            if (linked && outside) || (!linked && dotted) {
+                offending.push(line.to_string());
+            }
         }
     }
     offending
