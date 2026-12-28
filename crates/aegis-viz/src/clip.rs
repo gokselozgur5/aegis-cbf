@@ -272,12 +272,12 @@ fn same_vertex((left, left_error): Corner, (right, right_error): Corner) -> bool
     // Only corners closer than their rounding error are one vertex.
     // Solving amplifies that error when the planes are nearly dependent,
     // so the merge distance is wider than the residual tolerance.
-    let global = rounding_tol(MERGE_TOL, 2048.0, &[left, right]);
+    let global = rounding_tol(MERGE_TOL, 16.0, &[left, right]);
     (0..3).all(|axis| {
         // A large coordinate on another axis must not widen this one.
         let error = left_error[axis] + right_error[axis];
         let tol = MERGE_TOL
-            .max(global.min(2048.0 * f64::EPSILON * error))
+            .max(global.min(16.0 * f64::EPSILON * error))
             .max((4.0 * f64::EPSILON * error).min(MAX_MERGE));
         (left[axis] - right[axis]).abs() <= tol
     })
