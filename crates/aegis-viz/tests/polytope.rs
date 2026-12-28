@@ -867,3 +867,25 @@ fn a_box_thin_far_from_the_origin_keeps_all_eight_corners() {
     assert_eq!(clipped.vertices.len(), 8);
     assert_eq!(clipped.faces.len(), 6);
 }
+
+#[test]
+fn a_tiny_normal_component_does_not_hide_a_corner() {
+    let rows = [
+        ([-1.0, 0.0, 0.0], 0.0),
+        ([1.0, 0.0, 1e-15], 1.0),
+        ([0.0, -1.0, 0.0], 0.0),
+        ([0.0, 1.0, 0.0], 1.0),
+        ([0.0, 0.0, -1.0], 0.0),
+    ]
+    .map(|(normal, offset)| HalfSpace { normal, offset });
+    let clipped = clip_halfspaces(&rows).unwrap();
+    assert_eq!(clipped.kind, VolumeKind::Bounded);
+    assert_eq!(clipped.vertices.len(), 6);
+    let mut sizes: Vec<usize> = clipped
+        .faces
+        .iter()
+        .map(|face| face.vertex_indices.len())
+        .collect();
+    sizes.sort_unstable();
+    assert_eq!(sizes, [3, 3, 4, 4, 4]);
+}
