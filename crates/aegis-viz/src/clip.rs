@@ -480,14 +480,22 @@ fn affine_rank(vertices: &[[f64; 3]]) -> usize {
     let Some(origin) = vertices.first() else {
         return 0;
     };
-    let largest = [0, 1, 2].map(|k| vertices.iter().fold(0.0_f64, |max, v| max.max(v[k].abs())));
+    let furthest = |from: [f64; 3]| {
+        [0, 1, 2].map(|k| {
+            vertices
+                .iter()
+                .fold(0.0_f64, |max, v| max.max((v[k] - from[k]).abs()))
+        })
+    };
+    let largest = furthest([0.0; 3]);
+    // Every axis is measured in units of its own extent, so the rounding of a
+    // long axis cannot hide a short one and no square overflows.
+    let extent = furthest(*origin).map(|value| if value > 0.0 { value } else { 1.0 });
     let mut basis: Vec<[f64; 3]> = Vec::new();
     while basis.len() < 3 {
-        // The farthest vertex gives the next axis. An axis from close vertices
-        // would spread the rounding of a long vector over the short directions.
         let mut farthest = [0.0; 3];
         for vertex in vertices {
-            let mut vector = [0, 1, 2].map(|k| vertex[k] - origin[k]);
+            let mut vector = [0, 1, 2].map(|k| (vertex[k] - origin[k]) / extent[k]);
             // A second pass removes what rounding leaves along the earlier axes.
             for axis in basis.iter().chain(&basis) {
                 let projection = dot(vector, *axis);
@@ -499,9 +507,14 @@ fn affine_rank(vertices: &[[f64; 3]]) -> usize {
         }
         let length = norm(farthest);
         let axis = farthest.map(|value| value / length);
-        // Only the axes the leftover vector points along can put rounding into it.
-        let size = dot(axis.map(f64::abs), largest);
-        if length <= PLANE_TOL.max(128.0 * f64::EPSILON * size) {
+        // The plane normal and the distance from it, back in the input units.
+        // Dividing by the largest component first keeps the squares from underflowing.
+        let normal = [0, 1, 2].map(|k| axis[k] / extent[k]);
+        let top = normal.iter().fold(0.0_f64, |max, v| max.max(v.abs()));
+        let normal = normal.map(|value| value / top);
+        let distance = length / top / norm(normal);
+        let size = dot(normal.map(f64::abs), largest) / norm(normal);
+        if length == 0.0 || distance <= PLANE_TOL.max(128.0 * f64::EPSILON * size) {
             break;
         }
         basis.push(axis);
