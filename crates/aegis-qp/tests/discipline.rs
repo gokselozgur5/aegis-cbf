@@ -43,6 +43,21 @@ fn outside_dependencies(manifest: &str) -> Vec<String> {
 fn manifest_checker_reports_an_outside_package() {
     let manifest = "[dependencies]\nserde = \"1\"";
     assert_eq!(outside_dependencies(manifest), ["serde = \"1\""]);
+    for (manifest, line) in [
+        ("[ dependencies ]\nserde = \"1\"", "serde = \"1\""),
+        (
+            "dependencies.serde = \"1\"\n[package]",
+            "dependencies.serde = \"1\"",
+        ),
+        (
+            "[dependencies]\nserde = \"1\" # path = \"../aegis-x",
+            "serde = \"1\" # path = \"../aegis-x",
+        ),
+    ] {
+        assert_eq!(outside_dependencies(manifest), [line], "{manifest}");
+    }
+    let dev = "[dev-dependencies]\nserde = \"1\"";
+    assert!(outside_dependencies(dev).is_empty());
 }
 
 fn assert_no_heap_imports(name: &str, directory: &Path) {
