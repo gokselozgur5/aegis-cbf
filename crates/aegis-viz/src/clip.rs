@@ -495,7 +495,11 @@ fn affine_rank(vertices: &[[f64; 3]]) -> usize {
             vector[2] -= projection * axis[2];
         }
         let length = norm(vector);
-        if length > rounding_tol(PLANE_TOL, 128.0, &[origin, *vertex]) {
+        // Only the axes the leftover vector points along can put rounding into it.
+        let size: f64 = (0..3)
+            .map(|k| (vector[k] / length).abs() * origin[k].abs().max(vertex[k].abs()))
+            .sum();
+        if length > PLANE_TOL.max(128.0 * f64::EPSILON * size) {
             basis.push([vector[0] / length, vector[1] / length, vector[2] / length]);
         }
         if basis.len() == 3 {
@@ -511,7 +515,7 @@ fn supporting_faces(halfspaces: &[HalfSpace], vertices: &[[f64; 3]]) -> Vec<Face
         let mut vertex_indices = Vec::new();
         for (index, vertex) in vertices.iter().enumerate() {
             let residual = dot(row.normal, *vertex) - row.offset;
-            if residual.abs() <= rounding_tol(PLANE_TOL, 64.0, &[*vertex]) {
+            if residual.abs() <= PLANE_TOL.max(64.0 * f64::EPSILON * terms(row, *vertex)) {
                 vertex_indices.push(index);
             }
         }
