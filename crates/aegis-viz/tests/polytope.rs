@@ -889,3 +889,15 @@ fn a_tiny_normal_component_does_not_hide_a_corner() {
     sizes.sort_unstable();
     assert_eq!(sizes, [3, 3, 4, 4, 4]);
 }
+
+#[test]
+fn a_flat_sheet_through_a_large_box_is_degenerate() {
+    let mut rows = box_rows([0.0, 0.0, 0.0], [1e7, 1e7, 1e6]);
+    for (normal, offset) in [([-2.0, 2.0, 1.0], 3.0), ([2.0, -2.0, -1.0], -3.0)] {
+        rows.push(HalfSpace { normal, offset });
+    }
+    let clipped = clip_halfspaces(&rows).unwrap();
+    assert_eq!(clipped.kind, VolumeKind::Degenerate);
+    assert_eq!(clipped.vertices.len(), 6);
+    assert!(clipped.faces.is_empty());
+}
