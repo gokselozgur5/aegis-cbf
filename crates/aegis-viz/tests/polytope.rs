@@ -57,6 +57,22 @@ fn same_vertex(left: [f64; 3], right: [f64; 3]) -> bool {
 }
 
 #[test]
+fn a_long_volume_with_a_slanted_face_is_bounded() {
+    let rows = [
+        ([-1.0, 0.0, 0.0], 0.0),
+        ([0.0, -1.0, 0.0], 0.0),
+        ([1e-11, 1.0, 0.0], 1.0),
+        ([0.0, 0.0, -1.0], 0.0),
+        ([0.0, 0.0, 1.0], 1.0),
+    ]
+    .map(|(normal, offset)| HalfSpace { normal, offset });
+    let clipped = clip_halfspaces(&rows).unwrap();
+    assert_eq!(clipped.kind, VolumeKind::Bounded);
+    assert_eq!(clipped.vertices.len(), 6);
+    assert_eq!(clipped.faces.len(), 5);
+}
+
+#[test]
 fn unit_cube_matches_known_vertices_and_inequalities() {
     let cube = unit_cube();
     let cube_volume = clip_halfspaces(&cube).unwrap();
