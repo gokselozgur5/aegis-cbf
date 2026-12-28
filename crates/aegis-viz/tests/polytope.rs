@@ -916,3 +916,27 @@ fn a_slab_with_a_huge_extent_is_bounded_and_a_huge_sheet_is_flat() {
     assert_eq!(clipped.vertices.len(), 4);
     assert!(clipped.faces.is_empty());
 }
+
+#[test]
+fn a_corner_near_a_far_face_is_not_listed_on_it() {
+    let low = [-1e8, 1e-6, 1e9];
+    let mut rows = box_rows(low, [-99999999.999, 100000000.000001, 1000000000.001]);
+    for (normal, offset) in [
+        ([-0.21987613259580208, 0.0, 1.0], 1021987613.2602077),
+        (
+            [
+                0.18061329495036693,
+                -3.850586022690327e-12,
+                0.27043350832660185,
+            ],
+            252372178.83173054,
+        ),
+    ] {
+        rows.push(HalfSpace { normal, offset });
+    }
+    let clipped = clip_halfspaces(&rows).unwrap();
+    assert_eq!(clipped.kind, VolumeKind::Bounded);
+    assert_eq!(clipped.vertices.len(), 10);
+    let face = clipped.faces.iter().find(|f| f.halfspace_index == 6);
+    assert_eq!(face.unwrap().vertex_indices.len(), 4);
+}
