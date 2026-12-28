@@ -477,34 +477,34 @@ fn recession_nontrivial(halfspaces: &[HalfSpace]) -> bool {
 }
 
 fn affine_rank(vertices: &[[f64; 3]]) -> usize {
-    if vertices.len() <= 1 {
+    let Some(origin) = vertices.first() else {
         return 0;
-    }
-    let origin = vertices[0];
+    };
+    let largest = [0, 1, 2].map(|k| vertices.iter().fold(0.0_f64, |max, v| max.max(v[k].abs())));
     let mut basis: Vec<[f64; 3]> = Vec::new();
-    for vertex in vertices.iter().skip(1) {
-        let mut vector = [
-            vertex[0] - origin[0],
-            vertex[1] - origin[1],
-            vertex[2] - origin[2],
-        ];
-        for axis in &basis {
-            let projection = dot(vector, *axis);
-            vector[0] -= projection * axis[0];
-            vector[1] -= projection * axis[1];
-            vector[2] -= projection * axis[2];
+    while basis.len() < 3 {
+        // The farthest vertex gives the next axis. An axis from close vertices
+        // would spread the rounding of a long vector over the short directions.
+        let mut farthest = [0.0; 3];
+        for vertex in vertices {
+            let mut vector = [0, 1, 2].map(|k| vertex[k] - origin[k]);
+            // A second pass removes what rounding leaves along the earlier axes.
+            for axis in basis.iter().chain(&basis) {
+                let projection = dot(vector, *axis);
+                vector = [0, 1, 2].map(|k| vector[k] - projection * axis[k]);
+            }
+            if norm(vector) > norm(farthest) {
+                farthest = vector;
+            }
         }
-        let length = norm(vector);
+        let length = norm(farthest);
+        let axis = farthest.map(|value| value / length);
         // Only the axes the leftover vector points along can put rounding into it.
-        let size: f64 = (0..3)
-            .map(|k| (vector[k] / length).abs() * origin[k].abs().max(vertex[k].abs()))
-            .sum();
-        if length > PLANE_TOL.max(128.0 * f64::EPSILON * size) {
-            basis.push([vector[0] / length, vector[1] / length, vector[2] / length]);
-        }
-        if basis.len() == 3 {
+        let size = dot(axis.map(f64::abs), largest);
+        if length <= PLANE_TOL.max(128.0 * f64::EPSILON * size) {
             break;
         }
+        basis.push(axis);
     }
     basis.len()
 }
