@@ -108,3 +108,24 @@ fn curved_pairs_end_either_penetrating_or_out_of_vertices() {
     let outcome = epa_penetration::<64, 124, _, _>(&unit(0.0), &unit(1.0), 64);
     bounds(outcome, EpaStop::Capacity);
 }
+
+#[test]
+fn tiny_boxes_below_the_squared_range_are_judged_by_their_gap() {
+    let tiny = |center| OrientedBox {
+        half_extents: [1e-200; 3],
+        ..cube(center)
+    };
+    let left = tiny(vec3(0.0, 0.0, 0.0));
+    let apart = tiny(vec3(2.5e-200, 0.5e-200, 0.25e-200));
+    let outcome = epa_penetration::<64, 124, _, _>(&left, &apart, 64);
+    assert_eq!(outcome, Ok(EpaOutcome::Separated));
+    let over = tiny(vec3(1.5e-200, 0.5e-200, 0.25e-200));
+    let outcome = epa_penetration::<64, 124, _, _>(&left, &over, 64).unwrap();
+    let EpaOutcome::Penetrating { depth, normal } = outcome else {
+        panic!("{outcome:?}");
+    };
+    assert!((depth - 5e-201).abs() < 1e-209, "{depth}");
+    for ([got], want) in normal.data.iter().zip([1.0, 0.0, 0.0]) {
+        assert!((got - want).abs() < 1e-9, "{normal:?}");
+    }
+}
