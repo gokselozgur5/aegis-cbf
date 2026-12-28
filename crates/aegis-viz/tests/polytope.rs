@@ -901,3 +901,18 @@ fn a_flat_sheet_through_a_large_box_is_degenerate() {
     assert_eq!(clipped.vertices.len(), 6);
     assert!(clipped.faces.is_empty());
 }
+
+#[test]
+fn a_slab_with_a_huge_extent_is_bounded_and_a_huge_sheet_is_flat() {
+    let rows = box_rows([0.0; 3], [1e24, 1e24, 1.0]);
+    let clipped = clip_halfspaces(&rows).unwrap();
+    assert_eq!(clipped.kind, VolumeKind::Bounded);
+    assert_eq!(clipped.vertices.len(), 8);
+    assert_eq!(clipped.faces.len(), 6);
+    assert!(clipped.faces.iter().all(|f| f.vertex_indices.len() == 4));
+    let rows = box_rows([0.0; 3], [1e200, 1e200, 0.0]);
+    let clipped = clip_halfspaces(&rows).unwrap();
+    assert_eq!(clipped.kind, VolumeKind::Degenerate);
+    assert_eq!(clipped.vertices.len(), 4);
+    assert!(clipped.faces.is_empty());
+}
