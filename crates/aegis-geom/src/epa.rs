@@ -160,7 +160,15 @@ where
         if h < upper {
             (upper, best_normal) = (h, normal);
         }
-        let size = positive_sqrt(dot(&w, &w).map_err(EpaError::Support)?);
+        let squared = dot(&w, &w).map_err(EpaError::Support)?;
+        // The square of a tiny length underflows, so use the largest component there.
+        let size = if squared < f64::MIN_POSITIVE {
+            w.data
+                .iter()
+                .fold(0.0_f64, |most, [value]| most.max(value.abs()))
+        } else {
+            positive_sqrt(squared)
+        };
         if h - d <= 1e-9 * size.max(d.abs()) {
             return Ok(EpaOutcome::Penetrating { depth: h, normal });
         }
