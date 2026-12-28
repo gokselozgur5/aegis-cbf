@@ -70,6 +70,15 @@ fn manifest_checker_reports_an_outside_package() {
     assert!(outside_dependencies(dev).is_empty());
 }
 
+#[test]
+fn manifest_checker_accepts_only_math_crate_paths() {
+    let viz = "aegis-viz = { path = \"../aegis-viz\" }";
+    let linalg = "[dependencies]\naegis-linalg = { path = \"../aegis-linalg\" }";
+    let manifest = format!("[dependencies]\n{viz}");
+    assert_eq!(outside_dependencies(&manifest), [viz]);
+    assert!(outside_dependencies(linalg).is_empty());
+}
+
 fn assert_no_heap_imports(name: &str, directory: &Path) {
     for entry in fs::read_dir(directory).unwrap() {
         let path = entry.unwrap().path();
