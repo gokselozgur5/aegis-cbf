@@ -831,3 +831,18 @@ fn a_point_outside_a_nearly_parallel_plane_is_not_a_corner() {
     assert_eq!(clipped.kind, VolumeKind::Bounded);
     assert_eq!(clipped.vertices.len(), 10);
 }
+
+#[test]
+fn a_corner_with_a_zero_coordinate_is_kept() {
+    let rows = [
+        ([-1.0, 0.0, 0.0], 12.0),
+        ([0.0, 0.0, -1.0], 12.0),
+        ([5.0, 0.0, 0.0], 0.0),
+        ([7.0, -5.0, -3.0], -21.0),
+        ([9.0, 2.0, 5.0], 35.0),
+    ]
+    .map(|(normal, offset)| HalfSpace { normal, offset });
+    let clipped = clip_halfspaces(&rows).unwrap();
+    assert_eq!(clipped.kind, VolumeKind::Bounded);
+    assert_eq!(clipped.vertices.len(), 6);
+}
