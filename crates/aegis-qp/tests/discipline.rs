@@ -112,4 +112,15 @@ fn iterative_backends_report_an_explicit_status_at_their_budget() {
     let active = problem.solve_active_set(8, 0);
     assert_eq!(active, Err(ActiveSetError::IterationLimitReached));
     println!("active-set budget=0 status=IterationLimitReached");
+
+    // The origin violates -x <= -1, so it must not be returned as a solution.
+    let outside = scalar_problem(-1.0, -1.0);
+    let exhausted = AegisError::IterationLimitReached;
+    assert_eq!(outside.feasible_start(0), Err(exhausted));
+    println!("phase-one budget=0 status=IterationLimitReached");
+    assert_eq!(
+        outside.solve_active_set(0, 8),
+        Err(ActiveSetError::FeasibleStart(exhausted))
+    );
+    println!("active-set phase-one-budget=0 status=FeasibleStart(IterationLimitReached)");
 }
