@@ -184,8 +184,11 @@ fn penetration_query_does_not_allocate() {
     });
     assert_eq!((exhausted, failure), (SAMPLES, 0));
 
-    // One polytope and the samples that the seed tetrahedron is chosen from.
-    let scratch = size_of::<Polytope<64, 124>>() + size_of::<[ColVec<3>; 14]>();
+    // At its peak, an expansion holds the current polytope, its replacement,
+    // the visibility flags and the horizon.
+    let scratch = 2 * size_of::<Polytope<64, 124>>()
+        + size_of::<[bool; 124]>()
+        + size_of::<[(usize, usize); 124]>();
     println!("penetration query scratch {scratch} bytes");
-    assert!(scratch <= 8_016, "query scratch grew to {scratch} bytes");
+    assert!(scratch <= 17_468, "query scratch grew to {scratch} bytes");
 }
