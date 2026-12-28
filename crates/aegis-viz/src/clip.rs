@@ -122,7 +122,7 @@ fn solve3(rows: [HalfSpace; 3]) -> Option<[f64; 3]> {
                 pivot = candidate;
             }
         }
-        if matrix[pivot][col].abs() < PIVOT_TOL {
+        if matrix[pivot][col] == 0.0 {
             return None;
         }
         matrix.swap(col, pivot);
