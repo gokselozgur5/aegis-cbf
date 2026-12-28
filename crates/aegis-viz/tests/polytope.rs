@@ -858,3 +858,12 @@ fn a_thin_box_very_far_along_another_axis_is_bounded() {
         assert_eq!(face.vertex_indices.len(), 4);
     }
 }
+
+#[test]
+fn a_box_thin_far_from_the_origin_keeps_all_eight_corners() {
+    let rows = box_rows([1e8, 0.0, 0.0], [1e8 + 1.0 / 32768.0, 1.0, 1.0]);
+    let clipped = clip_halfspaces(&rows).unwrap();
+    assert_eq!(clipped.kind, VolumeKind::Bounded);
+    assert_eq!(clipped.vertices.len(), 8);
+    assert_eq!(clipped.faces.len(), 6);
+}
