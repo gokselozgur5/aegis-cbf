@@ -150,12 +150,15 @@ fn measure<const N: usize>() {
     );
     let shape = hull::<N>(GAPS[0]);
     let mut faces = 0;
+    let mut full = 0;
     let heap = allocations(|| {
         for _ in 0..SAMPLES {
-            faces = faces.max(most_faces(black_box(&shape.vertices)));
+            let most = most_faces(black_box(&shape.vertices));
+            faces = faces.max(most);
+            full += usize::from(most == 2 * N - 4);
         }
     });
-    assert_eq!(heap, 0, "{N} vertices");
+    assert_eq!((full, heap), (SAMPLES, 0), "{N} vertices: full growths");
     assert!(faces <= FACES, "{N} vertices: {faces} faces");
     assert_eq!(faces, 2 * N - 4, "{N} vertices: live faces");
     println!("{N} vertices: most support calls {most_calls}, most live faces {faces}");
