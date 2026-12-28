@@ -1,5 +1,9 @@
 //! Bare-metal resource and termination evidence for the mathematical crates.
 
+use aegis_linalg::{AegisError, Mat};
+use aegis_qp::{
+    ActiveSetError, AdmmBounds, AdmmIterates, AdmmPrimal, AdmmResumeError, AdmmState, QpProblem,
+};
 use std::{fs, path::Path};
 
 const MATH_CRATES: [&str; 7] = [
@@ -69,4 +73,43 @@ fn math_crates_stay_self_contained_without_a_heap() {
         assert!(no_std, "{name}: src/lib.rs lacks #![no_std]");
         assert_no_heap_imports(name, &root.join("src"));
     }
+}
+
+fn col(value: f64) -> Mat<1, 1> {
+    Mat { data: [[value]] }
+}
+
+fn scalar_problem(a: f64, b: f64) -> QpProblem<1, 1> {
+    QpProblem {
+        h: col(2.0),
+        c: col(-3.0),
+        a: col(a),
+        b: col(b),
+        active_rows: 1,
+    }
+}
+
+#[test]
+fn iterative_backends_report_an_explicit_status_at_their_budget() {
+    let problem = scalar_problem(2.0, 1.0);
+    let bounds = AdmmBounds {
+        lower: col(f64::NEG_INFINITY),
+        upper: problem.b,
+    };
+    let zero = AdmmIterates {
+        x: col(0.0),
+        z: col(0.0),
+        u: col(0.0),
+    };
+    let cold = AdmmState::cold(zero, 1, 3.0, 0.5);
+    let admm = AdmmPrimal::default().resume(&problem, &bounds, (3.0, 0.5), 0.0, 3, cold);
+    let Err(AdmmResumeError::IterationLimitReached { state }) = admm else {
+        panic!("ADMM with budget 3: {admm:?}");
+    };
+    assert_eq!(state.iterations, 3);
+    println!("admm budget=3 status=IterationLimitReached");
+
+    let active = problem.solve_active_set(8, 0);
+    assert_eq!(active, Err(ActiveSetError::IterationLimitReached));
+    println!("active-set budget=0 status=IterationLimitReached");
 }
