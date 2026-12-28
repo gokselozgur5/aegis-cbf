@@ -152,10 +152,15 @@ where
     (outcome, (left.1.get(), right.1.get()))
 }
 
-fn assert_stopped((outcome, calls): (EpaOutcome, (usize, usize)), expected: EpaStop) {
+/// The support budget is 14 seed requests and one more per loop pass.
+fn assert_stopped(
+    (outcome, calls): (EpaOutcome, (usize, usize)),
+    expected: EpaStop,
+    requests: usize,
+) {
     assert!(
         matches!(outcome, EpaOutcome::Unresolved { stop, .. } if stop == expected)
-            && calls == (15, 15),
+            && calls == (requests, requests),
         "{expected:?}: {calls:?} calls, {outcome:?}"
     );
 }
@@ -166,8 +171,19 @@ fn exhausted_penetration_asks_fourteen_seeds_and_one_step() {
     assert_stopped(
         penetrate::<64, 124, _, _>(left, right, 0),
         EpaStop::IterationLimit,
+        15,
     );
-    assert_stopped(penetrate::<4, 4, _, _>(left, right, 64), EpaStop::Capacity);
+    let outcome = penetrate::<4, 4, _, _>(left, right, 64);
+    assert_stopped(outcome, EpaStop::Capacity, 15);
+}
+
+#[test]
+fn penetration_stops_at_the_iteration_limit() {
+    let (left, right) = (unit_sphere(0.0), unit_sphere(1.0));
+    for max_iter in [1, 3, 5] {
+        let outcome = penetrate::<64, 124, _, _>(left, right, max_iter);
+        assert_stopped(outcome, EpaStop::IterationLimit, 15 + max_iter);
+    }
 }
 
 #[test]
