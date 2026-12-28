@@ -73,6 +73,23 @@ fn a_long_volume_with_a_slanted_face_is_bounded() {
 }
 
 #[test]
+fn a_thin_box_far_along_another_axis_keeps_both_faces() {
+    let rows = [
+        ([1.0, 0.0, 0.0], 1e7 + 1.0),
+        ([-1.0, 0.0, 0.0], -1e7),
+        ([0.0, 1.0, 0.0], 1.0),
+        ([0.0, -1.0, 0.0], 0.0),
+        ([0.0, 0.0, 1.0], 1e-6),
+        ([0.0, 0.0, -1.0], 0.0),
+    ]
+    .map(|(normal, offset)| HalfSpace { normal, offset });
+    let clipped = clip_halfspaces(&rows).unwrap();
+    assert_eq!(clipped.kind, VolumeKind::Bounded);
+    assert_eq!(clipped.vertices.len(), 8);
+    assert_eq!(clipped.faces.len(), 6);
+}
+
+#[test]
 fn unit_cube_matches_known_vertices_and_inequalities() {
     let cube = unit_cube();
     let cube_volume = clip_halfspaces(&cube).unwrap();
