@@ -528,7 +528,7 @@ fn supporting_faces(halfspaces: &[HalfSpace], vertices: &[[f64; 3]]) -> Vec<Face
         let mut vertex_indices = Vec::new();
         for (index, vertex) in vertices.iter().enumerate() {
             let residual = dot(row.normal, *vertex) - row.offset;
-            if residual.abs() <= PLANE_TOL.max(64.0 * f64::EPSILON * terms(row, *vertex)) {
+            if residual.abs() <= PLANE_TOL.max(32.0 * f64::EPSILON * terms(row, *vertex)) {
                 vertex_indices.push(index);
             }
         }
