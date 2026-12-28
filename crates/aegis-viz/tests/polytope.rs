@@ -846,3 +846,15 @@ fn a_corner_with_a_zero_coordinate_is_kept() {
     assert_eq!(clipped.kind, VolumeKind::Bounded);
     assert_eq!(clipped.vertices.len(), 6);
 }
+
+#[test]
+fn a_thin_box_very_far_along_another_axis_is_bounded() {
+    let rows = box_rows([0.0, 1e9, 0.0], [20.0, 1e9 + 20.0, 1e-6]);
+    let clipped = clip_halfspaces(&rows).unwrap();
+    assert_eq!(clipped.kind, VolumeKind::Bounded);
+    assert_eq!(clipped.vertices.len(), 8);
+    assert_eq!(clipped.faces.len(), 6);
+    for face in &clipped.faces {
+        assert_eq!(face.vertex_indices.len(), 4);
+    }
+}
