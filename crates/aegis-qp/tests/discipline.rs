@@ -40,7 +40,9 @@ fn outside_dependencies(manifest: &str) -> Vec<String> {
             let key = line.split('=').next().unwrap_or(line);
             let dotted = key.split('.').rev().skip(1).any(bare);
             let code = line.split('#').next().unwrap_or(line);
-            let outside = !code.contains("path = \"../aegis-");
+            let outside = !MATH_CRATES
+                .iter()
+                .any(|name| code.contains(&format!("path = \"../{name}\"")));
             if (linked && outside) || (!linked && dotted) {
                 offending.push(line.to_string());
             }
