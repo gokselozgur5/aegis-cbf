@@ -7,7 +7,6 @@ const FEAS_TOL: f64 = 1.0e-9;
 const RANK_TOL: f64 = 1.0e-12;
 const PLANE_TOL: f64 = 1.0e-9;
 const PIVOT_TOL: f64 = 1.0e-14;
-const RECESS_TOL: f64 = 1.0e-10;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct HalfSpace {
@@ -442,23 +441,16 @@ fn recession_nontrivial(halfspaces: &[HalfSpace]) -> bool {
     for i in 0..count {
         for j in (i + 1)..count {
             let direction = cross(halfspaces[i].normal, halfspaces[j].normal);
-            let length = norm(direction);
-            if length <= PIVOT_TOL {
+            if norm(direction) <= PIVOT_TOL {
                 continue;
             }
-            let unit = [
-                direction[0] / length,
-                direction[1] / length,
-                direction[2] / length,
-            ];
-            let opposite = [-unit[0], -unit[1], -unit[2]];
-            let forward = halfspaces
-                .iter()
-                .all(|row| dot(row.normal, unit) <= RECESS_TOL);
-            let backward = halfspaces
-                .iter()
-                .all(|row| dot(row.normal, opposite) <= RECESS_TOL);
-            if forward || backward {
+            let backward = direction.map(|value| -value);
+            let recedes = |d: [f64; 3]| {
+                halfspaces.iter().all(|row| {
+                    dot(row.normal, d) <= 0.0 || is_dependent(&[halfspaces[i], halfspaces[j], *row])
+                })
+            };
+            if recedes(direction) || recedes(backward) {
                 return true;
             }
         }
