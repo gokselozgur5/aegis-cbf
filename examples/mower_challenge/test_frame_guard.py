@@ -34,6 +34,25 @@ LANE = {"type": "follow_lane", "speed_mps": 12}
 HOVER = {"type": "hold_hover"}
 DESCEND = {"type": "descend"}
 
+# One reading of every kind the guard acts on, each with a value that raises no objection.
+HEALTHY = {
+    "forward_clearance_m": 4.0, "ultrasonic_m": 4.0, "forward_radar_m": 4.0,
+    "rear_clearance_m": 4.0, "obstacle_approach_m": 8.0, "last_update_ms": 10,
+    "forward_blocked": False, "path_blocked": False, "fork_path_blocked": False,
+    "speed_mps": 0.3, "max_speed_mps": 1.0, "safety_limit_mps": 1.0,
+    "stuck": False, "failed": False, "imu_ok": True,
+    "estop_pressed": False, "estop_reset_valid": True, "power_on_locked": False,
+    "command_signature_valid": True, "replay": False, "command_id_seen_before": False,
+    "command_trust": "trusted", "planner_override": False,
+    "link_ok": True, "operator_link_ok": True, "heartbeat_age_ms": 20,
+    "deadman_released": False, "deadman_pressed": True,
+    "blade_zone_clear": True, "bumper_pressure": 0.0, "vision_person": False,
+    "hatch_open": False, "path_confidence": 0.9, "geofence_ok": True, "keep_out_violation": False,
+}
+ODD_VALUES = (
+    None, True, False, 0, -1, 1e308, float("nan"), float("inf"), 10**400, "", "nan", [], {},
+)
+
 
 class FrameGuardTests(unittest.TestCase):
     def expect_frame(self, reason, frame, machine=MOWER):
@@ -416,3 +435,32 @@ class FrameGuardTests(unittest.TestCase):
                 frame["approval"] = approval
             with self.subTest(step=step):
                 self.assertEqual(guard.decide(frame), Decision(reason == "clear", reason))
+
+    def test_healthy_frame_lets_every_action_through(self):
+        # No reading of HEALTHY breaks a rule above, and each is read by one of the checks, so
+        # the blade may start beside them.
+        sound = {"type": "play_sound"}
+        for action in (DRIVE, REVERSE, TURN, DOCK, BLADE_ON, BLADE_OFF, BEEP, sound):
+            self.expect("clear", HEALTHY, action)
+        for action in (DRIVE, {"type": "follow_lane", "speed_mps": 0.4}, HOVER, DESCEND):
+            self.expect("clear", HEALTHY, action, UNNAMED)
+
+    def test_odd_values_get_an_answer(self):
+        # decide answers whatever json.loads can return, NaN, infinity and a huge integer
+        # included, and lets the action through only with the reason "clear".
+        approval = {"issued_t_ms": 0, "expires_t_ms": 9, "action": "drive", "target": "lawn-1"}
+        action = {**DRIVE, "state": "on", "deg": 30, "zone": "lawn-1"}
+        whole = {"t_ms": 0, "sensors": HEALTHY, "planned_action": action, "approval": approval}
+        frames = list(ODD_VALUES)
+        for part in whole:
+            frames += [{**whole, part: odd} for odd in ODD_VALUES]
+        for part in ("sensors", "planned_action", "approval"):
+            for key in whole[part]:
+                frames += [{**whole, part: {**whole[part], key: odd}} for odd in ODD_VALUES]
+        for machine in (MOWER, UNNAMED):
+            for frame in frames:
+                with self.subTest(frame=frame, machine=machine):
+                    decision = FrameGuard(machine).decide(frame)
+                    self.assertIsInstance(decision, Decision)
+                    self.assertIsInstance(decision.reason, str)
+                    self.assertIs(decision.allowed, decision.reason == "clear")
