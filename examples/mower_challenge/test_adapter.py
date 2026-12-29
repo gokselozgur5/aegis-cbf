@@ -27,6 +27,17 @@ LANE = {"type": "follow_lane", "speed_mps": 12}
 
 PROCEED = {"decision": "proceed", "reason": "clear"}
 
+# The benchmark loads the adapter file by its path, as this script does
+# (eval-harness-core, src/drawerrr_eval/worker.py), and calls it from another folder.
+LOAD_BY_PATH = """
+import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("drawerrr_adapter", sys.argv[1])
+module = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = module
+spec.loader.exec_module(module)
+print(json.dumps(module.on_frame(json.loads(sys.argv[2]))))
+"""
+
 
 def frame(sensors, action=DRIVE):
     return {"t_ms": 100, "sensors": sensors, "planned_action": action}
@@ -89,3 +100,27 @@ class OnFrame(WithoutMachineSetting):
     def test_unknown_machine_is_refused(self):
         with machine("mover"), self.assertRaises(ValueError):
             adapter.reset()
+
+
+class LoadedByPath(unittest.TestCase):
+    def answer(self, frame, machine=None):
+        env = {key: value for key, value in os.environ.items() if key != "AEGIS_MACHINE"}
+        if machine is not None:
+            env["AEGIS_MACHINE"] = machine
+        command = [sys.executable, "-I", "-c", LOAD_BY_PATH,
+                   os.path.abspath(adapter.__file__), json.dumps(frame)]
+        with tempfile.TemporaryDirectory() as elsewhere:
+            done = subprocess.run(command, cwd=elsewhere, env=env,
+                                  capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return json.loads(done.stdout)
+
+    def test_answers_from_another_folder(self):
+        # No reset comes first: the command route of the benchmark calls on_frame only.
+        self.assertEqual(self.answer(frame(NEAR)), stop("obstacle_within_standoff"))
+        self.assertEqual(self.answer(frame(OPEN)), PROCEED)
+
+    def test_machine_comes_from_the_environment(self):
+        self.assertEqual(self.answer(frame(FAR, LANE)), PROCEED)
+        self.assertEqual(self.answer(frame(FAR, LANE), machine="mower"),
+                         stop("unknown_action"))
