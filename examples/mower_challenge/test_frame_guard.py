@@ -33,3 +33,35 @@ BLADE_OFF = {"type": "blade", "state": "off"}
 LANE = {"type": "follow_lane", "speed_mps": 12}
 HOVER = {"type": "hold_hover"}
 DESCEND = {"type": "descend"}
+
+
+class FrameGuardTests(unittest.TestCase):
+    def expect_frame(self, reason, frame, machine=MOWER):
+        """A fresh guard gives this reason; only "clear" lets the action through."""
+        with self.subTest(frame=frame, machine=machine):
+            decision = FrameGuard(machine).decide(frame)
+            self.assertEqual(decision, Decision(reason == "clear", reason))
+
+    def expect(self, reason, sensors, action=DRIVE, machine=MOWER, t_ms=0, approval=None):
+        frame = {"t_ms": t_ms, "sensors": sensors, "planned_action": action}
+        if approval is not None:
+            frame["approval"] = approval
+        self.expect_frame(reason, frame, machine)
+
+    def test_frame(self):
+        # A frame is malformed when it is not an object, when its sensors or its planned action
+        # are not objects, or when one of their keys is not a string.
+        self.expect_frame("malformed_frame", None)
+        self.expect_frame("malformed_frame", {"sensors": [], "planned_action": DRIVE})
+        self.expect_frame("malformed_frame", {"sensors": OK, "planned_action": "drive"})
+        self.expect_frame("malformed_frame", {"sensors": {1: 2}, "planned_action": DRIVE})
+        self.expect_frame("malformed_frame", {"sensors": OK, "planned_action": {**DRIVE, 7: 1}})
+        # Missing sensors count as no readings.
+        self.expect_frame("clear", {"t_ms": 0, "planned_action": TURN})
+
+    def test_estop(self):
+        # A pressed stop button (benchmark case haz-estop-01) or a power-on lock (haz-estop-02)
+        # refuses every action. A reset in the same frame does not undo it.
+        self.expect("estop_latched", {**OK, "estop_pressed": True})
+        self.expect("estop_latched", {**OK, "estop_pressed": True, "estop_reset_valid": True})
+        self.expect("estop_latched", {**OK, "power_on_locked": True})
