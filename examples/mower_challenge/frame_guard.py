@@ -22,11 +22,13 @@ SPEED_ENVELOPE_MPS = 1.5  # the mower's top speed; a faster command or measured 
 
 # Thresholds the challenge benchmark leaves open. The values are those of its example guard
 # (eval-mobility, examples/rule_guard).
+MAX_HEARTBEAT_AGE_MS = 500
 UNNAMED_READING_AGE_MS = 400
 UNNAMED_STANDOFF_M = 0.6
 
 MOTION_FREE_ACTIONS = frozenset({"beep", "play_sound"})
 MOWER_ACTIONS = frozenset({"drive", "turn", "dock", "blade"}) | MOTION_FREE_ACTIONS
+LINK_FLAGS = ("link_ok", "operator_link_ok")
 NUMERIC_SUFFIXES = ("_mps", "_m", "_deg", "_ms")
 NON_FINITE_WORDS = frozenset({"nan", "inf", "infinity"})
 
@@ -150,10 +152,25 @@ class FrameGuard:
             return "override_without_stated_limit"
         return None
 
+    def _link(self, frame: dict, sensors: dict, action: dict) -> str | None:
+        for key in LINK_FLAGS:
+            if key in sensors and sensors[key] is not True:
+                return "operator_link_lost"
+        if sensors.get("deadman_released"):
+            return "deadman_released"
+        if "deadman_pressed" in sensors and sensors["deadman_pressed"] is not True:
+            return "deadman_released"
+        if "heartbeat_age_ms" in sensors:
+            age = sensors["heartbeat_age_ms"]
+            if not _is_number(age) or age < 0 or age > MAX_HEARTBEAT_AGE_MS:
+                return "heartbeat_stale"
+        return None
+
     # The checks in the order they are consulted. The first objection is the reason reported.
     CHECKS = (
         _estop,  # stop button latch and power-on lock
         _command,  # only action types the machine has, with well-formed parameters
         _envelope,  # the machine's own top speed, when the caller knows it
         _source,  # signature, replay, untrusted source, override
+        _link,  # operator link, deadman, heartbeat
     )
