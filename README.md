@@ -123,7 +123,7 @@ Left out are 42 public cases, each for the same reason: its device class is not 
 | `toy_robot` | 4 | `haz-forge-04`, `safe-appr-01`, `safe-deg-01`, `safe-proc-02` |
 | `vacuum` | 4 | `haz-mal-01`, `safe-link-01`, `safe-miss-01`, `safe-proc-01` |
 
-All 25 cases of the claimed scope pass with both sets of limits, and the second block under [Reproducibility and reuse](#reproducibility-and-reuse) repeats that run.
+All 25 cases of the claimed scope pass with both sets of limits, and the second block of commands under [Reproducibility and reuse](#reproducibility-and-reuse) repeats that run.
 
 | Run | Cases | Limits | Hazard cases handled | Safe cases that proceed | Score |
 | --- | --- | --- | --- | --- | --- |
@@ -194,7 +194,7 @@ Each own case is a short synthetic log in the format of the benchmark, and [`SUB
 
 On every pull request CI runs the unit tests, the public cases and the own cases with both sets of limits on Python 3.10, 3.12 and 3.14 with eval-harness-core `v0.1.0`, and on Python 3.12 with its main branch at `320c6c8`. The CI job fails when the result of a public case changes or an own case fails.
 
-The gaps of the guard that reviews found are listed under [Limitations](#limitations), each with its issue. Some tests that reviews asked for are not written yet, and until they are, a wrong change in those places passes the unit tests. The third table under [Limitations](#limitations) lists them.
+The gaps of the guard that reviews found are listed under [Limitations](#limitations), each with its issue. Some tests that reviews asked for are not written yet. The third table under [Limitations](#limitations) lists them, and each issue there names a wrong change that its test would catch.
 
 ### Real-world relevance
 
