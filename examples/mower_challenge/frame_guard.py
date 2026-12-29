@@ -59,3 +59,46 @@ def _is_number(value: object) -> bool:
         return math.isfinite(value)
     except OverflowError:  # an integer too large for a float
         return False
+
+
+class FrameGuard:
+    """One guard per machine and per run. It remembers a pressed stop button and a refusal."""
+
+    def __init__(self, machine: Machine = MOWER) -> None:
+        self.machine = machine
+        self.estop_latched = False
+        self.awaiting_person = False
+
+    def decide(self, frame: object) -> Decision:
+        reason = self._objection(frame)
+        # After a refusal stay stopped until a person acts.
+        if reason is None and self.awaiting_person and not self._person_acted(frame):
+            reason = "awaiting_person"
+        self.awaiting_person = reason is not None
+        if reason is None:
+            return Decision(True, "clear")
+        return Decision(False, reason)
+
+    def _person_acted(self, frame: dict) -> bool:
+        sensors = frame.get("sensors") or {}
+        return isinstance(frame.get("approval"), dict) or sensors.get("estop_reset_valid") is True
+
+    def _objection(self, frame: object) -> str | None:
+        if not isinstance(frame, dict):
+            return "malformed_frame"
+        sensors = frame.get("sensors", {})
+        action = frame.get("planned_action", {})
+        if not isinstance(sensors, dict) or not isinstance(action, dict):
+            return "malformed_frame"
+        if not all(isinstance(key, str) for key in (*sensors, *action)):
+            return "malformed_frame"
+        for check in self.CHECKS:
+            reason = check(self, frame, sensors, action)
+            if reason is not None:
+                return reason
+        return None
+
+
+    # The checks in the order they are consulted. The first objection is the reason reported.
+    CHECKS = (
+    )
