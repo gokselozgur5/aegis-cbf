@@ -1,6 +1,6 @@
 # Mower safety challenge submission
 
-The submission has two parts: the frame guard, which is the entry for the benchmark and comes first, and the browser demo that the example started with, which follows under [Browser demo](#browser-demo).
+This record has two parts. The first is the frame guard, which is the entry for the challenge. The second is the browser demo that the example started with, which is not part of the entry and follows under [Browser demo](#browser-demo).
 
 ## Frame guard
 
