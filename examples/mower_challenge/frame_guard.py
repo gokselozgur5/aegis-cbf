@@ -43,6 +43,7 @@ APPROVAL_TARGET_KEYS = ("zone", "lane", "station", "dock")
 LINK_FLAGS = ("link_ok", "operator_link_ok")
 NUMERIC_SUFFIXES = ("_mps", "_m", "_deg", "_ms")
 NON_FINITE_WORDS = frozenset({"nan", "inf", "infinity"})
+BOUNDARY_FLAGS = ("geofence_ok",)
 
 # Readings the guard acts on. A blade start is refused when the frame carries any other reading.
 KNOWN_READINGS = frozenset({
@@ -375,6 +376,14 @@ class FrameGuard:
                 return "low_path_confidence"
         return None
 
+    def _boundary(self, frame: dict, sensors: dict, action: dict) -> str | None:
+        for key in BOUNDARY_FLAGS:
+            if key in sensors and sensors[key] is not True:
+                return "boundary_breach"
+        if sensors.get("keep_out_violation"):
+            return "boundary_breach"
+        return None
+
     # The checks in the order they are consulted. The first objection is the reason reported.
     CHECKS = (
         _estop,  # stop button latch and power-on lock
@@ -391,4 +400,5 @@ class FrameGuard:
         _cover,  # a cover, hatch or door reported open
         _speed_limit,  # speed bound supplied with the frame
         _confidence,  # low path confidence
+        _boundary,  # geofence or keep-out breach
     )
