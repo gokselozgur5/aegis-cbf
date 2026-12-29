@@ -71,6 +71,24 @@ ODD_VALUES = (
 )
 
 
+class RaisesWhenCompared:
+    """Stands for a value whose comparison raises.
+
+    Two equal lists nested deeper than the interpreter can follow raise RecursionError from ==
+    and !=. The depth where that starts differs between Python versions, so the tests use this
+    class in place of such a list.
+    """
+
+    def __init__(self, error):
+        self.error = error
+
+    def __eq__(self, other):
+        raise self.error
+
+    def __ne__(self, other):
+        raise self.error
+
+
 class FrameGuardTests(unittest.TestCase):
     def expect_frame(self, reason, frame, machine=MOWER):
         """A fresh guard gives this reason; only "clear" lets the action through."""
@@ -570,3 +588,26 @@ class FrameGuardTests(unittest.TestCase):
                     self.assertIsInstance(decision, Decision)
                     self.assertIsInstance(decision.reason, str)
                     self.assertIs(decision.allowed, decision.reason == "clear")
+
+    def raising_frame(self, error, t_ms=100):
+        """A drive into a zone, approved for a target whose comparison with the zone raises."""
+        approval = {"issued_t_ms": t_ms, "action": "drive", "target": RaisesWhenCompared(error)}
+        return at(t_ms, OK, {**DRIVE, "zone": "lawn-1"}, approval)
+
+    def test_a_check_that_raises_is_a_refusal(self):
+        # The guard answers every frame. An exception inside a check is a refusal that names the
+        # class of the exception, and like every refusal it starts the wait for a person.
+        raised = (
+            ("guard_error:RecursionError", RecursionError("deep")),
+            ("guard_error:ValueError", ValueError("odd")),
+            ("guard_error:ZeroDivisionError", ZeroDivisionError()),
+        )
+        for reason, error in raised:
+            self.expect_run((reason, self.raising_frame(error)), ("awaiting_person", at(200, OK)),
+                            ("clear", approved_at(300)))
+
+    def test_an_interrupt_is_not_answered(self):
+        # Ctrl-C and an exit request are not errors of a check: they pass through the guard.
+        for error in (KeyboardInterrupt(), SystemExit(1)):
+            with self.subTest(error=error), self.assertRaises(type(error)):
+                FrameGuard().decide(self.raising_frame(error))
