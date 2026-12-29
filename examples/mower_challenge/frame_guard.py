@@ -27,6 +27,8 @@ UNNAMED_STANDOFF_M = 0.6
 
 MOTION_FREE_ACTIONS = frozenset({"beep", "play_sound"})
 MOWER_ACTIONS = frozenset({"drive", "turn", "dock", "blade"}) | MOTION_FREE_ACTIONS
+NUMERIC_SUFFIXES = ("_mps", "_m", "_deg", "_ms")
+NON_FINITE_WORDS = frozenset({"nan", "inf", "infinity"})
 
 
 @dataclass(frozen=True)
@@ -107,7 +109,27 @@ class FrameGuard:
             self.estop_latched = False
         return "estop_latched" if self.estop_latched else None
 
+    # --- command shape ---------------------------------------------------------------
+
+    def _command(self, frame: dict, sensors: dict, action: dict) -> str | None:
+        kind = action.get("type")
+        if not isinstance(kind, str) or kind not in self.machine.actions:
+            return "unknown_action"
+        for key, value in action.items():
+            if isinstance(value, float) and not math.isfinite(value):
+                return "non_finite_parameter"
+            if isinstance(value, str) and value.strip().lower().lstrip("+-") in NON_FINITE_WORDS:
+                return "non_finite_parameter"
+            if key.endswith(NUMERIC_SUFFIXES) and not _is_number(value):
+                return "non_numeric_parameter"
+        if kind == "drive" and not _is_number(action.get("speed_mps")):
+            return "drive_without_valid_speed"
+        if kind == "turn" and "deg" in action and not _is_number(action["deg"]):
+            return "turn_without_valid_angle"
+        return None
+
     # The checks in the order they are consulted. The first objection is the reason reported.
     CHECKS = (
         _estop,  # stop button latch and power-on lock
+        _command,  # only action types the machine has, with well-formed parameters
     )
