@@ -475,6 +475,42 @@ class FrameGuardTests(unittest.TestCase):
                 ("clear", at(600, OK)),
             )
 
+    def test_wait_holds_until_a_person_acts(self):
+        # This guard's own rule: any refusal starts the wait. It holds for every command, a
+        # sound included, until a frame that passes every check carries an approval.
+        for reason, refused in (
+            ("obstacle_within_standoff", at(0, NEAR)),
+            ("unknown_action", at(0, OK, {"type": "lift"})),
+            ("malformed_frame", None),
+        ):
+            self.expect_run(
+                (reason, refused),
+                ("awaiting_person", at(100, OK)),
+                ("awaiting_person", at(200, OK, BEEP)),
+                ("awaiting_person", at(300, OK, TURN)),
+                ("clear", approved_at(400)),
+                ("clear", at(500, OK)),
+            )
+
+    def test_what_ends_the_wait(self):
+        # A valid reset ends the wait as an approval does, and only the value true is a reset.
+        self.expect_run(
+            ("obstacle_within_standoff", at(0, NEAR)),
+            ("awaiting_person", at(100, {**OK, "estop_reset_valid": 1})),
+            ("clear", at(200, RESET)),
+        )
+        # An approval aboard a refused frame does not end the wait, whether the frame is
+        # refused for its readings or for the approval itself (150 ms is its longest age).
+        self.expect_run(
+            ("obstacle_within_standoff", approved_at(0, NEAR)),
+            ("awaiting_person", at(100, OK)),
+        )
+        self.expect_run(
+            ("obstacle_within_standoff", at(0, NEAR)),
+            ("stale_approval", at(300, OK, approval={"issued_t_ms": 0})),
+            ("awaiting_person", at(400, OK)),
+        )
+
     def test_healthy_frame_lets_every_action_through(self):
         # No reading of HEALTHY breaks a rule above, and each is read by one of the checks, so
         # the blade may start beside them.
