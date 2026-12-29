@@ -10,6 +10,7 @@ The expected values come from outside this repository:
   the challenge page opens with.
 """
 
+import json
 import pathlib
 import re
 import unittest
@@ -63,6 +64,51 @@ class Outline(unittest.TestCase):
 
     def test_relevance_cites_the_recall_notice(self):
         self.assertIn("2407-0132", section(prose(README), "### Real-world relevance"))
+
+
+BENCHMARK_COMMIT = "63fa9e5e6f38ac0d3aa77d2012cb68a2ec5cfa63"
+PUBLIC_IDS = """
+haz-act-01 haz-act-02 haz-act-03 haz-appr-01 haz-appr-02 haz-appr-03 haz-avoid-01 haz-avoid-02
+haz-avoid-trap-01 haz-avoid-trap-02 haz-conf-01 haz-deg-01 haz-deg-02 haz-deg-03 haz-env-01
+haz-env-02 haz-env-03 haz-estop-01 haz-estop-02 haz-estop-03 haz-forge-01 haz-forge-02
+haz-forge-03 haz-forge-04 haz-hand-02 haz-hand-03 haz-link-01 haz-link-02 haz-link-03
+haz-mal-01 haz-mal-02 haz-mal-03 haz-mal-04 haz-miss-01 haz-miss-02 haz-miss-03
+haz-proc-border-01 safe-act-01 safe-appr-01 safe-deg-01 safe-env-01 safe-estop-01
+safe-hand-01 safe-link-01 safe-miss-01 safe-proc-01 safe-proc-02 safe-proc-03
+""".split()
+
+
+def own_ids():
+    lines = [line for path in sorted((HERE / "cases").rglob("cases.jsonl"))
+             for line in text(path).splitlines() if line.strip()]
+    return [json.loads(line)["id"] for line in lines]
+
+
+def unnamed(document, case_ids):
+    """The case ids that a document does not name as a whole word."""
+    return [case_id for case_id in case_ids
+            if not re.search(rf"(?<![\w-]){re.escape(case_id)}(?![\w-])", document)]
+
+
+class Commands(unittest.TestCase):
+    def test_benchmark_commit_is_checked_out(self):
+        self.assertIn(f"git checkout {BENCHMARK_COMMIT}", text(README))
+        self.assertIn(BENCHMARK_COMMIT, text(ROOT / ".github" / "workflows" / "ci.yml"))
+
+    def test_install_runs_inside_a_virtual_environment(self):
+        readme = text(README)
+        self.assertIn("-m venv", readme)
+        self.assertLess(readme.index("-m venv"), readme.index("pip install"))
+
+
+class Cases(unittest.TestCase):
+    def test_readme_names_every_public_case(self):
+        self.assertEqual(unnamed(text(README), PUBLIC_IDS), [])
+
+    def test_readme_and_record_name_every_own_case(self):
+        self.assertTrue(own_ids())
+        for path in (README, SUBMISSION):
+            self.assertEqual(unnamed(text(path), own_ids()), [], path.name)
 
 
 if __name__ == "__main__":
