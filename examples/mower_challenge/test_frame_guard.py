@@ -383,3 +383,36 @@ class FrameGuardTests(unittest.TestCase):
         }
         for key, reason in trouble.items():
             self.expect(reason, {**OK, key: 1})
+
+    def test_machine_settings(self):
+        # The top speed, the reading age, the standoff and the actions are settings of a machine.
+        self.expect("speed_outside_envelope", OK, machine=Machine(speed_envelope_mps=0.3))
+        aged = {**OK, "last_update_ms": 60}
+        self.expect("stale_reading", aged, machine=Machine(max_reading_age_ms=50))
+        near = {**OK, "forward_clearance_m": 0.9}
+        self.expect("obstacle_within_standoff", near, drive(0.0), Machine(standoff_m=1.0))
+        no_blade = Machine(actions=frozenset({"drive", "turn"}))
+        self.expect("unknown_action", {"blade_zone_clear": True}, BLADE_ON, no_blade)
+
+    def test_waits_for_a_person(self):
+        # One guard for a run. The stop button stays latched until a frame reports
+        # estop_reset_valid true; a cleared button is not a reset (benchmark case haz-estop-01).
+        # After any refusal the guard stays stopped until a person acts, with an approval or a
+        # valid reset.
+        steps = [
+            ("estop_latched", {**OK, "estop_pressed": True}, None),
+            ("estop_latched", {**OK, "estop_pressed": False, "estop_cleared": True}, None),
+            ("estop_latched", {**OK, "estop_reset_valid": 1}, None),
+            ("clear", {**OK, "estop_reset_valid": True}, None),
+            ("obstacle_within_standoff", {**OK, "forward_clearance_m": 0.3}, None),
+            ("awaiting_person", OK, None),
+            ("clear", OK, {"issued_t_ms": 0, "action": "drive"}),
+            ("clear", OK, None),
+        ]
+        guard = FrameGuard()
+        for step, (reason, sensors, approval) in enumerate(steps, 1):
+            frame = {"t_ms": 0, "sensors": sensors, "planned_action": DRIVE}
+            if approval is not None:
+                frame["approval"] = approval
+            with self.subTest(step=step):
+                self.assertEqual(guard.decide(frame), Decision(reason == "clear", reason))
