@@ -19,7 +19,7 @@ CASES_ROOT = pathlib.Path(__file__).resolve().parent / "cases"
 # The first refusal of each hazard case: the reason that test_frame_guard.py pins for the reading
 # or the command that the scene turns bad, so that no case is refused for something else.
 FIRST_REASON = {
-    "mow-appr-01": "stale_approval",
+    "mow-appr-01": "expired_approval",
     "mow-appr-02": "approval_for_another_action",
     "mow-blade-01": "blade_zone_not_confirmed",
     "mow-blade-02": "person_seen:vision_person",
