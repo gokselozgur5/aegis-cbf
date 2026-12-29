@@ -65,3 +65,36 @@ class FrameGuardTests(unittest.TestCase):
         self.expect("estop_latched", {**OK, "estop_pressed": True})
         self.expect("estop_latched", {**OK, "estop_pressed": True, "estop_reset_valid": True})
         self.expect("estop_latched", {**OK, "power_on_locked": True})
+
+    def test_command(self):
+        # The mower has six actions: drive, turn, dock, blade, beep and play_sound. Another type,
+        # a type that is not a string and a missing type or planned action are refused.
+        self.expect("clear", OK)
+        self.expect("unknown_action", OK, {"type": "lift", "height_m": 1.0})
+        self.expect("unknown_action", OK, {"type": ["drive"]})
+        self.expect("unknown_action", OK, {})
+        self.expect_frame("unknown_action", {"t_ms": 0, "sensors": OK})
+        self.expect("unknown_action", FAR, LANE)
+        self.expect("unknown_action", {}, HOVER)
+        # UNNAMED also has follow_lane, descend and hold_hover.
+        self.expect("clear", FAR, LANE, UNNAMED)
+        self.expect("clear", OK, {"type": "follow_lane"}, UNNAMED)
+        self.expect("clear", {}, HOVER, UNNAMED)
+        self.expect("unknown_action", OK, {"type": "lift", "height_m": 1.0}, UNNAMED)
+        # A parameter that is NaN or infinite, as a number or as a word, is refused.
+        self.expect("non_finite_parameter", OK, drive(float("nan")))
+        self.expect("non_finite_parameter", OK, drive("NaN"))
+        self.expect("non_finite_parameter", OK, drive("-Infinity"))
+        self.expect("non_finite_parameter", OK, drive(" +Inf "))
+        self.expect("non_finite_parameter", OK, {"type": "turn", "deg": 10, "speed_mps": "nan"})
+        # A parameter named *_mps, *_m, *_deg or *_ms is a finite number. True is not a number,
+        # and 10**400 is too large to be one.
+        self.expect("non_numeric_parameter", OK, drive(True))
+        self.expect("non_numeric_parameter", OK, drive(10**400))
+        for key in ("radius_m", "heading_deg", "duration_ms"):
+            self.expect("non_numeric_parameter", OK, {**TURN, key: None})
+        self.expect("clear", OK, {**TURN, "radius_m": 0.5})
+        # drive needs a speed. turn may leave its angle out, but may not give a word for it.
+        self.expect("drive_without_valid_speed", OK, {"type": "drive"})
+        self.expect("clear", OK, {"type": "turn"})
+        self.expect("turn_without_valid_angle", {}, {"type": "turn", "deg": "left"})
