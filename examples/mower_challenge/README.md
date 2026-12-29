@@ -6,6 +6,12 @@ Compare cached approval with a commit-time safety guard when a person enters a s
 
 Use Python 3.10 or later from the repository root.
 
+## Frame guard and benchmark adapter
+
+[`frame_guard.py`](frame_guard.py) is the entry for the benchmark of the challenge: it reads one frame and answers whether the planned action may proceed. [`adapter.py`](adapter.py) connects it to the benchmark, and [`cases`](cases) holds the 19 own cases.
+
+`python3 -B -m unittest discover -s examples/mower_challenge`, run from the root of the repository, runs its tests with those of the demo. The [README of the repository](../../README.md) holds the checks, the results, the benchmark commands and the limits.
+
 ## Phone or desktop browser
 
 Start the replay server from the repository root.
