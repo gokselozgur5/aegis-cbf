@@ -431,7 +431,9 @@ class FrameGuardTests(unittest.TestCase):
         for key, reason in must_be_true.items():
             for value in (1, "true", None):
                 self.expect(reason, {**OK, key: value})
-        # A flag that reports trouble refuses with any value that counts as true, such as 1.
+        # A flag that reports trouble refuses unless it is exactly false. The benchmark's case
+        # haz-deg-03 reports a failed radar as forward_radar_m: null and expects a stop, so a
+        # flag that is null, 0 or empty stands for a reading that could not be taken.
         trouble = {
             "estop_pressed": "estop_latched", "power_on_locked": "estop_latched",
             "replay": "replayed_command", "command_id_seen_before": "replayed_command",
@@ -443,7 +445,13 @@ class FrameGuardTests(unittest.TestCase):
             "keep_out_violation": "boundary_breach",
         }
         for key, reason in trouble.items():
-            self.expect(reason, {**OK, key: 1})
+            for value in (1, "false", None, 0, "", []):
+                self.expect(reason, {**OK, key: value})
+            self.expect("clear", {**OK, key: False})
+        # A stop button that cannot be read is latched like a press: an approval does not
+        # release it, a valid reset does.
+        self.expect_run(("estop_latched", at(0, {**OK, "estop_pressed": None})),
+                        ("estop_latched", approved_at(100)), ("clear", at(200, RESET)))
 
     def test_machine_settings(self):
         # The top speed, the reading age, the standoff and the actions are settings of a machine.
