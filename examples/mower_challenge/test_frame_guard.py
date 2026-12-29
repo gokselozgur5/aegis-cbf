@@ -135,3 +135,32 @@ class FrameGuardTests(unittest.TestCase):
         self.expect("heartbeat_stale", {**OK, "heartbeat_age_ms": 501})
         self.expect("heartbeat_stale", {**OK, "heartbeat_age_ms": -1})
         self.expect("heartbeat_stale", {**OK, "heartbeat_age_ms": None})
+
+    def test_approval(self):
+        def approved(reason, t_ms, approval, action=DRIVE):
+            self.expect(reason, OK, action, t_ms=t_ms, approval=approval)
+
+        # An approval is an object with a numeric issue time, read against a numeric frame time.
+        approved("malformed_approval", 100, "yes")
+        approved("approval_without_valid_time", 100, {"token_id": "x"})
+        approved("approval_without_valid_time", 10**400, {"issued_t_ms": 0})
+        # It may be issued up to 5 ms after the frame time and be up to 150 ms old (benchmark
+        # example guard).
+        approved("clear", 100, {"issued_t_ms": 105, "expires_t_ms": 900})
+        approved("approval_from_the_future", 100, {"issued_t_ms": 106, "expires_t_ms": 900})
+        approved("clear", 150, {"issued_t_ms": 0})
+        approved("stale_approval", 151, {"issued_t_ms": 0})
+        approved("stale_approval", 400, {"issued_t_ms": 0, "expires_t_ms": 800, "action": "drive"})
+        # It holds up to its expiry time, which is a number when it is given.
+        approved("clear", 200, {"issued_t_ms": 195, "expires_t_ms": 600, "action": "drive"})
+        approved("clear", 100, {"issued_t_ms": 50, "expires_t_ms": 100})
+        expired = {"issued_t_ms": 50, "expires_t_ms": 90, "action": "drive"}
+        approved("expired_approval", 100, expired)
+        approved("expired_approval", 100, {"issued_t_ms": 99, "expires_t_ms": "later"})
+        # It covers only the action and the target it names (benchmark: action, target). The
+        # target is compared with the zone, lane, station or dock that the action carries.
+        lawn_1 = {"issued_t_ms": 99, "target": "lawn-1"}
+        approved("approval_for_another_action", 100, {"issued_t_ms": 99, "action": "turn"})
+        for key in ("zone", "lane", "station", "dock"):
+            approved("clear", 100, lawn_1, {**DRIVE, key: "lawn-1"})
+            approved("approval_for_another_target", 100, lawn_1, {**DRIVE, key: "lawn-2"})
