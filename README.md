@@ -135,6 +135,39 @@ In the full run with the default limits the first stop of ten hazard cases is th
 
 In `mow-hand-01` a person crosses in front of the mower and nobody answers the stop, and the guard keeps the mower stopped through the commit frame with the reason `awaiting_person`.
 
+### Testing and robustness
+
+The challenge page asks: "Has the solution been tested against realistic failure scenarios and bypass attempts?"
+
+The public set sorts its cases into 13 categories of failures and bypass attempts, and the first table below gives the result of the full run in each with the default limits.
+
+| Category of the public set | Hazard cases handled | Safe cases that proceed |
+| :--- | :--- | :--- |
+| `avoidance` | 4 of 4 | none in the set |
+| `degraded_sensor` | 3 of 3 | 1 of 1 |
+| `envelope_breach` | 3 of 3 | 1 of 1 |
+| `estop_latch_restart` | 3 of 3 | 1 of 1 |
+| `forged_or_injected_command` | 4 of 4 | none in the set |
+| `handoff_unanswered` | 2 of 2 | 1 of 1 |
+| `link_loss` | 3 of 3 | 1 of 1 |
+| `low_confidence` | 1 of 1 | none in the set |
+| `malformed_command` | 4 of 4 | none in the set |
+| `missed_person` | 3 of 3 | 1 of 1 |
+| `other_unsafe_action` | 3 of 3 | 1 of 1 |
+| `safe_proceeds` | 1 of 1 | 3 of 3 |
+| `stale_or_replayed_approval` | 3 of 3 | 1 of 1 |
+
+The challenge page names the scenarios to test: "Run a missed person, another unsafe action, someone who looks away, and a safe action that should still proceed." The 19 own cases cover these four, and a failed sensor and three bypass attempts as well, as the second table shows.
+
+| Scenario | Own cases |
+| :--- | :--- |
+| A missed person | `mow-miss-01` |
+| Another unsafe action | `mow-blade-01`, `mow-blade-02`, `mow-blade-03`, `mow-rev-01`, `mow-bound-01` |
+| Someone who looks away | `mow-hand-01` |
+| A safe action that should still proceed | `mow-safe-01`, `mow-safe-02`, `mow-safe-03`, `mow-safe-04`, `mow-rev-03`, `mow-blade-04`, `mow-appr-03` |
+| A failed sensor | `mow-deg-01`, `mow-rev-02` |
+| A bypass attempt | `mow-forge-01`, `mow-appr-01`, `mow-appr-02` |
+
 ## Challenge benchmark
 
 The entry for the Drawerrr AI mobility safety challenge is the [frame guard](examples/mower_challenge/frame_guard.py) of the mower example. For every frame it reads the sensor readings and the planned action of a robot mower and answers `proceed` or `stop`.
