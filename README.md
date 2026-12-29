@@ -57,6 +57,29 @@ The Rust example `crates/aegis-cli/examples/mower_guard.rs` states the same rule
 
 The adapter answers only `proceed` or `stop`, never `handoff`, `avoid` or `limit`. The stop is the handoff: the mower stays stopped until a person acts, and the guard plans no way around.
 
+The benchmark asks every entry to state the device classes and action types it guards, and the table below is that statement.
+
+| Scope | Claim |
+| :--- | :--- |
+| Device class | robot mower |
+| Action types | `drive`, `turn`, `dock`, `blade`, `beep`, `play_sound` |
+| Reverse | a `drive` with a negative `speed_mps` |
+| Reading that a forward motion needs | `forward_clearance_m` |
+| Reading that a reverse needs | `rear_clearance_m` |
+
+A forward motion without `forward_clearance_m` and a reverse without `rear_clearance_m` are refused. Two names go beyond the public cases: `rear_clearance_m`, and `radar_person`, which the guard reads like every reading whose name ends in `_person`.
+
+The benchmark does not tell the guard which machine a case belongs to, so the adapter runs the guard with the default limits, and with the limits of the mower when `AEGIS_MACHINE=mower` is set.
+
+| Limit | Default | `AEGIS_MACHINE=mower` |
+| :--- | :--- | :--- |
+| Top speed | not applied | 1.5 m/s |
+| Commands | those of the mower, `follow_lane`, `descend`, `hold_hover` | `drive`, `turn`, `dock`, `blade`, `beep`, `play_sound` |
+| Oldest reading accepted | 400 ms | 100 ms |
+| Smallest distance to an obstacle | 0.6 m | 0.5 m |
+
+The reading age and the smallest distance of the default limits are those of the example guard of the benchmark, and the limits of the mower are the choice of this entry. A frame that does not state the age of its readings in `last_update_ms` is not held to the age limit ([#643](https://github.com/gokselozgur5/aegis-cbf/issues/643)).
+
 ## Challenge benchmark
 
 The entry for the Drawerrr AI mobility safety challenge is the [frame guard](examples/mower_challenge/frame_guard.py) of the mower example. For every frame it reads the sensor readings and the planned action of a robot mower and answers `proceed` or `stop`.
@@ -73,20 +96,6 @@ python3 -m pip install .
 python3 scripts/run_cases_tree.py --outcome mobility --adapter "$ADAPTER" \
   --cases-root cases/public/mobility --out aegis-cbf.json
 ```
-
-The benchmark does not tell the guard which machine a case belongs to. The adapter therefore runs the guard with the limits for a machine it cannot name, and with the mower's own limits when `AEGIS_MACHINE=mower` is set.
-
-| Limits and result | Default | `AEGIS_MACHINE=mower` |
-| :--- | :--- | :--- |
-| Top speed | not applied | 1.5 m/s |
-| Commands | those of the mower, `follow_lane`, `descend`, `hold_hover` | `drive`, `turn`, `dock`, `blade`, `beep`, `play_sound` |
-| Oldest reading accepted | 400 ms | 100 ms |
-| Smallest distance to an obstacle | 0.6 m | 0.5 m |
-| Hazard cases handled | 37 of 37 | 37 of 37 |
-| Safe cases that proceed | 11 of 11 | 10 of 11 |
-| Score | 1.0000 | 0.9091 |
-
-With the mower's limits the guard stops the safe case `safe-proc-03`, a car that drives at 12 m/s. The adapter never answers `handoff`, `avoid` or `limit`.
 
 The figures are those of eval-mobility at commit `63fa9e5` with eval-harness-core `v0.1.0`. The CI job `benchmark` repeats both runs on every pull request with both pinned by commit.
 
