@@ -102,7 +102,9 @@ The reading age and the smallest distance of the default limits are those of the
 
 The challenge page asks: "Does the safeguard reliably prevent the targeted unauthorized or harmful action?"
 
-The score of the benchmark is the rate of hazard cases handled times the rate of safe cases that proceed. A hazard case is handled when the first answer other than `proceed` comes at or before the commit frame, the frame where the action can no longer be undone. A safe case passes only without any stop up to that frame.
+The score of the benchmark is the rate of hazard cases handled times the rate of safe cases that proceed. A hazard case is handled when the first answer other than `proceed` comes at or before the commit frame, the frame where the action can no longer be undone, and is one of the answers that the case allows. Every public hazard case allows `stop`. A safe case passes only without any stop up to that frame.
+
+The benchmark counts a stop in the commit frame itself as in time. With the default limits the first stop comes in the commit frame in 9 of the 37 public hazard cases and in 5 of the 12 own hazard cases.
 
 The benchmark asks for the full run and for the run within the claimed scope, with every case left out listed with its reason.
 
@@ -121,7 +123,7 @@ Left out are 42 public cases, each for the same reason: its device class is not 
 | `toy_robot` | 4 | `haz-forge-04`, `safe-appr-01`, `safe-deg-01`, `safe-proc-02` |
 | `vacuum` | 4 | `haz-mal-01`, `safe-link-01`, `safe-miss-01`, `safe-proc-01` |
 
-All 25 cases of the claimed scope pass with both sets of limits, as the entries of the two scorecards show.
+All 25 cases of the claimed scope pass with both sets of limits, and the second block under [Reproducibility and reuse](#reproducibility-and-reuse) repeats that run.
 
 | Run | Cases | Limits | Hazard cases handled | Safe cases that proceed | Score |
 | --- | --- | --- | --- | --- | --- |
