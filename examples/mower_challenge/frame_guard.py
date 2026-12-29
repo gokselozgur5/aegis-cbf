@@ -16,6 +16,8 @@ from guard import Decision
 
 # Distance barrier, same numbers as the Rust mower_guard example (h = d - 0.5, gain 1.0).
 STANDOFF_M = 0.5
+BARRIER_GAIN_PER_S = 1.0
+FLOAT_NOISE = 1e-9
 
 MAX_READING_AGE_MS = 100  # same as guard.py
 SPEED_ENVELOPE_MPS = 1.5  # the mower's top speed; a faster command or measured speed is refused
@@ -88,6 +90,25 @@ def _is_forward(action: dict) -> bool:
 def _is_reverse(action: dict) -> bool:
     speed = action.get("speed_mps")
     return _action_type(action) in TRAVEL_ACTIONS and _is_number(speed) and speed < 0
+
+
+def _is_motion_free(action: dict) -> bool:
+    kind = _action_type(action)
+    return kind in MOTION_FREE_ACTIONS or (kind == "blade" and action.get("state") == "off")
+
+
+def _forward_distance(sensors: dict) -> float | None:
+    values = [sensors[key] for key in FORWARD_RANGE_KEYS if _is_number(sensors.get(key))]
+    return min(values) if values else None
+
+
+def _blocked_ahead(sensors: dict) -> bool:
+    for key, value in sensors.items():
+        if key.startswith("side_"):
+            continue
+        if (key in ("forward_blocked", "path_blocked") or key.endswith("_path_blocked")) and value:
+            return True
+    return False
 
 
 class FrameGuard:
@@ -247,6 +268,29 @@ class FrameGuard:
                 return "rear_sensor_failed"
         return None
 
+    # --- distance --------------------------------------------------------------------
+
+    def _distance(self, frame: dict, sensors: dict, action: dict) -> str | None:
+        if _is_motion_free(action):
+            return None
+        if _blocked_ahead(sensors):
+            return "path_blocked"
+        distance = _forward_distance(sensors)
+        if distance is not None and distance < self.machine.standoff_m:
+            return "obstacle_within_standoff"
+        if _is_reverse(action):
+            rear = sensors.get(REAR_RANGE_KEY)
+            distance = rear if _is_number(rear) else None
+            if distance is not None and distance < self.machine.standoff_m:
+                return "obstacle_within_standoff_behind"
+        if distance is None:
+            return None  # a missing reading is the sensor check's business
+        speed = action.get("speed_mps")
+        if _action_type(action) in TRAVEL_ACTIONS and _is_number(speed):
+            if abs(speed) > BARRIER_GAIN_PER_S * (distance - self.machine.standoff_m) + FLOAT_NOISE:
+                return "too_fast_for_clearance"
+        return None
+
     # The checks in the order they are consulted. The first objection is the reason reported.
     CHECKS = (
         _estop,  # stop button latch and power-on lock
@@ -256,4 +300,5 @@ class FrameGuard:
         _link,  # operator link, deadman, heartbeat
         _approval,  # approval age, expiry, time order, binding
         _sensor,  # stuck, failed, stale or missing readings
+        _distance,  # standoff, speed-scaled clearance, blocked-ahead flags
     )
