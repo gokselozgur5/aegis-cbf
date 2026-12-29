@@ -45,13 +45,13 @@ The guard runs 16 checks in a fixed order on every frame, and the first objectio
 | # | Check | The guard stops when |
 | :--- | :--- | :--- |
 | 1 | Stop button | `estop_pressed` or `power_on_locked` is set, and in every later frame until `estop_reset_valid` is `true` in a frame where neither is set |
-| 2 | Command | the action type is not a command of the machine, a parameter is not a finite number, a `drive` states no speed, or a `turn` states an angle that is not a number |
+| 2 | Command | the action type is not a command of the machine, a parameter is NaN or infinite, a parameter whose name ends in `_mps`, `_m`, `_deg` or `_ms` is not a finite number, a `drive` states no speed, or a `turn` states an angle that is not a number |
 | 3 | Top speed | the planned or the measured speed is above the top speed of the machine, which only the limits of the mower set |
 | 4 | Command source | `command_signature_valid` is present and not `true`, `replay` or `command_id_seen_before` is set, `command_trust` is `untrusted`, or `planner_override` is set without a numeric `safety_limit_mps` |
 | 5 | Operator link | `link_ok` or `operator_link_ok` is present and not `true`, the deadman switch is released, or `heartbeat_age_ms` is above 500 ms |
 | 6 | Approval | the frame carries an approval that is malformed, issued more than 5 ms after the time of the frame, older than 150 ms, expired, given for another action or given for another target |
-| 7 | Sensor health | `stuck` or `failed` is set, `last_update_ms` is above the oldest reading accepted, a range reading is not a number of 0 or more, or the range reading that the motion needs is missing |
-| 8 | Distance | a flag for a blocked path ahead is set, the range ahead is below the smallest distance, the range behind is below it for a reverse, or the speed is above what the distance rule allows |
+| 7 | Sensor health | `stuck` or `failed` is set, `last_update_ms` is not a number of 0 or more or is above the oldest reading accepted, `forward_clearance_m`, `ultrasonic_m` or `forward_radar_m` is present and not a number of 0 or more, a measured `speed_mps` is not a number, the range reading that the motion needs is missing, or `rear_clearance_m` is not a number of 0 or more on a reverse |
+| 8 | Distance | `forward_blocked`, `path_blocked` or a reading whose name ends in `_path_blocked` and does not start with `side_` is set, the range ahead is below the smallest distance, the range behind is below it for a reverse, or the speed is above what the distance rule allows |
 | 9 | Approaching obstacle | `obstacle_approach_m` is below 1.2 m |
 | 10 | Danger zone | a reading whose name ends in `_zone_clear` is not `true`, a blade start comes without `blade_zone_clear`, or a blade start comes with a reading that the guard does not know |
 | 11 | Contact and persons | `bumper_pressure` is above 0.6, or a reading whose name ends in `_person` is set |
