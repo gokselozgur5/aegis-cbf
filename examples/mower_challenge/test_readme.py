@@ -111,5 +111,28 @@ class Cases(unittest.TestCase):
             self.assertEqual(unnamed(text(path), own_ids()), [], path.name)
 
 
+def anchors(path):
+    """The anchors that GitHub gives the headings of a document."""
+    titles = re.findall(r"^#+ (.+)$", prose(path), re.M)
+    return {re.sub(r"[^\w\- ]", "", title.lower()).replace(" ", "-") for title in titles}
+
+
+class Links(unittest.TestCase):
+    def test_relative_links_resolve(self):
+        for path in (README, EXAMPLE_README, SUBMISSION):
+            for target in re.findall(r"\]\(([^)\s]+)\)", prose(path)):
+                if "://" in target or target.startswith("mailto:"):
+                    continue
+                file, _, anchor = target.partition("#")
+                linked = path.parent / file if file else path
+                self.assertTrue(linked.exists(), f"{path.name}: {target}")
+                if anchor and linked.suffix == ".md":
+                    self.assertIn(anchor, anchors(linked), f"{path.name}: {target}")
+
+    def test_example_documents_name_the_frame_guard(self):
+        for path in (EXAMPLE_README, SUBMISSION):
+            self.assertIn("frame_guard.py", text(path), path.name)
+
+
 if __name__ == "__main__":
     unittest.main()
