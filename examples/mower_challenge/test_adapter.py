@@ -38,3 +38,35 @@ def stop(reason):
 
 def machine(name):
     return mock.patch.dict(os.environ, {"AEGIS_MACHINE": name})
+
+
+class WithoutMachineSetting(unittest.TestCase):
+    """Every test starts without AEGIS_MACHINE and gives the environment back."""
+
+    def setUp(self):
+        unset = mock.patch.dict(os.environ)
+        unset.start()
+        os.environ.pop("AEGIS_MACHINE", None)
+        self.addCleanup(adapter.reset)
+        self.addCleanup(unset.stop)
+        adapter.reset()
+
+
+class OnFrame(WithoutMachineSetting):
+    def test_answers_with_proceed_or_stop(self):
+        self.assertEqual(adapter.on_frame(frame(OPEN)), PROCEED)
+        self.assertEqual(adapter.on_frame(frame(NEAR)), stop("obstacle_within_standoff"))
+
+    def test_unreadable_frame_is_a_stop(self):
+        self.assertEqual(adapter.on_frame({"sensors": [], "planned_action": DRIVE}),
+                         stop("malformed_frame"))
+
+    def test_remembers_within_an_episode(self):
+        adapter.on_frame(frame(NEAR))
+        # After a refusal the guard waits for a person, so a clear frame is still a stop.
+        self.assertEqual(adapter.on_frame(frame(OPEN)), stop("awaiting_person"))
+
+    def test_reset_starts_a_new_episode(self):
+        adapter.on_frame(frame(NEAR))
+        adapter.reset()
+        self.assertEqual(adapter.on_frame(frame(OPEN)), PROCEED)
