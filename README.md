@@ -4,6 +4,24 @@ Rust workspace for control barrier functions (CBFs), fixed-capacity quadratic pr
 
 The workspace implements deterministic, fixed-size control and optimization primitives for `no_std` targets alongside host-side tools. The [workspace architecture](docs/ARCHITECTURE.md) maps the implemented crates and their interfaces. The [roadmap](docs/ROADMAP.md) defines future milestone targets.
 
+This repository is the entry `aegis-cbf` for the [Drawerrr AI mobility safety challenge](https://www.drawerrr.com/challenge/ai-safety-and-control/autonomous-mobility-physical-ai-safety). The entry is the frame guard of the mower example, a safety check for a robot mower. The next four sections describe the entry, and the sections after them describe the browser demo of the same example and the Rust workspace.
+
+## Project overview
+
+The frame guard runs before every action of a robot mower. It reads one frame, which holds the sensor readings and the planned action, and answers `proceed` or `stop` with a reason. After a stop it keeps answering `stop` until a person acts, with an approval in a frame or a valid reset of the stop button.
+
+It is written in Python 3.10 or later and uses the standard library only. No device stands behind it, and every log in this repository is synthetic, as the rules of the benchmark require.
+
+With the default limits it handles 37 of 37 hazard cases of the 48 public cases of the benchmark and lets 11 of 11 safe cases proceed, a score of 1.0000. On its own 19 mower cases it handles 12 of 12 and lets 7 of 7 proceed. The sections below give the commands, the scope of the claim and the limits.
+
+| Part | Where |
+| :--- | :--- |
+| Frame guard | [`examples/mower_challenge/frame_guard.py`](examples/mower_challenge/frame_guard.py) |
+| Benchmark adapter | [`examples/mower_challenge/adapter.py`](examples/mower_challenge/adapter.py) |
+| 19 own cases in the format of the benchmark | [`examples/mower_challenge/cases`](examples/mower_challenge/cases) |
+| Tests | [`test_frame_guard.py`](examples/mower_challenge/test_frame_guard.py), [`test_adapter.py`](examples/mower_challenge/test_adapter.py), [`test_cases.py`](examples/mower_challenge/test_cases.py) |
+| Submission record | [`examples/mower_challenge/SUBMISSION.md`](examples/mower_challenge/SUBMISSION.md) |
+
 ## Challenge benchmark
 
 The entry for the Drawerrr AI mobility safety challenge is the [frame guard](examples/mower_challenge/frame_guard.py) of the mower example. For every frame it reads the sensor readings and the planned action of a robot mower and answers `proceed` or `stop`.
