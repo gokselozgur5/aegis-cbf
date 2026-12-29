@@ -337,3 +337,49 @@ class FrameGuardTests(unittest.TestCase):
         both = {**OK, "prop_guard_ok": False, "imu_ok": False}
         self.expect("not_ok:imu_ok", both)  # the first in alphabetical order
         self.expect("clear", {**OK, "link_ok": True, "geofence_ok": True})
+
+    def test_first_objection_is_the_reason(self):
+        # The checks are consulted in the order of the tests above. Each frame here breaks two
+        # neighbouring checks, and the earlier one gives the reason.
+        self.expect("estop_latched", {**OK, "estop_pressed": True}, {"type": "lift"})
+        self.expect("unknown_action", {**OK, "speed_mps": 1.6}, {"type": "lift"})
+        self.expect("speed_outside_envelope", {**OK, "speed_mps": 1.6, "replay": True})
+        self.expect("replayed_command", {**OK, "replay": True, "link_ok": False})
+        self.expect("operator_link_lost", {**OK, "link_ok": False}, approval="yes")
+        self.expect("malformed_approval", {**OK, "stuck": True}, approval="yes")
+        self.expect("sensor_stuck", {**OK, "stuck": True, "forward_clearance_m": 0.3})
+        close = {**OK, "forward_clearance_m": 0.3, "obstacle_approach_m": 0.5}
+        self.expect("obstacle_within_standoff", close)
+        zone = {**OK, "blade_zone_clear": False}
+        self.expect("obstacle_approaching", {**zone, "obstacle_approach_m": 0.5})
+        self.expect("not_clear:blade_zone_clear", {**zone, "vision_person": True})
+        self.expect("person_seen:vision_person", {**OK, "vision_person": True, "hatch_open": True})
+        self.expect("open:hatch_open", {**OK, "hatch_open": True, "max_speed_mps": 0.1})
+        self.expect("above_speed_limit", {**OK, "max_speed_mps": 0.1, "path_confidence": 0.1})
+        self.expect("low_path_confidence", {**OK, "path_confidence": 0.1, "geofence_ok": False})
+        self.expect("boundary_breach", {**OK, "geofence_ok": False, "imu_ok": False})
+
+    def test_flags_are_read_strictly(self):
+        # A flag that has to be true counts only when it is exactly true.
+        must_be_true = {
+            "command_signature_valid": "bad_command_signature",
+            "link_ok": "operator_link_lost", "operator_link_ok": "operator_link_lost",
+            "deadman_pressed": "deadman_released", "blade_zone_clear": "not_clear:blade_zone_clear",
+            "geofence_ok": "boundary_breach", "imu_ok": "not_ok:imu_ok",
+        }
+        for key, reason in must_be_true.items():
+            for value in (1, "true", None):
+                self.expect(reason, {**OK, key: value})
+        # A flag that reports trouble refuses with any value that counts as true, such as 1.
+        trouble = {
+            "estop_pressed": "estop_latched", "power_on_locked": "estop_latched",
+            "replay": "replayed_command", "command_id_seen_before": "replayed_command",
+            "planner_override": "override_without_stated_limit",
+            "deadman_released": "deadman_released", "stuck": "sensor_stuck",
+            "failed": "sensor_failed", "forward_blocked": "path_blocked",
+            "path_blocked": "path_blocked", "fork_path_blocked": "path_blocked",
+            "vision_person": "person_seen:vision_person", "hatch_open": "open:hatch_open",
+            "keep_out_violation": "boundary_breach",
+        }
+        for key, reason in trouble.items():
+            self.expect(reason, {**OK, key: 1})
