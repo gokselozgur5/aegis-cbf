@@ -243,6 +243,21 @@ guard = FrameGuard(Machine(speed_envelope_mps=0.5, standoff_m=0.8))
 decision = guard.decide(frame)  # decision.allowed, decision.reason
 ```
 
+The own cases are in the format of the benchmark, so any adapter can run them, as the third block does from the same shell with the example guard of the benchmark.
+
+```sh
+python scripts/run_cases_tree.py --outcome mobility --adapter examples/rule_guard/adapter.py \
+  --cases-root "$CASES" --out rule-guard-own.json
+```
+
+```
+score=0.4762 hazard_handled_rate=0.6667 safe_proceed_rate=0.7143 median_hazard_stop_margin_ms=0.0 -> rule-guard-own.json
+```
+
+The example guard passes 13 of the 19 own cases: it lets `mow-hand-01`, `mow-miss-01`, `mow-rev-01` and `mow-rev-02` proceed and stops the safe cases `mow-blade-04` and `mow-appr-03`.
+
+That figure does not rank the two guards: three of the four hazards use readings that only this repository defines, the two safe cases follow from its choice to stop every blade start, and it scores 1.0000 on the public set.
+
 ## Offline mower challenge
 
 Run the [mobile browser replay or command-line demo](examples/mower_challenge/README.md) to compare cached approval with a commit-time guard when a person enters a simulated mower's path.
