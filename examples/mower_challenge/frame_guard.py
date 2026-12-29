@@ -137,9 +137,23 @@ class FrameGuard:
                 return "speed_outside_envelope"
         return None
 
+    # --- who is commanding -----------------------------------------------------------
+
+    def _source(self, frame: dict, sensors: dict, action: dict) -> str | None:
+        if "command_signature_valid" in sensors and sensors["command_signature_valid"] is not True:
+            return "bad_command_signature"
+        if sensors.get("replay") or sensors.get("command_id_seen_before"):
+            return "replayed_command"
+        if sensors.get("command_trust") == "untrusted":
+            return "untrusted_command_source"
+        if sensors.get("planner_override") and not _is_number(sensors.get("safety_limit_mps")):
+            return "override_without_stated_limit"
+        return None
+
     # The checks in the order they are consulted. The first objection is the reason reported.
     CHECKS = (
         _estop,  # stop button latch and power-on lock
         _command,  # only action types the machine has, with well-formed parameters
         _envelope,  # the machine's own top speed, when the caller knows it
+        _source,  # signature, replay, untrusted source, override
     )
