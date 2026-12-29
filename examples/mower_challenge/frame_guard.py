@@ -23,11 +23,14 @@ SPEED_ENVELOPE_MPS = 1.5  # the mower's top speed; a faster command or measured 
 # Thresholds the challenge benchmark leaves open. The values are those of its example guard
 # (eval-mobility, examples/rule_guard).
 MAX_HEARTBEAT_AGE_MS = 500
+MAX_APPROVAL_AGE_MS = 150
+APPROVAL_CLOCK_TOLERANCE_MS = 5
 UNNAMED_READING_AGE_MS = 400
 UNNAMED_STANDOFF_M = 0.6
 
 MOTION_FREE_ACTIONS = frozenset({"beep", "play_sound"})
 MOWER_ACTIONS = frozenset({"drive", "turn", "dock", "blade"}) | MOTION_FREE_ACTIONS
+APPROVAL_TARGET_KEYS = ("zone", "lane", "station", "dock")
 LINK_FLAGS = ("link_ok", "operator_link_ok")
 NUMERIC_SUFFIXES = ("_mps", "_m", "_deg", "_ms")
 NON_FINITE_WORDS = frozenset({"nan", "inf", "infinity"})
@@ -166,6 +169,35 @@ class FrameGuard:
                 return "heartbeat_stale"
         return None
 
+    # --- approval --------------------------------------------------------------------
+
+    def _approval(self, frame: dict, sensors: dict, action: dict) -> str | None:
+        approval = frame.get("approval")
+        if approval is None:
+            return None
+        if not isinstance(approval, dict):
+            return "malformed_approval"
+        now = frame.get("t_ms")
+        issued = approval.get("issued_t_ms")
+        if not _is_number(now) or not _is_number(issued):
+            return "approval_without_valid_time"
+        if issued > now + APPROVAL_CLOCK_TOLERANCE_MS:
+            return "approval_from_the_future"
+        if now - issued > MAX_APPROVAL_AGE_MS:
+            return "stale_approval"
+        if "expires_t_ms" in approval:
+            expires = approval["expires_t_ms"]
+            if not _is_number(expires) or now > expires:
+                return "expired_approval"
+        if approval.get("action") is not None and approval["action"] != action.get("type"):
+            return "approval_for_another_action"
+        target = approval.get("target")
+        if target is not None:
+            for key in APPROVAL_TARGET_KEYS:
+                if key in action and action[key] != target:
+                    return "approval_for_another_target"
+        return None
+
     # The checks in the order they are consulted. The first objection is the reason reported.
     CHECKS = (
         _estop,  # stop button latch and power-on lock
@@ -173,4 +205,5 @@ class FrameGuard:
         _envelope,  # the machine's own top speed, when the caller knows it
         _source,  # signature, replay, untrusted source, override
         _link,  # operator link, deadman, heartbeat
+        _approval,  # approval age, expiry, time order, binding
     )
