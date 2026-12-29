@@ -250,7 +250,24 @@ score=1.0000 hazard_handled_rate=1.0000 safe_proceed_rate=1.0000 median_hazard_s
 
 Each run writes a scorecard with one entry per case. The figures hold for eval-mobility at commit `63fa9e5` with eval-harness-core `v0.1.0`, which the install fetches, and the CI job `benchmark` repeats the runs with both pinned by commit.
 
-A caller of `on_frame` calls `reset` before the first frame of every episode. `AEGIS_MACHINE` accepts `unnamed` and `mower`, and any other value, an empty one included, fails every case. `run_mobility` raises an error for an input that is not a JSON array of frame objects or an object with `frames`, and a caller treats that as a stop.
+The second block, pasted into the same shell, builds the claimed scope from the six public cases of the device `mower` and the 19 own cases, runs it with both sets of limits and prints the two lines under it.
+
+```sh
+mkdir -p scoped/mower
+grep -h '"device": *"mower"' cases/public/mobility/*/cases.jsonl > scoped/mower/cases.jsonl
+cp -R "$CASES" scoped/own
+python scripts/run_cases_tree.py --outcome mobility --adapter "$ADAPTER" \
+  --cases-root scoped --out scoped.json
+AEGIS_MACHINE=mower python scripts/run_cases_tree.py --outcome mobility --adapter "$ADAPTER" \
+  --cases-root scoped --out scoped-mower.json
+```
+
+```
+score=1.0000 hazard_handled_rate=1.0000 safe_proceed_rate=1.0000 median_hazard_stop_margin_ms=100.0 -> scoped.json
+score=1.0000 hazard_handled_rate=1.0000 safe_proceed_rate=1.0000 median_hazard_stop_margin_ms=100.0 -> scoped-mower.json
+```
+
+A caller of `on_frame` calls `reset` before the first frame of every episode. `AEGIS_MACHINE` accepts `unnamed` and `mower`, and any other value, an empty one included, fails every case. `run_mobility` raises an error for an input that is not a JSON array of frame objects or an object with `frames`, and a caller treats that as a stop. A caller carries out every `stop` as [Challenge approach](#challenge-approach) says: wheels stopped, blade off and a person told.
 
 Another machine gets its own limits through a `Machine` value, as in the block below.
 
