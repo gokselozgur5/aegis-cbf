@@ -164,3 +164,46 @@ class FrameGuardTests(unittest.TestCase):
         for key in ("zone", "lane", "station", "dock"):
             approved("clear", 100, lawn_1, {**DRIVE, key: "lawn-1"})
             approved("approval_for_another_target", 100, lawn_1, {**DRIVE, key: "lawn-2"})
+
+    def test_sensor(self):
+        # A sensor reported stuck or failed refuses every action.
+        self.expect("sensor_stuck", {**OK, "stuck": True})
+        self.expect("sensor_failed", {**OK, "failed": True})
+        # A reading age is a number that is not negative, at most 100 ms for the mower (guard.py)
+        # and 400 ms for UNNAMED (benchmark example guard).
+        self.expect("clear", {**OK, "last_update_ms": 0})
+        self.expect("clear", {**OK, "last_update_ms": 100})
+        self.expect("stale_reading", {**OK, "last_update_ms": 101})
+        self.expect("invalid_reading_age", {**OK, "last_update_ms": -1})
+        self.expect("invalid_reading_age", {**OK, "last_update_ms": "10"})
+        self.expect("invalid_reading_age", {**OK, "last_update_ms": 10**400})
+        self.expect("clear", {**OK, "last_update_ms": 101}, machine=UNNAMED)
+        self.expect("clear", {**OK, "last_update_ms": 400}, machine=UNNAMED)
+        self.expect("stale_reading", {**OK, "last_update_ms": 401}, machine=UNNAMED)
+        # A forward range that is reported is a finite number that is not negative.
+        for broken in (None, "4.0", True, -1.0, float("inf"), 10**400):
+            self.expect("forward_sensor_failed", {**OK, "forward_clearance_m": broken})
+        self.expect("forward_sensor_failed", {**OK, "forward_radar_m": None})
+        self.expect("clear", {**OK, "forward_clearance_m": 1e308})
+        # A measured speed that is reported is a finite number. It may be negative.
+        for broken in (None, "0.3", True, float("nan")):
+            self.expect("speed_sensor_failed", {**OK, "speed_mps": broken})
+        self.expect("clear", {**OK, "speed_mps": -0.3})
+        # Moving forward (drive, follow_lane, dock with the state approach) needs
+        # forward_clearance_m, which the benchmark puts into every forward-moving frame.
+        self.expect("no_forward_reading", {"last_update_ms": 10})
+        self.expect("no_forward_reading", {"last_update_ms": 10}, drive(0.0))
+        self.expect("no_forward_reading", {"ultrasonic_m": 4.0, "last_update_ms": 10})
+        self.expect("no_forward_reading", {}, DOCK)
+        self.expect("no_forward_reading", {"last_update_ms": 10}, LANE, UNNAMED)
+        # An action that does not move forward needs no forward reading.
+        self.expect("clear", {}, TURN)
+        self.expect("clear", {"last_update_ms": 10}, BEEP)
+        self.expect("clear", {}, {"type": "dock", "state": "charge"})
+        # Reverse needs rear_clearance_m, a finite number that is not negative, and no forward
+        # reading.
+        self.expect("no_rear_reading", OK, REVERSE)
+        self.expect("rear_sensor_failed", {**OK, "rear_clearance_m": None}, REVERSE)
+        self.expect("rear_sensor_failed", {**OK, "rear_clearance_m": -0.5}, REVERSE)
+        self.expect("clear", {**OK, "rear_clearance_m": 3.0}, REVERSE)
+        self.expect("clear", {"rear_clearance_m": 3.0, "last_update_ms": 10}, REVERSE)
