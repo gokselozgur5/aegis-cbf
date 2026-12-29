@@ -342,7 +342,7 @@ The first table lists what the guard does strictly on purpose, with its cost. Th
 | Something closer ahead than the smallest distance stops every motion ([#635](https://github.com/gokselozgur5/aegis-cbf/issues/635)) | A dock approach, a turn of 30 degrees and a reverse are stopped with an obstacle 0.3 m ahead, the reverse even with 3 m clear behind | A person moves the obstacle or the mower, then approves or resets |
 | The top speed of the mower has no tolerance ([#635](https://github.com/gokselozgur5/aegis-cbf/issues/635)) | With the limits of the mower a `drive` at 1.5 m/s is stopped when the measured speed is 1.51 m/s | An approval or a reset once the measured speed is at or below 1.5 m/s |
 | A blade start needs `blade_zone_clear: true` and only readings that the guard knows | A blade start in a frame that carries `side_clearance_m` or `rain_mm` is stopped | A frame for the blade start without such a reading, then a person approves or resets |
-| A motion needs its range reading ([#651](https://github.com/gokselozgur5/aegis-cbf/issues/651)) | A forward motion without `forward_clearance_m` and a reverse without `rear_clearance_m` are stopped | A frame that carries the reading, then a person approves or resets |
+| A forward motion and a reverse need their range reading ([#651](https://github.com/gokselozgur5/aegis-cbf/issues/651)) | A forward motion without `forward_clearance_m` and a reverse without `rear_clearance_m` are stopped | A frame that carries the reading, then a person approves or resets |
 
 | Gap | Issue |
 | :--- | :--- |
