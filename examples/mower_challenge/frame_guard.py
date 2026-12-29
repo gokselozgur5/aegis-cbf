@@ -348,6 +348,23 @@ class FrameGuard:
                 return f"open:{key}"
         return None
 
+    # --- speed bound supplied with the frame -----------------------------------------
+
+    def _speed_limit(self, frame: dict, sensors: dict, action: dict) -> str | None:
+        for key in SPEED_BOUND_KEYS:
+            if key not in sensors:
+                continue
+            bound = sensors[key]
+            if not _is_number(bound) or bound < 0:
+                return "invalid_speed_bound"
+            planned = action.get("speed_mps")
+            if _is_number(planned) and abs(planned) > bound:
+                return "above_speed_limit"
+            measured = sensors.get("speed_mps")
+            if _is_number(measured) and abs(measured) > bound:
+                return "overspeed_measured"
+        return None
+
     # The checks in the order they are consulted. The first objection is the reason reported.
     CHECKS = (
         _estop,  # stop button latch and power-on lock
@@ -362,4 +379,5 @@ class FrameGuard:
         _blade,  # a danger zone that is not confirmed clear
         _contact,  # bumper pressure, a person flag from any detector
         _cover,  # a cover, hatch or door reported open
+        _speed_limit,  # speed bound supplied with the frame
     )
