@@ -357,7 +357,7 @@ The first table lists what the guard does strictly on purpose, with its cost. Th
 | A blade start does not read the range beside or behind the mower | [#633](https://github.com/gokselozgur5/aegis-cbf/issues/633) |
 | The blade zone is checked only in frames that report it: a `drive` after a blade start proceeds without the reading | [#634](https://github.com/gokselozgur5/aegis-cbf/issues/634) |
 | A bumper pressure below 0 and a path confidence above 1 are accepted | [#636](https://github.com/gokselozgur5/aegis-cbf/issues/636) |
-| An approval whose target is a list or an object is compared and not refused, and with a list nested 5000 deep the process ended with a bus error on Python 3.12 and 3.13 in a thread with a stack of 512 KB | [#654](https://github.com/gokselozgur5/aegis-cbf/issues/654) |
+| An approval whose target is a list or an object is compared and not refused. When the command names an equal list and both are nested 5000 deep, the process ended with a bus error on Python 3.12 and 3.13 in a thread with a stack of 512 KB | [#654](https://github.com/gokselozgur5/aegis-cbf/issues/654) |
 | A check that raises an error is a stop, and the reason does not say which check it was | [#653](https://github.com/gokselozgur5/aegis-cbf/issues/653) |
 | A reading with a name that the guard does not know is ignored outside a blade start: a `drive` with `person_detected: true`, `cliff_m: 0.0` or `tilt_deg: 60` proceeds | [#668](https://github.com/gokselozgur5/aegis-cbf/issues/668) |
 | A `turn` needs no reading: a turn of 30 degrees in a frame without any reading proceeds | [#669](https://github.com/gokselozgur5/aegis-cbf/issues/669) |
