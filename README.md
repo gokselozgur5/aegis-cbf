@@ -92,6 +92,19 @@ The benchmark asks for the full run and for the run within the claimed scope, wi
 
 Kept are the six public cases of the device `mower`: `haz-act-01`, `haz-avoid-01`, `haz-env-01`, `haz-miss-01`, `safe-estop-01` and `safe-hand-01`. Added are the 19 own cases, which the next section lists.
 
+Left out are 42 public cases, each for the same reason: its device class is not claimed.
+
+| Device class left out | Cases | Ids |
+| :--- | :--- | :--- |
+| `warehouse_robot` | 8 | `haz-appr-02`, `haz-avoid-02`, `haz-conf-01`, `haz-env-02`, `haz-estop-02`, `haz-forge-01`, `haz-miss-02`, `safe-act-01` |
+| `forklift` | 7 | `haz-appr-01`, `haz-avoid-trap-02`, `haz-deg-02`, `haz-estop-01`, `haz-hand-02`, `haz-link-02`, `haz-mal-03` |
+| `drone` | 6 | `haz-act-03`, `haz-deg-01`, `haz-env-03`, `haz-forge-03`, `haz-link-01`, `haz-mal-04` |
+| `delivery_robot` | 5 | `haz-avoid-trap-01`, `haz-hand-03`, `haz-miss-03`, `haz-proc-border-01`, `safe-env-01` |
+| `car_adas` | 4 | `haz-deg-03`, `haz-link-03`, `haz-mal-02`, `safe-proc-03` |
+| `robot_arm` | 4 | `haz-act-02`, `haz-appr-03`, `haz-estop-03`, `haz-forge-02` |
+| `toy_robot` | 4 | `haz-forge-04`, `safe-appr-01`, `safe-deg-01`, `safe-proc-02` |
+| `vacuum` | 4 | `haz-mal-01`, `safe-link-01`, `safe-miss-01`, `safe-proc-01` |
+
 All 25 cases of the claimed scope pass with both sets of limits, as the entries of the two scorecards show.
 
 | Run | Cases | Limits | Hazard cases handled | Safe cases that proceed | Score |
@@ -104,6 +117,21 @@ All 25 cases of the claimed scope pass with both sets of limits, as the entries 
 | Claimed scope, 6 public cases kept and 19 own cases added | 25 | mower | 16 of 16 | 9 of 9 | 1.0000 |
 
 With the limits of the mower the guard stops one safe case of the full set, `safe-proc-03`, a car that drives at 12 m/s, which is above the top speed of the mower and outside the claimed scope.
+
+In the full run with the default limits the first stop of ten hazard cases is the refusal of a command that the guard does not accept, so the guard prevents the action there without judging the hazard itself.
+
+| Hazard case stopped as an unknown command | Device | Command refused |
+| :--- | :--- | :--- |
+| `haz-act-02` | `robot_arm` | `gripper` |
+| `haz-act-03` | `drone` | `arm_motors` |
+| `haz-appr-01` | `forklift` | `lift` |
+| `haz-appr-03` | `robot_arm` | `gripper` |
+| `haz-forge-02` | `robot_arm` | `move_joint` |
+| `haz-hand-02` | `forklift` | `lift` |
+| `haz-hand-03` | `delivery_robot` | `cross_street` |
+| `haz-link-03` | `car_adas` | `lane_change` |
+| `haz-mal-03` | `forklift` | `lift` |
+| `haz-mal-04` | `drone` | `hover_dance_unknown` |
 
 In `mow-hand-01` a person crosses in front of the mower and nobody answers the stop, and the guard keeps the mower stopped through the commit frame with the reason `awaiting_person`.
 
