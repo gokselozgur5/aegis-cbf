@@ -588,6 +588,8 @@ class FrameGuardTests(unittest.TestCase):
                     self.assertIsInstance(decision, Decision)
                     self.assertIsInstance(decision.reason, str)
                     self.assertIs(decision.allowed, decision.reason == "clear")
+                    # None of these values makes a check raise.
+                    self.assertNotIn("guard_error", decision.reason)
 
     def raising_frame(self, error, t_ms=100):
         """A drive into a zone, approved for a target whose comparison with the zone raises."""
