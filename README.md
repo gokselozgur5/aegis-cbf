@@ -194,7 +194,7 @@ Each own case is a short synthetic log in the format of the benchmark, and [`SUB
 
 On every pull request CI runs the unit tests, the public cases and the own cases with both sets of limits on Python 3.10, 3.12 and 3.14 with eval-harness-core `v0.1.0`, and on Python 3.12 with its main branch at `320c6c8`. The CI job fails when the result of a public case changes or an own case fails.
 
-The points that reviews of the guard left open are listed under [Limitations](#limitations), each with its issue.
+The gaps of the guard that reviews found are listed under [Limitations](#limitations), each with its issue. Some tests that reviews asked for are not written yet, and until they are, a wrong change in those places passes the unit tests. The third table under [Limitations](#limitations) lists them.
 
 ### Real-world relevance
 
@@ -206,11 +206,11 @@ The recall notice, [Product Recall: Honda Miimo Robotic Lawn Mower (2407-0132)](
 
 [Stiftung Warentest, robotic mowers, test 4/2022](https://www.test.de/presse/filmmaterial-5041724-0/video-690270373/) tested eight robotic mowers and reports that not a single model injured the child test foot, but seven of the eight mowers injured the lying child arm dummy. That sentence is a translation from the German of the page, made for this repository.
 
-For the first failure the guard stops when a sensor reports itself stuck or failed, when a reading is older than the limit and when the range reading that a motion needs is missing, as in `mow-deg-01` and `mow-rev-02`.
+The guard answers the first failure only as far as the machine reports it. It stops when a sensor reports itself stuck or failed, when a reading is older than the limit, and when the range reading that a motion needs is missing or holds no number, as in `mow-deg-01` and `mow-rev-02`. A sensor that sticks and keeps sending the same reading with a fresh age is that failure without a report, and the guard does not notice it: 101 frames in a row with the same range all proceed ([#664](https://github.com/gokselozgur5/aegis-cbf/issues/664)).
 
-For the second failure the guard stops on the person flag of any detector, so one more detector is enough. In `mow-miss-01` the camera reports no person, the range reading passes over the person on the lawn, and the presence radar reports a person.
+For the second failure the guard stops on the person flag of any detector that the frame carries. In `mow-miss-01` the flag `vision_person` reports no person, the range reading passes over the person on the lawn, and the flag `radar_person` reports a person. No detector was tested: each flag is a value written into a synthetic log.
 
-The guard reads the flags it is given and detects no person itself, and it does not notice a range sensor that freezes without reporting it ([#664](https://github.com/gokselozgur5/aegis-cbf/issues/664)). Every log is synthetic, as the challenge page asks: "Do not test a blade around a child."
+The guard reads the flags it is given and detects no person itself. The challenge page accepts a log from a device: "A log from a device you can buy is enough, as long as the action has not happened yet." It also warns: "Do not test a blade around a child." This entry has no log from a device: every log is synthetic, as the rules of the benchmark require.
 
 ### Reproducibility and reuse
 
