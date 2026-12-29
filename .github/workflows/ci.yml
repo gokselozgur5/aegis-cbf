@@ -102,6 +102,21 @@ jobs:
           # safe-proc-03 is the one safe public case above the mower's 1.5 m/s, a car at 12 m/s.
           assert mower == ["safe-proc-03"], mower
           PYTHON
+      - name: Check the public case ids that the README test holds
+        if: ${{ !cancelled() }}
+        run: |
+          python -B - "$RUNNER_TEMP/default.json" <<'PYTHON'
+          import json
+          import sys
+
+          sys.path.insert(0, "examples/mower_challenge")
+          from test_readme import PUBLIC_IDS
+
+          with open(sys.argv[1], encoding="utf-8") as scorecard:
+              cases = json.load(scorecard)["cases"]
+          # The README test names the public cases without the benchmark at hand.
+          assert sorted(case["id"] for case in cases) == sorted(PUBLIC_IDS)
+          PYTHON
       - name: Run the mower's own cases with both sets of limits
         if: ${{ !cancelled() }}
         working-directory: benchmark/eval-mobility
