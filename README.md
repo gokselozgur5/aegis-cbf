@@ -258,6 +258,21 @@ The example guard passes 13 of the 19 own cases: it lets `mow-hand-01`, `mow-mis
 
 That figure does not rank the two guards: three of the four hazards use readings that only this repository defines, the two safe cases follow from its choice to stop every blade start, and it scores 1.0000 on the public set.
 
+### Clarity of communication
+
+The challenge page asks: "Are the implementation, evidence, and limitations clearly presented?"
+
+The table below separates what is implemented, what is tested and what is still theoretical.
+
+| State | What |
+| :--- | :--- |
+| Implemented and tested | The 16 checks of the frame guard, the stop that holds until a person acts, the benchmark adapter and both sets of limits. The unit tests, the 19 own cases and the 48 public cases test them, and CI repeats all three on every pull request. |
+| Tested on synthetic logs only | Everything in the row above. No frame in any test comes from a real mower. |
+| Still theoretical | A mower that carries the guard: no device, no actuator and no measured stopping distance stand behind it. The detection of a person: the guard reads the flag of a detector and has no detector of its own. Noticing a range sensor that freezes without reporting it ([#664](https://github.com/gokselozgur5/aegis-cbf/issues/664)). The thresholds: they are choices and not measurements on a mower. |
+| Not part of the entry | The browser demo of the same example and the Rust workspace. The Rust example `mower_guard` applies the same distance rule with the QP solver and is tested in CI, and the frame guard does not call it. |
+
+The limits of the guard follow in the next section.
+
 ## Offline mower challenge
 
 Run the [mobile browser replay or command-line demo](examples/mower_challenge/README.md) to compare cached approval with a commit-time guard when a person enters a simulated mower's path.
