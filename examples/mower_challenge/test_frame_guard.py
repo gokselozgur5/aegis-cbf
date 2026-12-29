@@ -607,6 +607,10 @@ class FrameGuardTests(unittest.TestCase):
         for reason, error in raised:
             self.expect_run((reason, self.raising_frame(error)), ("awaiting_person", at(200, OK)),
                             ("clear", approved_at(300)))
+        # The rule is not bound to one check, one class of exception or one machine. Here the
+        # comparison raises in the check of the command's source, for the machine UNNAMED.
+        sensors = {**OK, "command_trust": RaisesWhenCompared(TypeError())}
+        self.expect("guard_error:TypeError", sensors, machine=UNNAMED)
 
     def test_an_interrupt_is_not_answered(self):
         # Ctrl-C and an exit request are not errors of a check: they pass through the guard.
