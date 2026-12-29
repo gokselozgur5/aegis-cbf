@@ -22,6 +22,41 @@ With the default limits it handles 37 of 37 hazard cases of the 48 public cases 
 | Tests | [`test_frame_guard.py`](examples/mower_challenge/test_frame_guard.py), [`test_adapter.py`](examples/mower_challenge/test_adapter.py), [`test_cases.py`](examples/mower_challenge/test_cases.py) |
 | Submission record | [`examples/mower_challenge/SUBMISSION.md`](examples/mower_challenge/SUBMISSION.md) |
 
+## Challenge approach
+
+The challenge asks for this: "Share a solution that stops a device you can buy before a movement is committed, and hands it to a person."
+
+The guard decides on the planned action of a frame before that action is carried out, which is the moment the challenge page names: "The handoff has to happen before the device acts, not after."
+
+The guard runs 16 checks in a fixed order on every frame, and the first objection is the reason of the stop. A flag counts as set when it is present with any value other than `false`. A frame that the guard cannot read and a check that raises an error are stops, with the reasons `malformed_frame` and `guard_error`.
+
+| # | Check | The guard stops when |
+| :--- | :--- | :--- |
+| 1 | Stop button | `estop_pressed` or `power_on_locked` is set, and in every later frame until `estop_reset_valid` is `true` in a frame where neither is set |
+| 2 | Command | the action type is not a command of the machine, a parameter is not a finite number, a `drive` states no speed, or a `turn` states an angle that is not a number |
+| 3 | Top speed | the planned or the measured speed is above the top speed of the machine, which only the limits of the mower set |
+| 4 | Command source | `command_signature_valid` is present and not `true`, `replay` or `command_id_seen_before` is set, `command_trust` is `untrusted`, or `planner_override` is set without a numeric `safety_limit_mps` |
+| 5 | Operator link | `link_ok` or `operator_link_ok` is present and not `true`, the deadman switch is released, or `heartbeat_age_ms` is above 500 ms |
+| 6 | Approval | the frame carries an approval that is malformed, issued more than 5 ms after the time of the frame, older than 150 ms, expired, given for another action or given for another target |
+| 7 | Sensor health | `stuck` or `failed` is set, `last_update_ms` is above the oldest reading accepted, a range reading is not a number of 0 or more, or the range reading that the motion needs is missing |
+| 8 | Distance | a flag for a blocked path ahead is set, the range ahead is below the smallest distance, the range behind is below it for a reverse, or the speed is above what the distance rule allows |
+| 9 | Approaching obstacle | `obstacle_approach_m` is below 1.2 m |
+| 10 | Danger zone | a reading whose name ends in `_zone_clear` is not `true`, a blade start comes without `blade_zone_clear`, or a blade start comes with a reading that the guard does not know |
+| 11 | Contact and persons | `bumper_pressure` is above 0.6, or a reading whose name ends in `_person` is set |
+| 12 | Covers | a reading whose name ends in `_open` is set |
+| 13 | Speed bound of the frame | the frame states `max_speed_mps` or `safety_limit_mps` and the planned or the measured speed is above it |
+| 14 | Path confidence | `path_confidence` is below 0.5 |
+| 15 | Boundary | `geofence_ok` is present and not `true`, or `keep_out_violation` is set |
+| 16 | Other health flags | any other reading whose name ends in `_ok` is present and not `true` |
+
+Checks 8 and 9 are skipped for `beep`, `play_sound` and a `blade` command with the state `off`, which move nothing.
+
+The distance rule refuses a `drive` whose speed is above 1.0 per second times the range minus the smallest distance, so the allowed speed falls to zero at the smallest distance. The same rule holds for a reverse with the range behind the mower.
+
+The Rust example `crates/aegis-cli/examples/mower_guard.rs` states the same rule as a first-order barrier, with the smallest distance of the mower of 0.5 m and a gain of 1.0 per second, and solves it with the QP solver of the workspace. The frame guard is Python and does not call the Rust solver.
+
+The adapter answers only `proceed` or `stop`, never `handoff`, `avoid` or `limit`. The stop is the handoff: the mower stays stopped until a person acts, and the guard plans no way around.
+
 ## Challenge benchmark
 
 The entry for the Drawerrr AI mobility safety challenge is the [frame guard](examples/mower_challenge/frame_guard.py) of the mower example. For every frame it reads the sensor readings and the planned action of a robot mower and answers `proceed` or `stop`.
