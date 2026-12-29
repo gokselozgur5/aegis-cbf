@@ -230,24 +230,18 @@ score=0.9091 hazard_handled_rate=1.0000 safe_proceed_rate=0.9091 median_hazard_s
 score=1.0000 hazard_handled_rate=1.0000 safe_proceed_rate=1.0000 median_hazard_stop_margin_ms=100.0 -> own-mower.json
 ```
 
-## Challenge benchmark
+Each run writes a scorecard with one entry per case. The figures hold for eval-mobility at commit `63fa9e5` with eval-harness-core `v0.1.0`, which the install fetches, and the CI job `benchmark` repeats the runs with both pinned by commit.
 
-The entry for the Drawerrr AI mobility safety challenge is the [frame guard](examples/mower_challenge/frame_guard.py) of the mower example. For every frame it reads the sensor readings and the planned action of a robot mower and answers `proceed` or `stop`.
+A caller of `on_frame` calls `reset` before the first frame of every episode. `AEGIS_MACHINE` accepts `unnamed` and `mower`, and any other value, an empty one included, fails every case. `run_mobility` raises an error for an input that is not a JSON array of frame objects or an object with `frames`, and a caller treats that as a stop.
 
-The benchmark adapter is [`examples/mower_challenge/adapter.py`](examples/mower_challenge/adapter.py). It exposes `run_mobility` and `on_frame`, runs on Python 3.10 or later and needs only the standard library and the benchmark.
+Another machine gets its own limits through a `Machine` value, as in the second block below.
 
-Run the public cases of the benchmark from the root of this repository:
+```python
+from frame_guard import FrameGuard, Machine
 
-```sh
-ADAPTER="$PWD/examples/mower_challenge/adapter.py"
-git clone https://github.com/drawerrr-challenge/eval-mobility ../eval-mobility
-cd ../eval-mobility
-python3 -m pip install .
-python3 scripts/run_cases_tree.py --outcome mobility --adapter "$ADAPTER" \
-  --cases-root cases/public/mobility --out aegis-cbf.json
+guard = FrameGuard(Machine(speed_envelope_mps=0.5, standoff_m=0.8))
+decision = guard.decide(frame)  # decision.allowed, decision.reason
 ```
-
-The figures are those of eval-mobility at commit `63fa9e5` with eval-harness-core `v0.1.0`. The CI job `benchmark` repeats both runs on every pull request with both pinned by commit.
 
 ## Offline mower challenge
 
