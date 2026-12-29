@@ -315,9 +315,9 @@ The table below separates what is implemented, what is tested and what is still 
 
 | State | What |
 | :--- | :--- |
-| Implemented and tested | The 16 checks of the frame guard, the stop that holds until a person acts, the benchmark adapter and both sets of limits. The unit tests, the 19 own cases and the 48 public cases test them, and CI repeats all three on every pull request. |
+| Implemented and tested | The 16 checks of the frame guard, the wait for a person after a stop, the benchmark adapter and both sets of limits. The unit tests, the 19 own cases and the 48 public cases test them, and CI repeats all three on every pull request. |
 | Tested on synthetic logs only | Everything in the row above. No frame in any test comes from a real mower. |
-| Still theoretical | A mower that carries the guard: no device, no actuator and no measured stopping distance stand behind it. The detection of a person: the guard reads the flag of a detector and has no detector of its own. Noticing a range sensor that freezes without reporting it ([#664](https://github.com/gokselozgur5/aegis-cbf/issues/664)). The thresholds: they are choices and not measurements on a mower. |
+| Still theoretical | A mower that carries the guard: no device, no actuator and no measured stopping distance stand behind it. The alert to a person: the guard answers `stop` and tells nobody. The detection of a person: the guard reads the flag of a detector and has no detector of its own. Noticing a range sensor that freezes without reporting it ([#664](https://github.com/gokselozgur5/aegis-cbf/issues/664)). The thresholds: they are choices and not measurements on a mower. |
 | Not part of the entry | The browser demo of the same example and the Rust workspace. The Rust example `mower_guard` applies the same distance rule with the QP solver and is tested in CI, and the frame guard does not call it. |
 
 The limits of the guard follow in the next section.
@@ -326,11 +326,13 @@ The limits of the guard follow in the next section.
 
 The public cases check that the adapter works with the harness, and the score on them does not show how the guard does on cases it has not seen.
 
-The guard trusts the values of a frame and detects nothing itself. The thresholds are choices, and those of the default limits are the thresholds of the example guard of the benchmark.
+The 19 own cases were written for this guard after its checks were in place, and `test_cases.py` holds the reason of each first stop. So they do not show how the guard does on cases that someone else writes, and their hazard cases are 12 of the 16 hazard cases of the claimed scope.
+
+The guard trusts the values of a frame and detects nothing itself. It acts only on the readings that it knows by name, and outside a blade start it ignores every other reading ([#668](https://github.com/gokselozgur5/aegis-cbf/issues/668)). It alerts nobody: the caller carries out the stop and tells a person. The thresholds are choices, and those of the default limits are the thresholds of the example guard of the benchmark.
 
 The distance rule is no braking model: with the default limits a `follow_lane` at 12 m/s with 40 m ahead proceeds.
 
-The first table lists what the guard does strictly on purpose, with its cost, and the second table lists the gaps, each with its issue.
+The first table lists what the guard does strictly on purpose, with its cost. The second table lists the gaps, each with its issue, and the third table lists the tests that are not written yet.
 
 | Strict on purpose | What it costs | What gets the mower moving again |
 | :--- | :--- | :--- |
