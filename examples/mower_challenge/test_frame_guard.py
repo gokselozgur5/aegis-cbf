@@ -317,3 +317,23 @@ class FrameGuardTests(unittest.TestCase):
         self.expect("above_speed_limit", {**FAR, "max_speed_mps": 10}, drive(12), UNNAMED)
         self.expect("invalid_speed_bound", {**OK, "max_speed_mps": "fast"})
         self.expect("invalid_speed_bound", {**OK, "max_speed_mps": -1})
+
+    def test_confidence(self):
+        # A path confidence below 0.5, or one that is not a number, refuses (0.5: benchmark
+        # example guard).
+        self.expect("clear", {**OK, "path_confidence": 0.5})
+        self.expect("low_path_confidence", {**OK, "path_confidence": 0.49})
+        self.expect("low_path_confidence", {**OK, "path_confidence": None})
+
+    def test_boundary(self):
+        # A geofence flag that is reported and not true, or a keep-out violation, refuses.
+        self.expect("boundary_breach", {**OK, "geofence_ok": False})
+        self.expect("boundary_breach", {**OK, "keep_out_violation": True})
+
+    def test_health_flags(self):
+        # Any other *_ok flag that is reported and not true refuses.
+        self.expect("clear", {**OK, "imu_ok": True})
+        self.expect("not_ok:imu_ok", {**OK, "imu_ok": False})
+        both = {**OK, "prop_guard_ok": False, "imu_ok": False}
+        self.expect("not_ok:imu_ok", both)  # the first in alphabetical order
+        self.expect("clear", {**OK, "link_ok": True, "geofence_ok": True})
