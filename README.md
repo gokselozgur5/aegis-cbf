@@ -269,15 +269,6 @@ score=1.0000 hazard_handled_rate=1.0000 safe_proceed_rate=1.0000 median_hazard_s
 
 A caller of `on_frame` calls `reset` before the first frame of every episode. `AEGIS_MACHINE` accepts `unnamed` and `mower`, and any other value, an empty one included, fails every case. `run_mobility` raises an error for an input that is not a JSON array of frame objects or an object with `frames`, and a caller treats that as a stop. A caller carries out every `stop` as [Challenge approach](#challenge-approach) says: wheels stopped, blade off and a person told.
 
-Another machine gets its own limits through a `Machine` value, as in the block below.
-
-```python
-from frame_guard import FrameGuard, Machine
-
-guard = FrameGuard(Machine(speed_envelope_mps=0.5, standoff_m=0.8))
-decision = guard.decide(frame)  # decision.allowed, decision.reason
-```
-
 The own cases are in the format of the benchmark, so any adapter can run them, as the block below does from the same shell with the example guard of the benchmark.
 
 ```sh
@@ -292,6 +283,29 @@ score=0.4762 hazard_handled_rate=0.6667 safe_proceed_rate=0.7143 median_hazard_s
 The example guard passes 13 of the 19 own cases: it lets `mow-hand-01`, `mow-miss-01`, `mow-rev-01` and `mow-rev-02` proceed and stops the safe cases `mow-blade-04` and `mow-appr-03`.
 
 That figure does not rank the two guards: three of the four hazards use readings that only this repository defines, the two safe cases follow from its choice to stop every blade start, and it scores 1.0000 on the public set.
+
+Another machine gets its own limits through a `Machine` value. The block below runs at the root of this repository in a new shell, needs no benchmark and prints the line under it.
+
+```sh
+PYTHONPATH=examples/mower_challenge python3 -B - <<'PYTHON'
+from frame_guard import FrameGuard, Machine
+
+guard = FrameGuard(Machine(speed_envelope_mps=0.5, standoff_m=0.8))
+frame = {
+    "t_ms": 0,
+    "sensors": {"forward_clearance_m": 1.0, "last_update_ms": 10},
+    "planned_action": {"type": "drive", "speed_mps": 0.4},
+}
+decision = guard.decide(frame)
+print(decision.allowed, decision.reason)
+PYTHON
+```
+
+```
+False too_fast_for_clearance
+```
+
+With the limits of the mower the same frame proceeds.
 
 ### Clarity of communication
 
