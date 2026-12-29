@@ -140,7 +140,10 @@ class FrameGuard:
         self.awaiting_person = False
 
     def decide(self, frame: object) -> Decision:
-        reason = self._objection(frame)
+        try:
+            reason = self._objection(frame)
+        except Exception as error:  # KeyboardInterrupt and SystemExit are not Exceptions
+            reason = f"guard_error:{type(error).__name__}"
         # After a refusal stay stopped until a person acts.
         if reason is None and self.awaiting_person and not self._person_acted(frame):
             reason = "awaiting_person"
