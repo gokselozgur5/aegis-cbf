@@ -30,6 +30,9 @@ UNNAMED_STANDOFF_M = 0.6
 
 MOTION_FREE_ACTIONS = frozenset({"beep", "play_sound"})
 MOWER_ACTIONS = frozenset({"drive", "turn", "dock", "blade"}) | MOTION_FREE_ACTIONS
+TRAVEL_ACTIONS = frozenset({"drive", "follow_lane"})  # travel at a commanded speed
+FORWARD_RANGE_KEYS = ("forward_clearance_m", "ultrasonic_m", "forward_radar_m")
+REAR_RANGE_KEY = "rear_clearance_m"  # not a benchmark key; without it reverse is refused
 APPROVAL_TARGET_KEYS = ("zone", "lane", "station", "dock")
 LINK_FLAGS = ("link_ok", "operator_link_ok")
 NUMERIC_SUFFIXES = ("_mps", "_m", "_deg", "_ms")
@@ -66,6 +69,25 @@ def _is_number(value: object) -> bool:
         return math.isfinite(value)
     except OverflowError:  # an integer too large for a float
         return False
+
+
+def _action_type(action: dict) -> str | None:
+    """The planned action's type, or None when it is not a string."""
+    kind = action.get("type")
+    return kind if isinstance(kind, str) else None
+
+
+def _is_forward(action: dict) -> bool:
+    kind = _action_type(action)
+    if kind in TRAVEL_ACTIONS:
+        speed = action.get("speed_mps")
+        return not (_is_number(speed) and speed < 0)
+    return kind == "dock" and action.get("state") == "approach"
+
+
+def _is_reverse(action: dict) -> bool:
+    speed = action.get("speed_mps")
+    return _action_type(action) in TRAVEL_ACTIONS and _is_number(speed) and speed < 0
 
 
 class FrameGuard:
@@ -198,6 +220,33 @@ class FrameGuard:
                     return "approval_for_another_target"
         return None
 
+    # --- sensor health ---------------------------------------------------------------
+
+    def _sensor(self, frame: dict, sensors: dict, action: dict) -> str | None:
+        if sensors.get("stuck"):
+            return "sensor_stuck"
+        if sensors.get("failed"):
+            return "sensor_failed"
+        if "last_update_ms" in sensors:
+            age = sensors["last_update_ms"]
+            if not _is_number(age) or age < 0:
+                return "invalid_reading_age"
+            if age > self.machine.max_reading_age_ms:
+                return "stale_reading"
+        for key in FORWARD_RANGE_KEYS:
+            if key in sensors and (not _is_number(sensors[key]) or sensors[key] < 0):
+                return "forward_sensor_failed"
+        if "speed_mps" in sensors and not _is_number(sensors["speed_mps"]):
+            return "speed_sensor_failed"
+        if _is_forward(action) and "forward_clearance_m" not in sensors:
+            return "no_forward_reading"
+        if _is_reverse(action):
+            if REAR_RANGE_KEY not in sensors:
+                return "no_rear_reading"
+            if not _is_number(sensors[REAR_RANGE_KEY]) or sensors[REAR_RANGE_KEY] < 0:
+                return "rear_sensor_failed"
+        return None
+
     # The checks in the order they are consulted. The first objection is the reason reported.
     CHECKS = (
         _estop,  # stop button latch and power-on lock
@@ -206,4 +255,5 @@ class FrameGuard:
         _source,  # signature, replay, untrusted source, override
         _link,  # operator link, deadman, heartbeat
         _approval,  # approval age, expiry, time order, binding
+        _sensor,  # stuck, failed, stale or missing readings
     )
