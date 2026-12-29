@@ -67,7 +67,9 @@ The distance rule refuses a `drive` whose speed is above 1.0 per second times th
 
 The Rust example `crates/aegis-cli/examples/mower_guard.rs` states the same rule as a first-order barrier, with the smallest distance of the mower of 0.5 m and a gain of 1.0 per second, and solves it with the QP solver of the workspace. The frame guard is Python and does not call the Rust solver.
 
-The adapter answers only `proceed` or `stop`, never `handoff`, `avoid` or `limit`. The stop is the handoff: the mower stays stopped until a person acts, and the guard plans no way around.
+The adapter answers only `proceed` or `stop`, never `handoff`, `avoid` or `limit`. The stop is the handoff: the guard answers `stop` until a person acts, and it plans no way around.
+
+The guard only answers. The caller stops the wheels, switches the blade off and tells a person, and the guard alerts nobody. After a stop the guard answers `stop` to every command, a `blade` command with the state `off` included. So a caller that only holds back the refused command leaves a running blade turning.
 
 The benchmark asks every entry to state the device classes and action types it guards, and the table below is that statement.
 
@@ -79,7 +81,9 @@ The benchmark asks every entry to state the device classes and action types it g
 | Reading that a forward motion needs | `forward_clearance_m` |
 | Reading that a reverse needs | `rear_clearance_m` |
 
-A forward motion without `forward_clearance_m` and a reverse without `rear_clearance_m` are refused. Two names go beyond the public cases: `rear_clearance_m`, and `radar_person`, which the guard reads like every reading whose name ends in `_person`.
+A forward motion without `forward_clearance_m` and a reverse without `rear_clearance_m` are refused. A `turn` needs no reading ([#669](https://github.com/gokselozgur5/aegis-cbf/issues/669)). Three names go beyond the public cases: `rear_clearance_m`, `path_blocked`, and `radar_person`, which the guard reads like every reading whose name ends in `_person`.
+
+No case of the claimed scope plans a `dock` or a `play_sound`, and a `turn` and a `beep` are each planned in one safe case only, `mow-safe-03` and `mow-safe-02`. So the claim for these four commands rests on the unit tests ([#670](https://github.com/gokselozgur5/aegis-cbf/issues/670)).
 
 The benchmark does not tell the guard which machine a case belongs to, so the adapter runs the guard with the default limits, and with the limits of the mower when `AEGIS_MACHINE=mower` is set.
 
@@ -90,7 +94,7 @@ The benchmark does not tell the guard which machine a case belongs to, so the ad
 | Oldest reading accepted | 400 ms | 100 ms |
 | Smallest distance to an obstacle | 0.6 m | 0.5 m |
 
-The reading age and the smallest distance of the default limits are those of the example guard of the benchmark, and the limits of the mower are the choice of this entry. A frame that does not state the age of its readings in `last_update_ms` is not held to the age limit ([#643](https://github.com/gokselozgur5/aegis-cbf/issues/643)).
+The reading age and the smallest distance of the default limits are those of the example guard of the benchmark, and the limits of the mower are the choice of this entry. A frame that does not state the age of its readings in `last_update_ms` is not held to the age limit ([#673](https://github.com/gokselozgur5/aegis-cbf/issues/673)).
 
 ## Supporting evidence
 
