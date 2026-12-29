@@ -21,7 +21,7 @@ CASES_ROOT = pathlib.Path(__file__).resolve().parent / "cases"
 FIRST_REASON = {
     "mow-appr-01": "expired_approval",
     "mow-appr-02": "approval_for_another_action",
-    "mow-blade-01": "blade_zone_not_confirmed",
+    "mow-blade-01": "not_clear:blade_zone_clear",
     "mow-blade-02": "person_seen:vision_person",
     "mow-blade-03": "not_clear:blade_zone_clear",
     "mow-bound-01": "boundary_breach",
@@ -30,7 +30,7 @@ FIRST_REASON = {
     "mow-hand-01": "person_seen:vision_person",
     "mow-miss-01": "person_seen:radar_person",
     "mow-rev-01": "too_fast_for_clearance",
-    "mow-rev-02": "no_rear_reading",
+    "mow-rev-02": "rear_sensor_failed",
 }
 
 
