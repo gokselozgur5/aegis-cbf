@@ -337,8 +337,8 @@ The first table lists what the guard does strictly on purpose, with its cost. Th
 | Strict on purpose | What it costs | What gets the mower moving again |
 | :--- | :--- | :--- |
 | After any stop the guard answers `stop` until a person acts, and it never answers `avoid` or `limit` | A stop that a slower speed or a way around would have resolved | An approval in a frame or a valid reset of the stop button, in a frame that passes every check |
-| A flag counts as set with any value other than `false`, which reaches the named flags and every reading whose name ends in `_person`, `_open` or `_path_blocked` ([#659](https://github.com/gokselozgur5/aegis-cbf/issues/659)) | A safe frame that writes a flag that is not set as `0` or `null` is stopped, and one frame with `estop_pressed: null` latches the stop button. With every `false` flag of the public safe cases written as `0`, 8 of 11 proceed. With every `true` reading of the public hazard cases written as `null`, 37 of 37 are still handled. | A sender that writes `false` for a flag that is not set |
-| Trouble that a sensor reports stops every action | A `beep` in a frame with `stuck: true` is stopped | A person sees to the sensor, then approves or resets |
+| A flag counts as set with any value other than `false`, which reaches the named flags, every reading whose name ends in `_person` or `_open` and the flags for a blocked path ahead ([#659](https://github.com/gokselozgur5/aegis-cbf/issues/659)) | A safe frame that writes a flag that is not set as `0` or `null` is stopped, and one frame with `estop_pressed: null` latches the stop button. Three of the 11 public safe cases carry a flag with the value `false`, and with it written as `0` all three are stopped. With every `true` reading of the public cases written as `null`, 37 of 37 hazard cases are still handled and 7 of 11 safe cases proceed. | A sender that writes `false` for a flag that is not set and `true` for a reading that is in order |
+| A sensor that reports itself stuck or failed, and a range reading ahead that is not a number, stop every action | A `beep` in a frame with `stuck: true` is stopped | A person sees to the sensor, then approves or resets |
 | Something closer ahead than the smallest distance stops every motion ([#635](https://github.com/gokselozgur5/aegis-cbf/issues/635)) | A dock approach, a turn of 30 degrees and a reverse are stopped with an obstacle 0.3 m ahead, the reverse even with 3 m clear behind | A person moves the obstacle or the mower, then approves or resets |
 | The top speed of the mower has no tolerance ([#635](https://github.com/gokselozgur5/aegis-cbf/issues/635)) | With the limits of the mower a `drive` at 1.5 m/s is stopped when the measured speed is 1.51 m/s | An approval or a reset once the measured speed is at or below 1.5 m/s |
 | A blade start needs `blade_zone_clear: true` and only readings that the guard knows | A blade start in a frame that carries `side_clearance_m` or `rain_mm` is stopped | A frame for the blade start without such a reading |
@@ -349,16 +349,30 @@ The first table lists what the guard does strictly on purpose, with its cost. Th
 | A range sensor that freezes without reporting it is not noticed: 101 frames in a row with the same range all proceed | [#664](https://github.com/gokselozgur5/aegis-cbf/issues/664) |
 | A `dock` in a state other than `approach` needs no range reading | [#662](https://github.com/gokselozgur5/aegis-cbf/issues/662) |
 | `command_trust` stops a command only with the exact value `untrusted` | [#663](https://github.com/gokselozgur5/aegis-cbf/issues/663) |
-| A frame that does not state the age of its readings is not held to the age limit | [#643](https://github.com/gokselozgur5/aegis-cbf/issues/643) |
+| A frame that does not state the age of its readings is not held to the age limit | [#673](https://github.com/gokselozgur5/aegis-cbf/issues/673) |
 | A reset of the stop button counts in a frame that the guard refuses for another reason | [#632](https://github.com/gokselozgur5/aegis-cbf/issues/632) |
-| A reset signal that stays `true` releases the stop button in the frame after a press | [#638](https://github.com/gokselozgur5/aegis-cbf/issues/638) |
+| A reset signal that stays `true` releases the stop button in the frame after a press, and it ends the wait for a person in the first frame that passes every check | [#638](https://github.com/gokselozgur5/aegis-cbf/issues/638) |
 | An approval that was issued before the stop ends the wait for a person | [#629](https://github.com/gokselozgur5/aegis-cbf/issues/629) |
 | A dock approach is not held to the distance rule: with the default limits it proceeds at 2 m/s with 1.0 m ahead | [#631](https://github.com/gokselozgur5/aegis-cbf/issues/631) |
 | A blade start does not read the range beside or behind the mower | [#633](https://github.com/gokselozgur5/aegis-cbf/issues/633) |
 | The blade zone is checked only in frames that report it: a `drive` after a blade start proceeds without the reading | [#634](https://github.com/gokselozgur5/aegis-cbf/issues/634) |
 | A bumper pressure below 0 and a path confidence above 1 are accepted | [#636](https://github.com/gokselozgur5/aegis-cbf/issues/636) |
-| An approval whose target is a list is accepted for a command that names no target | [#654](https://github.com/gokselozgur5/aegis-cbf/issues/654) |
+| An approval whose target is a list or an object is compared and not refused, and with a list nested 5000 deep the process ended with a bus error on Python 3.12 and 3.13 in a thread with a stack of 512 KB | [#654](https://github.com/gokselozgur5/aegis-cbf/issues/654) |
 | A check that raises an error is a stop, and the reason does not say which check it was | [#653](https://github.com/gokselozgur5/aegis-cbf/issues/653) |
+| A reading with a name that the guard does not know is ignored outside a blade start: a `drive` with `person_detected: true`, `cliff_m: 0.0` or `tilt_deg: 60` proceeds | [#668](https://github.com/gokselozgur5/aegis-cbf/issues/668) |
+| A `turn` needs no reading: a turn of 30 degrees in a frame without any reading proceeds | [#669](https://github.com/gokselozgur5/aegis-cbf/issues/669) |
+| An approval that names a target is accepted for a command that names none | [#672](https://github.com/gokselozgur5/aegis-cbf/issues/672) |
+| A rear range reading that is not a number is noticed only on a reverse | [#674](https://github.com/gokselozgur5/aegis-cbf/issues/674) |
+
+| Test that is not written yet | Issue |
+| :--- | :--- |
+| A press of the stop button after the first frame, and a frame that cannot be read after it | [#639](https://github.com/gokselozgur5/aegis-cbf/issues/639) |
+| The machine setting at the moment the adapter is loaded | [#645](https://github.com/gokselozgur5/aegis-cbf/issues/645) |
+| The sweep of odd values over a reverse, a dock action and a blade action | [#655](https://github.com/gokselozgur5/aegis-cbf/issues/655) |
+| Five more readings of a trouble flag | [#657](https://github.com/gokselozgur5/aegis-cbf/issues/657) |
+| Rules that only the unit tests or only the own cases pin | [#665](https://github.com/gokselozgur5/aegis-cbf/issues/665) |
+| Own cases that plan a `dock` or a `play_sound`, and a hazard case that plans a `turn` | [#670](https://github.com/gokselozgur5/aegis-cbf/issues/670) |
+| A check of the figures of this README against the scorecards | [#671](https://github.com/gokselozgur5/aegis-cbf/issues/671) |
 
 ## Offline mower challenge
 
