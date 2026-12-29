@@ -279,3 +279,41 @@ class FrameGuardTests(unittest.TestCase):
         self.expect(unread, {**zone_clear, "lidar_ring_m": 2.0}, BLADE_ON)
         self.expect(unread, {**zone_clear, "radar_ring_m": 2.0, "lidar_ring_m": 2.0}, BLADE_ON)
         self.expect("clear", {**OK, "lidar_ring_m": 2.0})
+
+    def test_contact(self):
+        # A bumper pressure above 0.6, or one that is not a number, is contact (0.6: benchmark
+        # example guard).
+        self.expect("clear", {**OK, "bumper_pressure": 0.6})
+        self.expect("contact", {**OK, "bumper_pressure": 0.61})
+        self.expect("contact", {**OK, "bumper_pressure": 0.7})
+        self.expect("contact", {**OK, "bumper_pressure": "hard"})
+        # A person flag from any detector refuses.
+        self.expect("person_seen:vision_person", {**OK, "vision_person": True})
+        self.expect("person_seen:camera_person", {**OK, "camera_person": True})
+        both = {**OK, "vision_person": True, "camera_person": True}
+        self.expect("person_seen:camera_person", both)  # the first in alphabetical order
+        self.expect("clear", {**OK, "vision_person": False})
+
+    def test_cover(self):
+        # A cover, hatch or door that is reported open refuses.
+        self.expect("open:hatch_open", {**OK, "hatch_open": True})
+        self.expect("clear", {**OK, "hatch_open": False})
+        both = {**OK, "hatch_open": True, "cargo_door_open": True}
+        self.expect("open:cargo_door_open", both)  # the first in alphabetical order
+
+    def test_speed_limit(self):
+        # A speed bound in the frame (max_speed_mps, safety_limit_mps) is a number that is not
+        # negative. A planned or measured speed above it is refused.
+        self.expect("clear", {**OK, "max_speed_mps": 0.4})
+        self.expect("above_speed_limit", {**OK, "max_speed_mps": 0.5}, drive(0.6))
+        self.expect("above_speed_limit", {**OK, "max_speed_mps": 0})
+        self.expect("clear", {**OK, "max_speed_mps": 0.5, "speed_mps": 0.4})
+        self.expect("clear", {**OK, "max_speed_mps": 0.5, "speed_mps": 0.5})
+        self.expect("overspeed_measured", {**OK, "max_speed_mps": 0.5, "speed_mps": 0.6})
+        self.expect("overspeed_measured", {**OK, "max_speed_mps": 0.5, "speed_mps": -0.6})
+        slow = {**OK, "rear_clearance_m": 4.0, "max_speed_mps": 0.1}
+        self.expect("above_speed_limit", slow, REVERSE)
+        self.expect("above_speed_limit", {**OK, "planner_override": True, "safety_limit_mps": 0.2})
+        self.expect("above_speed_limit", {**FAR, "max_speed_mps": 10}, drive(12), UNNAMED)
+        self.expect("invalid_speed_bound", {**OK, "max_speed_mps": "fast"})
+        self.expect("invalid_speed_bound", {**OK, "max_speed_mps": -1})
