@@ -107,7 +107,7 @@ class LoadedByPath(unittest.TestCase):
         env = {key: value for key, value in os.environ.items() if key != "AEGIS_MACHINE"}
         if machine is not None:
             env["AEGIS_MACHINE"] = machine
-        command = [sys.executable, "-I", "-c", LOAD_BY_PATH,
+        command = [sys.executable, "-I", "-B", "-c", LOAD_BY_PATH,
                    os.path.abspath(adapter.__file__), json.dumps(frame)]
         with tempfile.TemporaryDirectory() as elsewhere:
             done = subprocess.run(command, cwd=elsewhere, env=env,
