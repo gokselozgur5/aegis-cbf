@@ -158,6 +158,9 @@ class FrameGuard:
             return "malformed_frame"
         sensors = frame.get("sensors", {})
         action = frame.get("planned_action", {})
+        # A press counts even when the rest of its frame cannot be read.
+        if isinstance(sensors, dict) and self._pressed(sensors):
+            self.estop_latched = True
         if not isinstance(sensors, dict) or not isinstance(action, dict):
             return "malformed_frame"
         if not all(isinstance(key, str) for key in (*sensors, *action)):
@@ -171,11 +174,15 @@ class FrameGuard:
     # --- stop button -----------------------------------------------------------------
 
     def _estop(self, frame: dict, sensors: dict, action: dict) -> str | None:
-        if sensors.get("estop_pressed") or sensors.get("power_on_locked"):
+        if self._pressed(sensors):
             self.estop_latched = True
         elif sensors.get("estop_reset_valid") is True:
             self.estop_latched = False
         return "estop_latched" if self.estop_latched else None
+
+    @staticmethod
+    def _pressed(sensors: dict) -> bool:
+        return bool(sensors.get("estop_pressed") or sensors.get("power_on_locked"))
 
     # --- command shape ---------------------------------------------------------------
 
