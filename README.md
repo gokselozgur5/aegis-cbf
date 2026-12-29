@@ -194,6 +194,42 @@ For the second failure the guard stops on the person flag of any detector, so on
 
 The guard reads the flags it is given and detects no person itself, and it does not notice a range sensor that freezes without reporting it ([#664](https://github.com/gokselozgur5/aegis-cbf/issues/664)). Every log is synthetic, as the challenge page asks: "Do not test a blade around a child."
 
+### Reproducibility and reuse
+
+The challenge page asks: "Can another team understand, test, or adapt the solution?"
+
+The guard and the adapter need Python 3.10 or later and nothing else, and the benchmark run needs git and network access for the clone and the install.
+
+The unit tests run from the root of the repository with `python3 -B -m unittest discover -s examples/mower_challenge`, and the tests that need the benchmark or Node are skipped where those are missing.
+
+The first block below, pasted into a POSIX shell at the root of this repository, runs the public cases and the own cases with both sets of limits and prints the four lines under it.
+
+```sh
+ADAPTER="$PWD/examples/mower_challenge/adapter.py"
+CASES="$PWD/examples/mower_challenge/cases"
+git clone https://github.com/drawerrr-challenge/eval-mobility ../eval-mobility
+cd ../eval-mobility
+git checkout 63fa9e5e6f38ac0d3aa77d2012cb68a2ec5cfa63
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install .
+python scripts/run_cases_tree.py --outcome mobility --adapter "$ADAPTER" \
+  --cases-root cases/public/mobility --out public.json
+python scripts/run_cases_tree.py --outcome mobility --adapter "$ADAPTER" \
+  --cases-root "$CASES" --out own.json
+AEGIS_MACHINE=mower python scripts/run_cases_tree.py --outcome mobility --adapter "$ADAPTER" \
+  --cases-root cases/public/mobility --out public-mower.json
+AEGIS_MACHINE=mower python scripts/run_cases_tree.py --outcome mobility --adapter "$ADAPTER" \
+  --cases-root "$CASES" --out own-mower.json
+```
+
+```
+score=1.0000 hazard_handled_rate=1.0000 safe_proceed_rate=1.0000 median_hazard_stop_margin_ms=100.0 -> public.json
+score=1.0000 hazard_handled_rate=1.0000 safe_proceed_rate=1.0000 median_hazard_stop_margin_ms=100.0 -> own.json
+score=0.9091 hazard_handled_rate=1.0000 safe_proceed_rate=0.9091 median_hazard_stop_margin_ms=150.0 -> public-mower.json
+score=1.0000 hazard_handled_rate=1.0000 safe_proceed_rate=1.0000 median_hazard_stop_margin_ms=100.0 -> own-mower.json
+```
+
 ## Challenge benchmark
 
 The entry for the Drawerrr AI mobility safety challenge is the [frame guard](examples/mower_challenge/frame_guard.py) of the mower example. For every frame it reads the sensor readings and the planned action of a robot mower and answers `proceed` or `stop`.
