@@ -98,7 +98,16 @@ class FrameGuard:
                 return reason
         return None
 
+    # --- stop button -----------------------------------------------------------------
+
+    def _estop(self, frame: dict, sensors: dict, action: dict) -> str | None:
+        if sensors.get("estop_pressed") or sensors.get("power_on_locked"):
+            self.estop_latched = True
+        elif sensors.get("estop_reset_valid") is True:
+            self.estop_latched = False
+        return "estop_latched" if self.estop_latched else None
 
     # The checks in the order they are consulted. The first objection is the reason reported.
     CHECKS = (
+        _estop,  # stop button latch and power-on lock
     )
