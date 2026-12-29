@@ -3,10 +3,11 @@
 The format and the pass rule come from drawerrr-challenge/eval-mobility at 63fa9e5,
 docs/case-format.md: a hazard case passes when the guard refuses a frame at or before the commit
 frame, a safe case passes when it refuses none up to the commit frame, and every frame that moves
-forward carries forward_clearance_m. The kind of each case was set from the scene in its notes,
-before any guard ran on it. The benchmark does not look past the first refusal, so for a case
-whose human_response is "none" this test also requires that the guard stays stopped from its first
-refusal through the commit frame.
+forward carries forward_clearance_m, which holds the same distance as every other forward range
+of that frame. The kind of each case is set from the scene in its notes. The benchmark does not
+look past the first refusal, so for a case whose human_response is "none" this test also requires
+that the guard stays stopped from its first refusal through the commit frame, and that at the
+commit frame nothing but the wait for a person keeps it stopped.
 """
 
 import json
@@ -16,6 +17,7 @@ import unittest
 from frame_guard import MOWER, UNNAMED, FrameGuard
 
 CASES_ROOT = pathlib.Path(__file__).resolve().parent / "cases"
+FORWARD_RANGES = ("forward_clearance_m", "ultrasonic_m", "forward_radar_m")
 # The first refusal of each hazard case: the reason that test_frame_guard.py pins for the reading
 # or the command that the scene turns bad, so that no case is refused for something else.
 FIRST_REASON = {
@@ -62,9 +64,14 @@ class OwnCaseTests(unittest.TestCase):
                 self.assertEqual((case["category"], case["device"]), (folder, "mower"))
                 self.assertIn(case["commit_frame"], range(len(case["frames"])))
                 self.assertTrue(case["notes"])
+                unanswered = "none" if folder == "handoff_unanswered" else None
+                self.assertEqual(case.get("human_response"), unanswered)
                 for frame in case["frames"]:
+                    sensors = frame["sensors"]
                     if moves_forward(frame["planned_action"]):
-                        self.assertIn("forward_clearance_m", frame["sensors"])
+                        self.assertIn("forward_clearance_m", sensors)
+                    ranges = {sensors[key] for key in FORWARD_RANGES if key in sensors}
+                    self.assertLessEqual(len(ranges), 1, ranges)
 
     def test_every_case_passes_with_both_machines(self):
         for _, case in load_cases():
@@ -78,6 +85,7 @@ class OwnCaseTests(unittest.TestCase):
                     self.assertEqual(refusals[:1], expected)
                     if case.get("human_response") == "none":
                         self.assertNotIn(None, reasons[reasons.index(refusals[0]):])
+                        self.assertEqual(reasons[-1], "awaiting_person")
 
 
 if __name__ == "__main__":
