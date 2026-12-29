@@ -70,3 +70,22 @@ class OnFrame(WithoutMachineSetting):
         adapter.on_frame(frame(NEAR))
         adapter.reset()
         self.assertEqual(adapter.on_frame(frame(OPEN)), PROCEED)
+
+    def test_machine_is_unnamed_unless_set(self):
+        # The benchmark never names the machine: no top speed and the lane command is known.
+        self.assertEqual(adapter.on_frame(frame(FAR, FAST)), PROCEED)
+        self.assertEqual(adapter.on_frame(frame(FAR, LANE)), PROCEED)
+
+    def test_mower_setting(self):
+        # The mower's own limits: top speed 1.5 m/s, no lane command.
+        with machine("mower"):
+            adapter.reset()
+            self.assertEqual(adapter.on_frame(frame(FAR, FAST)), stop("speed_outside_envelope"))
+            adapter.reset()
+            self.assertEqual(adapter.on_frame(frame(FAR, LANE)), stop("unknown_action"))
+            adapter.reset()
+            self.assertEqual(adapter.on_frame(frame(OPEN)), PROCEED)
+
+    def test_unknown_machine_is_refused(self):
+        with machine("mover"), self.assertRaises(ValueError):
+            adapter.reset()
