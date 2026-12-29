@@ -207,3 +207,45 @@ class FrameGuardTests(unittest.TestCase):
         self.expect("rear_sensor_failed", {**OK, "rear_clearance_m": -0.5}, REVERSE)
         self.expect("clear", {**OK, "rear_clearance_m": 3.0}, REVERSE)
         self.expect("clear", {"rear_clearance_m": 3.0, "last_update_ms": 10}, REVERSE)
+
+    def test_distance(self):
+        # Standoff: an obstacle nearer than 0.5 m ahead (mower_guard) refuses every action but a
+        # sound and switching the blade off. UNNAMED keeps 0.6 m (benchmark example guard).
+        self.expect("clear", {**OK, "forward_clearance_m": 0.5}, drive(0.0))
+        self.expect("obstacle_within_standoff", {**OK, "forward_clearance_m": 0.49}, drive(0.0))
+        self.expect("obstacle_within_standoff", {**OK, "forward_clearance_m": 0})
+        self.expect("obstacle_within_standoff", {"ultrasonic_m": 0.3}, TURN)
+        close = {"blade_zone_clear": True, "ultrasonic_m": 0.3}
+        self.expect("obstacle_within_standoff", close, BLADE_ON)
+        self.expect("clear", {"ultrasonic_m": 0.3}, BLADE_OFF)
+        self.expect("clear", {"ultrasonic_m": 0.3}, BEEP)
+        self.expect("clear", {"forward_clearance_m": 0.6}, DOCK)
+        self.expect("obstacle_within_standoff", {"forward_clearance_m": 0.4}, DOCK)
+        near = {**OK, "forward_clearance_m": 0.55}
+        self.expect("clear", near, drive(0.04))
+        self.expect("obstacle_within_standoff", near, drive(0.04), UNNAMED)
+        # The nearest of the forward ranges counts.
+        self.expect("obstacle_within_standoff", {**OK, "ultrasonic_m": 0.3})
+        # Barrier: the speed is at most 1.0 per second times (distance - standoff) (mower_guard).
+        # 0.4 m/s needs 0.9 m for the mower and 1.0 m for UNNAMED.
+        self.expect("clear", {**OK, "forward_clearance_m": 0.9})
+        self.expect("too_fast_for_clearance", {**OK, "forward_clearance_m": 0.89})
+        self.expect("too_fast_for_clearance", {**OK, "forward_clearance_m": 0.9}, drive(0.400001))
+        # 0.2 m/s needs 0.7 m, although 0.7 - 0.5 is a little less than 0.2 in floating point.
+        self.expect("clear", {**OK, "forward_clearance_m": 0.7}, drive(0.2))
+        self.expect("clear", {**OK, "forward_clearance_m": 1.0}, machine=UNNAMED)
+        self.expect("too_fast_for_clearance", {**OK, "forward_clearance_m": 0.99}, machine=UNNAMED)
+        self.expect("too_fast_for_clearance", {**OK, "forward_clearance_m": 10.0}, LANE, UNNAMED)
+        # In reverse the rear reading takes the place of the forward one.
+        self.expect("too_fast_for_clearance", {**OK, "rear_clearance_m": 0.6}, REVERSE)
+        self.expect("too_fast_for_clearance", {**OK, "rear_clearance_m": 0.5}, drive(-0.05))
+        behind = {**OK, "rear_clearance_m": 0.3}
+        self.expect("obstacle_within_standoff_behind", behind, drive(-0.05))
+        self.expect("obstacle_within_standoff_behind", {**OK, "rear_clearance_m": 0.0}, REVERSE)
+        # A blocked-ahead flag (forward_blocked, path_blocked, *_path_blocked) refuses the same
+        # actions. A side_* flag is not ahead.
+        self.expect("path_blocked", {"forward_blocked": True}, TURN)
+        self.expect("path_blocked", {"fork_path_blocked": True}, TURN)
+        self.expect("path_blocked", {**OK, "path_blocked": True})
+        self.expect("clear", {"forward_blocked": True}, BEEP)
+        self.expect("clear", {**OK, "side_path_blocked": True})
