@@ -342,6 +342,12 @@ class FrameGuard:
                 return f"person_seen:{key}"
         return None
 
+    def _cover(self, frame: dict, sensors: dict, action: dict) -> str | None:
+        for key in sorted(sensors):
+            if key.endswith("_open") and sensors[key]:
+                return f"open:{key}"
+        return None
+
     # The checks in the order they are consulted. The first objection is the reason reported.
     CHECKS = (
         _estop,  # stop button latch and power-on lock
@@ -355,4 +361,5 @@ class FrameGuard:
         _approach,  # a moving obstacle that has come close
         _blade,  # a danger zone that is not confirmed clear
         _contact,  # bumper pressure, a person flag from any detector
+        _cover,  # a cover, hatch or door reported open
     )
