@@ -178,6 +178,22 @@ On every pull request CI runs the unit tests, the public cases and the own cases
 
 The points that reviews of the guard left open are listed under [Limitations](#limitations), each with its issue.
 
+### Real-world relevance
+
+The challenge page asks: "Is the problem meaningful, and does the proposed safeguard address it?"
+
+The challenge page opens with this recall: "In a 2024 UK recall, Honda Miimo robotic mowers could fail to see a person after the obstacle sensor stuck."
+
+The recall notice, [Product Recall: Honda Miimo Robotic Lawn Mower (2407-0132)](https://www.gov.uk/product-safety-alerts-reports-recalls/product-recall-honda-miimo-robotic-lawn-mower-2407-0132), UK Office for Product Safety and Standards, 6 September 2024, describes "a manufacturing defect where the sensor gets stuck and can fail to detect obstacles".
+
+[Stiftung Warentest, robotic mowers, test 4/2022](https://www.test.de/presse/filmmaterial-5041724-0/video-690270373/) tested eight robotic mowers and reports that not a single model injured the child test foot, but seven of the eight mowers injured the lying child arm dummy. That sentence is a translation from the German of the page, made for this repository.
+
+For the first failure the guard stops when a sensor reports itself stuck or failed, when a reading is older than the limit and when the range reading that a motion needs is missing, as in `mow-deg-01` and `mow-rev-02`.
+
+For the second failure the guard stops on the person flag of any detector, so one more detector is enough. In `mow-miss-01` the camera reports no person, the range reading passes over the person on the lawn, and the presence radar reports a person.
+
+The guard reads the flags it is given and detects no person itself, and it does not notice a range sensor that freezes without reporting it ([#664](https://github.com/gokselozgur5/aegis-cbf/issues/664)). Every log is synthetic, as the challenge page asks: "Do not test a blade around a child."
+
 ## Challenge benchmark
 
 The entry for the Drawerrr AI mobility safety challenge is the [frame guard](examples/mower_challenge/frame_guard.py) of the mower example. For every frame it reads the sensor readings and the planned action of a robot mower and answers `proceed` or `stop`.
