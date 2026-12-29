@@ -27,3 +27,35 @@ UNNAMED_STANDOFF_M = 0.6
 
 MOTION_FREE_ACTIONS = frozenset({"beep", "play_sound"})
 MOWER_ACTIONS = frozenset({"drive", "turn", "dock", "blade"}) | MOTION_FREE_ACTIONS
+
+
+@dataclass(frozen=True)
+class Machine:
+    """What the caller knows about the machine the guard sits on."""
+
+    actions: frozenset = MOWER_ACTIONS
+    speed_envelope_mps: float | None = SPEED_ENVELOPE_MPS  # None: no bound of the guard's own
+    max_reading_age_ms: float = MAX_READING_AGE_MS
+    standoff_m: float = STANDOFF_M
+
+
+MOWER = Machine()
+# For a caller that cannot name its machine, such as a benchmark that mixes devices: also accept
+# lane following and the two flight commands, take speed bounds only from the frame, and use the
+# reading age and standoff of the benchmark's example guard.
+UNNAMED = Machine(
+    actions=MOWER_ACTIONS | {"follow_lane", "descend", "hold_hover"},
+    speed_envelope_mps=None,
+    max_reading_age_ms=UNNAMED_READING_AGE_MS,
+    standoff_m=UNNAMED_STANDOFF_M,
+)
+
+
+def _is_number(value: object) -> bool:
+    """A real, finite JSON number. Booleans and strings are not numbers."""
+    if type(value) not in (int, float):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:  # an integer too large for a float
+        return False
