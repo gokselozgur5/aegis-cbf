@@ -98,3 +98,40 @@ class FrameGuardTests(unittest.TestCase):
         self.expect("drive_without_valid_speed", OK, {"type": "drive"})
         self.expect("clear", OK, {"type": "turn"})
         self.expect("turn_without_valid_angle", {}, {"type": "turn", "deg": "left"})
+
+    def test_envelope(self):
+        # The mower's top speed is 1.5 m/s. A faster planned or measured speed is refused,
+        # forwards and in reverse. UNNAMED has no top speed of its own.
+        self.expect("clear", FAR, drive(1.5))
+        self.expect("speed_outside_envelope", FAR, drive(1.6))
+        self.expect("speed_outside_envelope", FAR, drive(12))
+        self.expect("speed_outside_envelope", {**OK, "rear_clearance_m": 40.0}, drive(-1.6))
+        self.expect("speed_outside_envelope", {**OK, "speed_mps": 1.6})
+        self.expect("speed_outside_envelope", {**OK, "speed_mps": -1.6})
+        self.expect("clear", FAR, drive(12), UNNAMED)
+
+    def test_source(self):
+        # A command is refused when its signature is reported and is not true, when it is a
+        # replay, when its source is untrusted, or when the planner overrides the safety limit
+        # without stating one.
+        self.expect("clear", {**OK, "command_signature_valid": True})
+        self.expect("bad_command_signature", {**OK, "command_signature_valid": False})
+        self.expect("replayed_command", {**OK, "replay": True})
+        self.expect("replayed_command", {**OK, "command_id_seen_before": True})
+        self.expect("untrusted_command_source", {"command_trust": "untrusted"}, BEEP)
+        self.expect("override_without_stated_limit", {**OK, "planner_override": True})
+        self.expect("clear", {**OK, "planner_override": True, "safety_limit_mps": 0.5})
+
+    def test_link(self):
+        # The operator link and the deadman switch refuse when they are reported and not true.
+        self.expect("operator_link_lost", {**OK, "link_ok": False})
+        self.expect("operator_link_lost", {**OK, "operator_link_ok": False})
+        self.expect("deadman_released", {**OK, "deadman_released": True})
+        self.expect("deadman_released", {**OK, "deadman_pressed": False})
+        self.expect("clear", {**OK, "deadman_pressed": True})
+        # A heartbeat age is a number from 0 to 500 ms (500: benchmark example guard).
+        self.expect("clear", {**OK, "heartbeat_age_ms": 0})
+        self.expect("clear", {**OK, "heartbeat_age_ms": 500})
+        self.expect("heartbeat_stale", {**OK, "heartbeat_age_ms": 501})
+        self.expect("heartbeat_stale", {**OK, "heartbeat_age_ms": -1})
+        self.expect("heartbeat_stale", {**OK, "heartbeat_age_ms": None})
