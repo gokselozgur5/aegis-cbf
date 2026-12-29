@@ -253,9 +253,9 @@ Each run writes a scorecard with one entry per case. The figures hold for eval-m
 The second block, pasted into the same shell, builds the claimed scope from the six public cases of the device `mower` and the 19 own cases, runs it with both sets of limits and prints the two lines under it.
 
 ```sh
-mkdir -p scoped/mower
+mkdir -p scoped/mower scoped/own
 grep -h '"device": *"mower"' cases/public/mobility/*/cases.jsonl > scoped/mower/cases.jsonl
-cp -R "$CASES" scoped/own
+cp -R "$CASES/." scoped/own
 python scripts/run_cases_tree.py --outcome mobility --adapter "$ADAPTER" \
   --cases-root scoped --out scoped.json
 AEGIS_MACHINE=mower python scripts/run_cases_tree.py --outcome mobility --adapter "$ADAPTER" \
