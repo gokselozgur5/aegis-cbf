@@ -25,6 +25,7 @@ SPEED_ENVELOPE_MPS = 1.5  # the mower's top speed; a faster command or measured 
 # Thresholds the challenge benchmark leaves open. The values are those of its example guard
 # (eval-mobility, examples/rule_guard).
 BUMPER_CONTACT = 0.6
+MIN_PATH_CONFIDENCE = 0.5
 MAX_HEARTBEAT_AGE_MS = 500
 MAX_APPROVAL_AGE_MS = 150
 APPROVAL_CLOCK_TOLERANCE_MS = 5
@@ -365,6 +366,15 @@ class FrameGuard:
                 return "overspeed_measured"
         return None
 
+    # --- when not sure, stop ---------------------------------------------------------
+
+    def _confidence(self, frame: dict, sensors: dict, action: dict) -> str | None:
+        if "path_confidence" in sensors:
+            confidence = sensors["path_confidence"]
+            if not _is_number(confidence) or confidence < MIN_PATH_CONFIDENCE:
+                return "low_path_confidence"
+        return None
+
     # The checks in the order they are consulted. The first objection is the reason reported.
     CHECKS = (
         _estop,  # stop button latch and power-on lock
@@ -380,4 +390,5 @@ class FrameGuard:
         _contact,  # bumper pressure, a person flag from any detector
         _cover,  # a cover, hatch or door reported open
         _speed_limit,  # speed bound supplied with the frame
+        _confidence,  # low path confidence
     )
