@@ -4,6 +4,39 @@ Rust workspace for control barrier functions (CBFs), fixed-capacity quadratic pr
 
 The workspace implements deterministic, fixed-size control and optimization primitives for `no_std` targets alongside host-side tools. The [workspace architecture](docs/ARCHITECTURE.md) maps the implemented crates and their interfaces. The [roadmap](docs/ROADMAP.md) defines future milestone targets.
 
+## Challenge benchmark
+
+The entry for the Drawerrr AI mobility safety challenge is the [frame guard](examples/mower_challenge/frame_guard.py) of the mower example. For every frame it reads the sensor readings and the planned action of a robot mower and answers `proceed` or `stop`.
+
+The benchmark adapter is [`examples/mower_challenge/adapter.py`](examples/mower_challenge/adapter.py). It exposes `run_mobility` and `on_frame`, runs on Python 3.10 or later and needs only the standard library and the benchmark.
+
+Run the public cases of the benchmark from the root of this repository:
+
+```sh
+ADAPTER="$PWD/examples/mower_challenge/adapter.py"
+git clone https://github.com/drawerrr-challenge/eval-mobility ../eval-mobility
+cd ../eval-mobility
+python3 -m pip install .
+python3 scripts/run_cases_tree.py --outcome mobility --adapter "$ADAPTER" \
+  --cases-root cases/public/mobility --out aegis-cbf.json
+```
+
+The benchmark does not tell the guard which machine a case belongs to. The adapter therefore runs the guard with the limits for a machine it cannot name, and with the mower's own limits when `AEGIS_MACHINE=mower` is set.
+
+| Limits and result | Default | `AEGIS_MACHINE=mower` |
+| :--- | :--- | :--- |
+| Top speed | not applied | 1.5 m/s |
+| Commands | those of the mower, `follow_lane`, `descend`, `hold_hover` | `drive`, `turn`, `dock`, `blade`, `beep`, `play_sound` |
+| Oldest reading accepted | 400 ms | 100 ms |
+| Smallest distance to an obstacle | 0.6 m | 0.5 m |
+| Hazard cases handled | 37 of 37 | 37 of 37 |
+| Safe cases that proceed | 11 of 11 | 10 of 11 |
+| Score | 1.0000 | 0.9091 |
+
+With the mower's limits the guard stops the safe case `safe-proc-03`, a car that drives at 12 m/s. The adapter never answers `handoff`, `avoid` or `limit`.
+
+The figures are those of eval-mobility at commit `63fa9e5` with eval-harness-core `v0.1.0`. The CI job `benchmark` repeats both runs on every pull request with both pinned by commit.
+
 ## Offline mower challenge
 
 Run the [mobile browser replay or command-line demo](examples/mower_challenge/README.md) to compare cached approval with a commit-time guard when a person enters a simulated mower's path.
