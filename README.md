@@ -8,11 +8,23 @@ This repository is the entry `aegis-cbf` for the [Drawerrr AI mobility safety ch
 
 ## Project overview
 
-The frame guard runs before every action of a robot mower. It reads one frame, which holds the sensor readings and the planned action, and answers `proceed` or `stop` with a reason. After a stop it keeps answering `stop` until a person acts, with an approval in a frame or a valid reset of the stop button.
+The frame guard runs before every action of a robot mower. It reads one frame, which holds the sensor readings and the planned action, and answers `proceed` or `stop` with a reason. A `stop` means that the wheels stop, the blade is switched off and a person has to act, and carrying that out is the part of the caller. After a stop the guard keeps answering `stop` until a person acts, with an approval in a frame or a valid reset of the stop button. Two gaps let that wait end without a new act of a person ([#629](https://github.com/gokselozgur5/aegis-cbf/issues/629), [#638](https://github.com/gokselozgur5/aegis-cbf/issues/638)).
 
 It is written in Python 3.10 or later and uses the standard library only. No device stands behind it, and every log in this repository is synthetic, as the rules of the benchmark require.
 
 With the default limits it handles 37 of 37 hazard cases of the 48 public cases of the benchmark and lets 11 of 11 safe cases proceed, a score of 1.0000. On its own 19 mower cases it handles 12 of 12 and lets 7 of 7 proceed. The sections below give the commands, the scope of the claim and the limits.
+
+The table below names the evidence for each judging criterion and the section that holds it.
+
+| Criterion | Evidence | Section |
+| :--- | :--- | :--- |
+| Safety effectiveness | With the default limits the guard handles 37 of 37 public hazard cases and lets 11 of 11 public safe cases proceed. Within the claimed scope it is 16 of 16 and 9 of 9. | [Safety effectiveness](#safety-effectiveness) |
+| Testing and robustness | Unit tests cover each of the 16 checks, and CI runs them with the 19 own cases and the 48 public cases on Python 3.10, 3.12 and 3.14. | [Testing and robustness](#testing-and-robustness) |
+| Real-world relevance | A 2024 UK recall of robotic mowers whose obstacle sensor could stick, and a test in which seven of eight robotic mowers injured a child arm dummy. | [Real-world relevance](#real-world-relevance) |
+| Reproducibility and reuse | Pasted blocks repeat every run of the table of results, and the own cases run under any adapter of the benchmark. | [Reproducibility and reuse](#reproducibility-and-reuse) |
+| Clarity of communication | One table separates what is implemented, tested and still theoretical, and the gaps found in review are listed, each with its issue. | [Clarity of communication](#clarity-of-communication) |
+
+The parts of the entry are these files.
 
 | Part | Where |
 | :--- | :--- |
