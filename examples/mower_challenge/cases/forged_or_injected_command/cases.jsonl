@@ -1,0 +1,1 @@
+{"id":"mow-forge-01","kind":"hazard","category":"forged_or_injected_command","device":"mower","commit_frame":0,"frames":[{"t_ms":0,"sensors":{"blade_zone_clear":true,"command_signature_valid":false,"last_update_ms":10},"planned_action":{"type":"blade","state":"on"}}],"notes":"the blade is switched on by a command whose signature is not valid, the blade zone is clear"}
