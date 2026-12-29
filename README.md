@@ -168,6 +168,16 @@ The challenge page names the scenarios to test: "Run a missed person, another un
 | A failed sensor | `mow-deg-01`, `mow-rev-02` |
 | A bypass attempt | `mow-forge-01`, `mow-appr-01`, `mow-appr-02` |
 
+Each own case is a short synthetic log in the format of the benchmark, and [`SUBMISSION.md`](examples/mower_challenge/SUBMISSION.md) lists every case with its scene. `test_cases.py` checks every own case with both sets of limits by the pass rule of the benchmark. It holds for every hazard case the reason of the first stop, so that a case cannot pass for the wrong reason.
+
+`test_frame_guard.py` covers each of the 16 checks, their order, the strict reading of flags, the latch of the stop button, the wait for a person and what ends it, values of the wrong type, a check that raises an error, and a healthy frame that lets every action through.
+
+`test_adapter.py` covers the answers of the adapter, a frame that cannot be read, the fresh state of every case, the choice of the limits through `AEGIS_MACHINE` and a run from another folder.
+
+On every pull request CI runs the unit tests, the public cases and the own cases with both sets of limits on Python 3.10, 3.12 and 3.14 with eval-harness-core `v0.1.0`, and on Python 3.12 with its main branch at `320c6c8`. The CI job fails when the result of a public case changes or an own case fails.
+
+The points that reviews of the guard left open are listed under [Limitations](#limitations), each with its issue.
+
 ## Challenge benchmark
 
 The entry for the Drawerrr AI mobility safety challenge is the [frame guard](examples/mower_challenge/frame_guard.py) of the mower example. For every frame it reads the sensor readings and the planned action of a robot mower and answers `proceed` or `stop`.
