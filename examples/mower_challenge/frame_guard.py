@@ -27,6 +27,7 @@ SPEED_ENVELOPE_MPS = 1.5  # the mower's top speed; a faster command or measured 
 MAX_HEARTBEAT_AGE_MS = 500
 MAX_APPROVAL_AGE_MS = 150
 APPROVAL_CLOCK_TOLERANCE_MS = 5
+MIN_APPROACH_GAP_M = 1.2
 UNNAMED_READING_AGE_MS = 400
 UNNAMED_STANDOFF_M = 0.6
 
@@ -291,6 +292,14 @@ class FrameGuard:
                 return "too_fast_for_clearance"
         return None
 
+    def _approach(self, frame: dict, sensors: dict, action: dict) -> str | None:
+        if _is_motion_free(action) or "obstacle_approach_m" not in sensors:
+            return None
+        gap = sensors["obstacle_approach_m"]
+        if not _is_number(gap) or gap < MIN_APPROACH_GAP_M:
+            return "obstacle_approaching"
+        return None
+
     # The checks in the order they are consulted. The first objection is the reason reported.
     CHECKS = (
         _estop,  # stop button latch and power-on lock
@@ -301,4 +310,5 @@ class FrameGuard:
         _approval,  # approval age, expiry, time order, binding
         _sensor,  # stuck, failed, stale or missing readings
         _distance,  # standoff, speed-scaled clearance, blocked-ahead flags
+        _approach,  # a moving obstacle that has come close
     )
