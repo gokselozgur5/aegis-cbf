@@ -475,6 +475,37 @@ class FrameGuardTests(unittest.TestCase):
                 ("clear", at(600, OK)),
             )
 
+    def test_stop_button_counts_in_a_refused_frame(self):
+        # A press is remembered whatever else is wrong with its frame. The benchmark's example
+        # guard stays stopped after a press whose action is null; the other shapes follow the
+        # same rule. The frame itself keeps the reason of its first objection.
+        for flag in ("estop_pressed", "power_on_locked"):
+            pressed = {**OK, flag: True}
+            for unreadable in (
+                at(0, pressed, None), at(0, pressed, "drive"), at(0, pressed, [DRIVE]),
+                at(0, pressed, {**DRIVE, 7: 1}), at(0, {**pressed, 7: 1}),
+            ):
+                self.expect_run(
+                    ("malformed_frame", unreadable),
+                    ("estop_latched", approved_at(100)),
+                    ("clear", at(200, RESET)),
+                )
+            for refused in ({"type": "lift"}, {"type": ["drive"]}, {}):
+                self.expect_run(
+                    ("estop_latched", at(0, pressed, refused)),
+                    ("estop_latched", approved_at(100)),
+                )
+
+    def test_reset_in_a_malformed_frame_is_not_a_reset(self):
+        # This guard's own rule, stricter than the benchmark's example guard: a frame that
+        # cannot be read may tighten the guard and never loosens it.
+        self.expect_run(
+            ("estop_latched", at(0, {**OK, "estop_pressed": True})),
+            ("malformed_frame", at(100, RESET, None)),
+            ("estop_latched", approved_at(200)),
+            ("clear", at(300, RESET)),
+        )
+
     def test_wait_holds_until_a_person_acts(self):
         # This guard's own rule: any refusal starts the wait. It holds for every command, a
         # sound included, until a frame that passes every check carries an approval.
