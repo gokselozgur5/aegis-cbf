@@ -18,6 +18,52 @@ jobs:
           persist-credentials: false
       - name: Run offline mower challenge tests
         run: python3 -B -m unittest discover -s examples/mower_challenge -v
+  benchmark:
+    name: benchmark (Python ${{ matrix.python }}, harness ${{ matrix.harness-name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - python: "3.10"
+            harness-name: v0.1.0
+            harness: c767cbf946afa48f11e8d9c07a983ebd4b93dc6b
+          - python: "3.12"
+            harness-name: v0.1.0
+            harness: c767cbf946afa48f11e8d9c07a983ebd4b93dc6b
+          - python: "3.14"
+            harness-name: v0.1.0
+            harness: c767cbf946afa48f11e8d9c07a983ebd4b93dc6b
+          - python: "3.12"
+            harness-name: main at 320c6c8
+            harness: 320c6c8002a77eeab5d70e130fea56fe94de0403
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check out the benchmark harness
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: drawerrr-challenge/eval-harness-core
+          ref: ${{ matrix.harness }}
+          path: benchmark/eval-harness-core
+          persist-credentials: false
+      - name: Check out the public benchmark cases
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: drawerrr-challenge/eval-mobility
+          ref: 63fa9e5e6f38ac0d3aa77d2012cb68a2ec5cfa63
+          path: benchmark/eval-mobility
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install the benchmark
+        run: python -m pip install --no-deps ./benchmark/eval-harness-core ./benchmark/eval-mobility
+      - name: Run the example tests with the benchmark installed
+        run: |
+          python -c "import drawerrr_eval_mobility"
+          python -B -m unittest discover -s examples/mower_challenge -v
   checks:
     runs-on: ubuntu-latest
     steps:
