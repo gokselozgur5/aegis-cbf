@@ -234,7 +234,7 @@ Each run writes a scorecard with one entry per case. The figures hold for eval-m
 
 A caller of `on_frame` calls `reset` before the first frame of every episode. `AEGIS_MACHINE` accepts `unnamed` and `mower`, and any other value, an empty one included, fails every case. `run_mobility` raises an error for an input that is not a JSON array of frame objects or an object with `frames`, and a caller treats that as a stop.
 
-Another machine gets its own limits through a `Machine` value, as in the second block below.
+Another machine gets its own limits through a `Machine` value, as in the block below.
 
 ```python
 from frame_guard import FrameGuard, Machine
@@ -243,7 +243,7 @@ guard = FrameGuard(Machine(speed_envelope_mps=0.5, standoff_m=0.8))
 decision = guard.decide(frame)  # decision.allowed, decision.reason
 ```
 
-The own cases are in the format of the benchmark, so any adapter can run them, as the third block does from the same shell with the example guard of the benchmark.
+The own cases are in the format of the benchmark, so any adapter can run them, as the block below does from the same shell with the example guard of the benchmark.
 
 ```sh
 python scripts/run_cases_tree.py --outcome mobility --adapter examples/rule_guard/adapter.py \
