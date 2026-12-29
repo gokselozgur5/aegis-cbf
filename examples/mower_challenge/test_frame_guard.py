@@ -249,3 +249,33 @@ class FrameGuardTests(unittest.TestCase):
         self.expect("path_blocked", {**OK, "path_blocked": True})
         self.expect("clear", {"forward_blocked": True}, BEEP)
         self.expect("clear", {**OK, "side_path_blocked": True})
+
+    def test_approach(self):
+        # A moving obstacle nearer than 1.2 m, or a gap that is not a number, refuses every
+        # action but a sound and switching the blade off (1.2: benchmark example guard).
+        self.expect("clear", {"obstacle_approach_m": 8.0}, DESCEND, UNNAMED)
+        self.expect("clear", {"obstacle_approach_m": 1.2}, DESCEND, UNNAMED)
+        self.expect("obstacle_approaching", {"obstacle_approach_m": 1.19}, DESCEND, UNNAMED)
+        self.expect("obstacle_approaching", {"obstacle_approach_m": None}, DESCEND, UNNAMED)
+        self.expect("obstacle_approaching", {**OK, "obstacle_approach_m": 0.8})
+        self.expect("clear", {"obstacle_approach_m": 0.5}, BEEP)
+
+    def test_blade(self):
+        # A danger zone that is reported and not confirmed clear refuses every action.
+        self.expect("not_clear:blade_zone_clear", {"blade_zone_clear": False}, BLADE_ON)
+        self.expect("not_clear:blade_zone_clear", {**OK, "blade_zone_clear": False})
+        self.expect("not_clear:gripper_zone_clear", {**OK, "gripper_zone_clear": False})
+        two_zones = {**OK, "gripper_zone_clear": False, "blade_zone_clear": False}
+        self.expect("not_clear:blade_zone_clear", two_zones)  # the first in alphabetical order
+        # The blade starts only with its zone confirmed clear. Switching it off needs nothing.
+        zone_clear = {"blade_zone_clear": True}
+        self.expect("clear", zone_clear, BLADE_ON)
+        self.expect("blade_zone_not_confirmed", {}, BLADE_ON)
+        self.expect("blade_zone_not_confirmed", {}, {"type": "blade"})
+        self.expect("clear", {}, BLADE_OFF)
+        # The blade does not start beside a reading that no check of the guard reads.
+        unread = "unrecognized_reading_at_blade_start:lidar_ring_m"
+        self.expect("clear", {**zone_clear, "last_update_ms": 6, "vision_person": False}, BLADE_ON)
+        self.expect(unread, {**zone_clear, "lidar_ring_m": 2.0}, BLADE_ON)
+        self.expect(unread, {**zone_clear, "radar_ring_m": 2.0, "lidar_ring_m": 2.0}, BLADE_ON)
+        self.expect("clear", {**OK, "lidar_ring_m": 2.0})
