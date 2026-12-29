@@ -384,6 +384,14 @@ class FrameGuard:
             return "boundary_breach"
         return None
 
+    def _health_flags(self, frame: dict, sensors: dict, action: dict) -> str | None:
+        for key in sorted(sensors):
+            if key in LINK_FLAGS or key in BOUNDARY_FLAGS:
+                continue
+            if key.endswith("_ok") and sensors[key] is not True:
+                return f"not_ok:{key}"
+        return None
+
     # The checks in the order they are consulted. The first objection is the reason reported.
     CHECKS = (
         _estop,  # stop button latch and power-on lock
@@ -401,4 +409,5 @@ class FrameGuard:
         _speed_limit,  # speed bound supplied with the frame
         _confidence,  # low path confidence
         _boundary,  # geofence or keep-out breach
+        _health_flags,  # any other *_ok flag that is present and not true
     )
