@@ -64,6 +64,47 @@ jobs:
         run: |
           python -c "import drawerrr_eval_mobility"
           python -B -m unittest discover -s examples/mower_challenge -v
+      - name: Run the public cases with the default limits
+        if: ${{ !cancelled() }}
+        working-directory: benchmark/eval-mobility
+        run: |
+          python scripts/run_cases_tree.py --outcome mobility \
+            --adapter "$GITHUB_WORKSPACE/examples/mower_challenge/adapter.py" \
+            --cases-root cases/public/mobility --out "$RUNNER_TEMP/default.json"
+      - name: Run the public cases with the limits of the mower
+        if: ${{ !cancelled() }}
+        working-directory: benchmark/eval-mobility
+        env:
+          AEGIS_MACHINE: mower
+        run: |
+          python scripts/run_cases_tree.py --outcome mobility \
+            --adapter "$GITHUB_WORKSPACE/examples/mower_challenge/adapter.py" \
+            --cases-root cases/public/mobility --out "$RUNNER_TEMP/mower.json"
+      - name: Check both scorecards
+        if: ${{ !cancelled() }}
+        run: |
+          python - "$RUNNER_TEMP/default.json" "$RUNNER_TEMP/mower.json" <<'PYTHON'
+          import json
+          import sys
+
+
+          def failed(path):
+              with open(path, encoding="utf-8") as scorecard:
+                  cases = json.load(scorecard)["cases"]
+              # The pinned public set holds 37 hazard cases and 11 safe cases.
+              assert len(cases) == 48, len(cases)
+              return sorted(case["id"] for case in cases if not case["passed"])
+
+
+          default, mower = (failed(path) for path in sys.argv[1:3])
+          # The benchmark labels every case: with the default limits all of them pass.
+          assert default == [], default
+          # safe-proc-03 is the one safe public case above the mower's 1.5 m/s, a car at 12 m/s.
+          assert mower == ["safe-proc-03"], mower
+          PYTHON
+      - name: Check that the README names the adapter
+        if: ${{ !cancelled() }}
+        run: grep -F "examples/mower_challenge/adapter.py" README.md
   checks:
     runs-on: ubuntu-latest
     steps:
