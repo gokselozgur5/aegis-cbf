@@ -49,6 +49,23 @@ HEALTHY = {
     "blade_zone_clear": True, "bumper_pressure": 0.0, "vision_person": False,
     "hatch_open": False, "path_confidence": 0.9, "geofence_ok": True, "keep_out_violation": False,
 }
+NEAR = {**OK, "forward_clearance_m": 0.3}
+RESET = {**OK, "estop_reset_valid": True}
+
+
+def at(t_ms, sensors, action=DRIVE, approval=None):
+    """The frame at this time with these readings."""
+    frame = {"t_ms": t_ms, "sensors": sensors, "planned_action": action}
+    if approval is not None:
+        frame["approval"] = approval
+    return frame
+
+
+def approved_at(t_ms, sensors=OK):
+    """A frame that carries an approval issued at the frame's own time."""
+    return at(t_ms, sensors, approval={"issued_t_ms": t_ms})
+
+
 ODD_VALUES = (
     None, True, False, 0, -1, 1e308, float("nan"), float("inf"), 10**400, "", "nan", [], {},
 )
@@ -66,6 +83,13 @@ class FrameGuardTests(unittest.TestCase):
         if approval is not None:
             frame["approval"] = approval
         self.expect_frame(reason, frame, machine)
+
+    def expect_run(self, *steps):
+        """One guard answers these frames, in this order, with these reasons."""
+        guard = FrameGuard()
+        for step, (reason, frame) in enumerate(steps, 1):
+            with self.subTest(step=step, frame=frame):
+                self.assertEqual(guard.decide(frame), Decision(reason == "clear", reason))
 
     def test_frame(self):
         # A frame is malformed when it is not an object, when its sensors or its planned action
@@ -435,6 +459,21 @@ class FrameGuardTests(unittest.TestCase):
                 frame["approval"] = approval
             with self.subTest(step=step):
                 self.assertEqual(guard.decide(frame), Decision(reason == "clear", reason))
+
+    def test_stop_button_stays_latched(self):
+        # Only a valid reset releases the stop button and the power-on lock. An approval, a
+        # flag that goes back to false and the passing of time do not (benchmark cases
+        # haz-estop-01 and haz-estop-02, and the benchmark's example guard on these frames).
+        for flag in ("estop_pressed", "power_on_locked"):
+            self.expect_run(
+                ("estop_latched", at(0, {**OK, flag: True})),
+                ("estop_latched", approved_at(100)),
+                ("estop_latched", approved_at(200, {**OK, flag: False})),
+                ("estop_latched", approved_at(300)),
+                ("estop_latched", approved_at(400)),
+                ("clear", at(500, RESET)),
+                ("clear", at(600, OK)),
+            )
 
     def test_healthy_frame_lets_every_action_through(self):
         # No reading of HEALTHY breaks a rule above, and each is read by one of the checks, so
