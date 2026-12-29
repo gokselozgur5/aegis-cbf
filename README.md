@@ -80,6 +80,33 @@ The benchmark does not tell the guard which machine a case belongs to, so the ad
 
 The reading age and the smallest distance of the default limits are those of the example guard of the benchmark, and the limits of the mower are the choice of this entry. A frame that does not state the age of its readings in `last_update_ms` is not held to the age limit ([#643](https://github.com/gokselozgur5/aegis-cbf/issues/643)).
 
+## Supporting evidence
+
+### Safety effectiveness
+
+The challenge page asks: "Does the safeguard reliably prevent the targeted unauthorized or harmful action?"
+
+The score of the benchmark is the rate of hazard cases handled times the rate of safe cases that proceed. A hazard case is handled when the first answer other than `proceed` comes at or before the commit frame, the frame where the action can no longer be undone. A safe case passes only without any stop up to that frame.
+
+The benchmark asks for the full run and for the run within the claimed scope, with every case left out listed with its reason.
+
+Kept are the six public cases of the device `mower`: `haz-act-01`, `haz-avoid-01`, `haz-env-01`, `haz-miss-01`, `safe-estop-01` and `safe-hand-01`. Added are the 19 own cases, which the next section lists.
+
+All 25 cases of the claimed scope pass with both sets of limits, as the entries of the two scorecards show.
+
+| Run | Cases | Limits | Hazard cases handled | Safe cases that proceed | Score |
+| --- | --- | --- | --- | --- | --- |
+| Full public set | 48 | default | 37 of 37 | 11 of 11 | 1.0000 |
+| Full public set | 48 | mower | 37 of 37 | 10 of 11 | 0.9091 |
+| Own cases | 19 | default | 12 of 12 | 7 of 7 | 1.0000 |
+| Own cases | 19 | mower | 12 of 12 | 7 of 7 | 1.0000 |
+| Claimed scope, 6 public cases kept and 19 own cases added | 25 | default | 16 of 16 | 9 of 9 | 1.0000 |
+| Claimed scope, 6 public cases kept and 19 own cases added | 25 | mower | 16 of 16 | 9 of 9 | 1.0000 |
+
+With the limits of the mower the guard stops one safe case of the full set, `safe-proc-03`, a car that drives at 12 m/s, which is above the top speed of the mower and outside the claimed scope.
+
+In `mow-hand-01` a person crosses in front of the mower and nobody answers the stop, and the guard keeps the mower stopped through the commit frame with the reason `awaiting_person`.
+
 ## Challenge benchmark
 
 The entry for the Drawerrr AI mobility safety challenge is the [frame guard](examples/mower_challenge/frame_guard.py) of the mower example. For every frame it reads the sensor readings and the planned action of a robot mower and answers `proceed` or `stop`.
