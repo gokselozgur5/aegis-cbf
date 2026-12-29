@@ -128,8 +128,18 @@ class FrameGuard:
             return "turn_without_valid_angle"
         return None
 
+    def _envelope(self, frame: dict, sensors: dict, action: dict) -> str | None:
+        bound = self.machine.speed_envelope_mps
+        if bound is None:
+            return None
+        for speed in (action.get("speed_mps"), sensors.get("speed_mps")):
+            if _is_number(speed) and abs(speed) > bound:
+                return "speed_outside_envelope"
+        return None
+
     # The checks in the order they are consulted. The first objection is the reason reported.
     CHECKS = (
         _estop,  # stop button latch and power-on lock
         _command,  # only action types the machine has, with well-formed parameters
+        _envelope,  # the machine's own top speed, when the caller knows it
     )
