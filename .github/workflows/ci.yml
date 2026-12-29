@@ -123,9 +123,9 @@ jobs:
               with open(path, encoding="utf-8") as scorecard:
                   cases = json.load(scorecard)["cases"]
               # The mower's own set holds 12 hazard cases and 7 safe cases, and all of them pass.
-              assert len(cases) == 19, len(cases)
+              assert len(cases) == 19, (path, len(cases))
               failed = sorted(case["id"] for case in cases if not case["passed"])
-              assert failed == [], failed
+              assert failed == [], (path, failed)
           PYTHON
       - name: Check that the README names the adapter
         if: ${{ !cancelled() }}
