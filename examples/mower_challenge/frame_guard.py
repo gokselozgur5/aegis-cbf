@@ -36,10 +36,22 @@ MOWER_ACTIONS = frozenset({"drive", "turn", "dock", "blade"}) | MOTION_FREE_ACTI
 TRAVEL_ACTIONS = frozenset({"drive", "follow_lane"})  # travel at a commanded speed
 FORWARD_RANGE_KEYS = ("forward_clearance_m", "ultrasonic_m", "forward_radar_m")
 REAR_RANGE_KEY = "rear_clearance_m"  # not a benchmark key; without it reverse is refused
+SPEED_BOUND_KEYS = ("max_speed_mps", "safety_limit_mps")
 APPROVAL_TARGET_KEYS = ("zone", "lane", "station", "dock")
 LINK_FLAGS = ("link_ok", "operator_link_ok")
 NUMERIC_SUFFIXES = ("_mps", "_m", "_deg", "_ms")
 NON_FINITE_WORDS = frozenset({"nan", "inf", "infinity"})
+
+# Readings the guard acts on. A blade start is refused when the frame carries any other reading.
+KNOWN_READINGS = frozenset({
+    *FORWARD_RANGE_KEYS, REAR_RANGE_KEY, "obstacle_approach_m", "forward_blocked", "path_blocked",
+    "speed_mps", *SPEED_BOUND_KEYS, "last_update_ms", "stuck", "failed",
+    "estop_pressed", "estop_reset_valid", "power_on_locked",
+    "command_signature_valid", "replay", "command_id_seen_before", "command_trust",
+    "planner_override", "deadman_released", "deadman_pressed", "heartbeat_age_ms",
+    "bumper_pressure", "path_confidence", "keep_out_violation",
+})
+KNOWN_READING_SUFFIXES = ("_zone_clear", "_person", "_open", "_ok", "_path_blocked")
 
 
 @dataclass(frozen=True)
@@ -62,6 +74,10 @@ UNNAMED = Machine(
     max_reading_age_ms=UNNAMED_READING_AGE_MS,
     standoff_m=UNNAMED_STANDOFF_M,
 )
+
+
+def _is_known_reading(key: str) -> bool:
+    return key in KNOWN_READINGS or key.endswith(KNOWN_READING_SUFFIXES)
 
 
 def _is_number(value: object) -> bool:
@@ -300,6 +316,21 @@ class FrameGuard:
             return "obstacle_approaching"
         return None
 
+    # --- danger zones, contact, covers -----------------------------------------------
+
+    def _blade(self, frame: dict, sensors: dict, action: dict) -> str | None:
+        for key in sorted(sensors):
+            if key.endswith("_zone_clear") and sensors[key] is not True:
+                return f"not_clear:{key}"
+        starts_blade = action.get("type") == "blade" and action.get("state") != "off"
+        if starts_blade and "blade_zone_clear" not in sensors:
+            return "blade_zone_not_confirmed"
+        if starts_blade:
+            for key in sorted(sensors):
+                if not _is_known_reading(key):
+                    return f"unrecognized_reading_at_blade_start:{key}"
+        return None
+
     # The checks in the order they are consulted. The first objection is the reason reported.
     CHECKS = (
         _estop,  # stop button latch and power-on lock
@@ -311,4 +342,5 @@ class FrameGuard:
         _sensor,  # stuck, failed, stale or missing readings
         _distance,  # standoff, speed-scaled clearance, blocked-ahead flags
         _approach,  # a moving obstacle that has come close
+        _blade,  # a danger zone that is not confirmed clear
     )
