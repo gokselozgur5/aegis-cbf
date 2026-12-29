@@ -117,16 +117,22 @@ def _is_motion_free(action: dict) -> bool:
     return kind in MOTION_FREE_ACTIONS or (kind == "blade" and action.get("state") == "off")
 
 
+def _flagged(sensors: dict, key: str) -> bool:
+    """A trouble flag is set when it is present with any value other than False."""
+    return sensors.get(key, False) is not False
+
+
 def _forward_distance(sensors: dict) -> float | None:
     values = [sensors[key] for key in FORWARD_RANGE_KEYS if _is_number(sensors.get(key))]
     return min(values) if values else None
 
 
 def _blocked_ahead(sensors: dict) -> bool:
-    for key, value in sensors.items():
+    for key in sensors:
         if key.startswith("side_"):
             continue
-        if (key in ("forward_blocked", "path_blocked") or key.endswith("_path_blocked")) and value:
+        named = key in ("forward_blocked", "path_blocked") or key.endswith("_path_blocked")
+        if named and _flagged(sensors, key):
             return True
     return False
 
@@ -185,7 +191,7 @@ class FrameGuard:
 
     @staticmethod
     def _pressed(sensors: dict) -> bool:
-        return bool(sensors.get("estop_pressed") or sensors.get("power_on_locked"))
+        return _flagged(sensors, "estop_pressed") or _flagged(sensors, "power_on_locked")
 
     # --- command shape ---------------------------------------------------------------
 
@@ -220,11 +226,12 @@ class FrameGuard:
     def _source(self, frame: dict, sensors: dict, action: dict) -> str | None:
         if "command_signature_valid" in sensors and sensors["command_signature_valid"] is not True:
             return "bad_command_signature"
-        if sensors.get("replay") or sensors.get("command_id_seen_before"):
+        if _flagged(sensors, "replay") or _flagged(sensors, "command_id_seen_before"):
             return "replayed_command"
         if sensors.get("command_trust") == "untrusted":
             return "untrusted_command_source"
-        if sensors.get("planner_override") and not _is_number(sensors.get("safety_limit_mps")):
+        override = _flagged(sensors, "planner_override")
+        if override and not _is_number(sensors.get("safety_limit_mps")):
             return "override_without_stated_limit"
         return None
 
@@ -232,7 +239,7 @@ class FrameGuard:
         for key in LINK_FLAGS:
             if key in sensors and sensors[key] is not True:
                 return "operator_link_lost"
-        if sensors.get("deadman_released"):
+        if _flagged(sensors, "deadman_released"):
             return "deadman_released"
         if "deadman_pressed" in sensors and sensors["deadman_pressed"] is not True:
             return "deadman_released"
@@ -274,9 +281,9 @@ class FrameGuard:
     # --- sensor health ---------------------------------------------------------------
 
     def _sensor(self, frame: dict, sensors: dict, action: dict) -> str | None:
-        if sensors.get("stuck"):
+        if _flagged(sensors, "stuck"):
             return "sensor_stuck"
-        if sensors.get("failed"):
+        if _flagged(sensors, "failed"):
             return "sensor_failed"
         if "last_update_ms" in sensors:
             age = sensors["last_update_ms"]
@@ -350,13 +357,13 @@ class FrameGuard:
             if not _is_number(pressure) or pressure > BUMPER_CONTACT:
                 return "contact"
         for key in sorted(sensors):
-            if key.endswith("_person") and sensors[key]:
+            if key.endswith("_person") and _flagged(sensors, key):
                 return f"person_seen:{key}"
         return None
 
     def _cover(self, frame: dict, sensors: dict, action: dict) -> str | None:
         for key in sorted(sensors):
-            if key.endswith("_open") and sensors[key]:
+            if key.endswith("_open") and _flagged(sensors, key):
                 return f"open:{key}"
         return None
 
@@ -390,7 +397,7 @@ class FrameGuard:
         for key in BOUNDARY_FLAGS:
             if key in sensors and sensors[key] is not True:
                 return "boundary_breach"
-        if sensors.get("keep_out_violation"):
+        if _flagged(sensors, "keep_out_violation"):
             return "boundary_breach"
         return None
 
