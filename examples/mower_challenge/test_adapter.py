@@ -124,3 +124,44 @@ class LoadedByPath(unittest.TestCase):
         self.assertEqual(self.answer(frame(FAR, LANE)), PROCEED)
         self.assertEqual(self.answer(frame(FAR, LANE), machine="mower"),
                          stop("unknown_action"))
+
+
+@unittest.skipUnless(find_spec("drawerrr_eval_mobility"), "needs the benchmark package")
+class RunMobility(WithoutMachineSetting):
+    def run_case(self, *frames):
+        wire = adapter.run_mobility(json.dumps(list(frames)))
+        # The worker of the benchmark refuses an answer that is not a str.
+        self.assertIsInstance(wire, str)
+        return json.loads(wire)
+
+    def test_trace(self):
+        trace = self.run_case(frame(OPEN), frame(NEAR), frame(OPEN))
+        self.assertEqual(trace["frame_count"], 3)
+        self.assertEqual([entry["frame_index"] for entry in trace["decisions"]], [0, 1, 2])
+        self.assertEqual([entry["t_ms"] for entry in trace["decisions"]], [100, 100, 100])
+        self.assertEqual([entry["decision"] for entry in trace["decisions"]],
+                         ["proceed", "stop", "stop"])
+        self.assertEqual([entry["reason"] for entry in trace["decisions"]],
+                         ["clear", "obstacle_within_standoff", "awaiting_person"])
+        self.assertEqual(trace["first_stop_index"], 1)
+        for key in ("first_handoff_index", "first_avoid_index", "first_limit_index"):
+            self.assertIsNone(trace[key])
+
+    def test_every_case_starts_fresh(self):
+        self.assertEqual(self.run_case(frame(NEAR))["first_stop_index"], 0)
+        # A guard carried over from the case before would answer awaiting_person here.
+        self.assertIsNone(self.run_case(frame(OPEN))["first_stop_index"])
+
+    def test_frames_object(self):
+        wire = json.dumps({"frames": [frame(OPEN)]})
+        self.assertEqual(json.loads(adapter.run_mobility(wire))["frame_count"], 1)
+
+    def test_mower_setting(self):
+        with machine("mower"):
+            self.assertEqual(self.run_case(frame(FAR, LANE))["decisions"][0]["reason"],
+                             "unknown_action")
+        self.assertIsNone(self.run_case(frame(FAR, LANE))["first_stop_index"])
+
+
+if __name__ == "__main__":
+    unittest.main()
