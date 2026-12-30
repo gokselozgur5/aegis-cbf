@@ -494,3 +494,65 @@ fn our_own_braking_is_nothing_that_approaches() {
     });
     assert_eq!(answers(&seen), [None; 4]);
 }
+
+#[test]
+fn a_mower_that_rolls_without_a_plan_looks_where_it_rolls() {
+    let off = r#"{"type":"blade","state":"off"}"#;
+    // A wall is just ahead, and the mower still rolls away from it.
+    let away = json!({"speed_mps": -0.3, "forward_clearance_m": 0.33, "forward_blocked": true});
+    for action in [BEEP, off] {
+        assert_eq!(answer(action, away.clone()), None);
+        let behind = json!({"speed_mps": -0.3, "rear_clearance_m": 0.3});
+        assert_eq!(answer(action, behind), Some(Reason::TooClose));
+    }
+    // A sensor without a sign: the last planned direction counts.
+    let near = json!({"forward_clearance_m": 0.33, "speed_mps": 0.3});
+    let seen = [
+        (r#"{"type":"drive","speed_mps":-0.3}"#, near.clone()),
+        (BEEP, near.clone()),
+    ];
+    assert_eq!(answers(&seen), [None; 2]);
+    assert_eq!(answer(BEEP, near), Some(Reason::TooClose));
+}
+
+#[test]
+fn only_a_slow_planned_move_may_come_closer_than_the_margin() {
+    // Rolling at 1.2 m/s into a turn needs 0.78 m.
+    let turn = |gap: f64| answer(TURN, json!({"speed_mps": 1.2, "forward_clearance_m": gap}));
+    assert_eq!(turn(0.77), Some(Reason::TooClose));
+    assert_eq!(turn(0.79), None);
+    let dock = r#"{"type":"dock","speed_mps":0.2}"#;
+    // Slipping back at 0.2 m/s is no docking and needs 0.347 m behind.
+    let slips = |rear: f64| answer(dock, json!({"speed_mps": -0.2, "rear_clearance_m": rear}));
+    assert_eq!(slips(0.34), Some(Reason::TooClose));
+    assert_eq!(slips(0.36), None);
+    // With the blade on, a dock is an obstacle like any other.
+    let near = json!({"forward_clearance_m": 0.3});
+    assert_eq!(
+        answers(&[(BLADE, json!({})), (dock, near.clone())])[1],
+        Some(Reason::TooClose)
+    );
+    assert_eq!(answer(dock, near), None);
+}
+
+#[test]
+fn what_is_missing_is_not_taken_as_fine() {
+    assert_eq!(
+        answer(DRIVE, json!({"last_update_ms": null})),
+        Some(Reason::OldReading)
+    );
+    assert_eq!(
+        answer(TURN, json!({"forward_clearance_m": null})),
+        Some(Reason::NoRange)
+    );
+    assert_eq!(
+        answer(DRIVE, json!({"forward_blocked": true})),
+        Some(Reason::Blocked)
+    );
+    // An approval for a place counts only when the plan names that place.
+    let mut asked = frame(100.0, DRIVE, json!({}));
+    asked["approval"] = json!({"issued_t_ms": 90.0, "target": "LAWN-A"});
+    let asked = read(&asked, &Machine::MOWER).unwrap();
+    let answer = Guard::new(Machine::MOWER).decide(&asked);
+    assert_eq!(answer, Err(Reason::BadApproval));
+}
