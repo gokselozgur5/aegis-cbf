@@ -244,7 +244,13 @@ impl Guard {
     /// Follows the distances, and notes a range that stays still while we drive.
     fn follow(&mut self, f: &Frame, dt: Option<f64>) -> Closing {
         let own = f.action.speed();
-        self.follow_still(f, own * dt.unwrap_or(0.0));
+        // While stopped we stand, whatever the planner asks for.
+        let driven = if self.state == State::Running {
+            own
+        } else {
+            0.0
+        };
+        self.follow_still(f, driven * dt.unwrap_or(0.0));
         // While slowing down we are still faster than the plan says.
         let rolling = match f.speed_mps {
             Sensed::Good(m) => m,
