@@ -143,3 +143,25 @@ fn a_used_approval_and_a_reset_under_a_pressed_button_restart_nothing() {
     let both = json!({"estop_pressed": true, "estop_reset_valid": true});
     assert_eq!(ask(&mut g, 104.0, both, None), Some(Reason::StopButton));
 }
+
+#[test]
+fn a_mower_that_stood_in_front_of_a_wall_may_go_on() {
+    let wall = |extra: Value| {
+        let mut all = extra;
+        all["forward_clearance_m"] = json!(2.85);
+        all
+    };
+    let mut g = Guard::new(Machine::MOWER);
+    assert_eq!(
+        ask(&mut g, 0.0, wall(json!({"front_person": true})), None),
+        Some(Reason::Person)
+    );
+    // The planner keeps asking for 0.5 m/s, and the mower stands for two seconds.
+    for i in 1..20 {
+        assert_eq!(
+            ask(&mut g, f64::from(i) * 100.0, wall(json!({})), None),
+            WAITING
+        );
+    }
+    assert_eq!(ask(&mut g, 2000.0, wall(json!({})), Some(1990.0)), None);
+}
