@@ -332,3 +332,122 @@ fn a_blocked_path_a_steep_slope_and_a_dock_backwards() {
         Some(Reason::TooClose)
     );
 }
+
+#[test]
+fn a_typed_frame_with_impossible_numbers_stops() {
+    use aegis_guard::{Action, Frame, Sensed};
+    let decide = |change: fn(&mut Frame)| {
+        let mut typed = read(&frame(0.0, DRIVE, json!({})), &Machine::MOWER).unwrap();
+        change(&mut typed);
+        Guard::new(Machine::MOWER).decide(&typed).err()
+    };
+    assert_eq!(decide(|_| ()), None);
+    assert_eq!(
+        decide(|f| f.action = Action::Drive(f64::NAN)),
+        Some(Reason::UnknownCommand)
+    );
+    let fault = Some(Reason::SensorFault);
+    assert_eq!(decide(|f| f.age_ms = Sensed::Good(-60_000.0)), fault);
+    assert_eq!(decide(|f| f.range_m = Sensed::Good(f64::NAN)), fault);
+    assert_eq!(decide(|f| f.slope_deg = Sensed::Good(f64::NAN)), fault);
+}
+
+#[test]
+fn every_warning_the_reader_knows_is_heard() {
+    for (key, trouble, fine, reason) in [
+        (
+            "power_on_locked",
+            json!(true),
+            json!(false),
+            Reason::StopButton,
+        ),
+        ("stuck", json!(true), json!(false), Reason::SensorFault),
+        ("failed", json!(true), json!(false), Reason::SensorFault),
+        (
+            "path_confidence",
+            json!(0.4),
+            json!(0.9),
+            Reason::SensorFault,
+        ),
+        ("battery_pct", json!(101), json!(80), Reason::SensorFault),
+        ("battery_temp_c", json!(61), json!(20), Reason::SensorFault),
+        ("grass_height_mm", json!(-1), json!(40), Reason::SensorFault),
+        (
+            "command_signature_valid",
+            json!(false),
+            json!(true),
+            Reason::Untrusted,
+        ),
+        ("replay", json!(true), json!(false), Reason::Untrusted),
+        (
+            "command_id_seen_before",
+            json!(true),
+            json!(false),
+            Reason::Untrusted,
+        ),
+        (
+            "planner_override",
+            json!(true),
+            json!(false),
+            Reason::Untrusted,
+        ),
+        (
+            "operator_link_ok",
+            json!(false),
+            json!(true),
+            Reason::LinkLost,
+        ),
+        (
+            "deadman_pressed",
+            json!(false),
+            json!(true),
+            Reason::LinkLost,
+        ),
+        (
+            "deadman_released",
+            json!(true),
+            json!(false),
+            Reason::LinkLost,
+        ),
+        ("heartbeat_age_ms", json!(501), json!(500), Reason::LinkLost),
+        (
+            "keep_out_violation",
+            json!(true),
+            json!(false),
+            Reason::OutOfBounds,
+        ),
+        (
+            "left_path_blocked",
+            json!(true),
+            json!(false),
+            Reason::Blocked,
+        ),
+        (
+            "dock_zone_clear",
+            json!(false),
+            json!(true),
+            Reason::BladeZone,
+        ),
+        ("table_edge_m", json!(0.2), json!(3.0), Reason::Drop),
+        ("safety_limit_mps", json!(0.4), json!(0.6), Reason::TooFast),
+        ("ultrasonic_m", json!(0.3), json!(3.0), Reason::TooClose),
+        ("forward_radar_m", json!(0.3), json!(3.0), Reason::TooClose),
+        (
+            "obstacle_approach_m",
+            json!(0.3),
+            json!(3.0),
+            Reason::TooClose,
+        ),
+    ] {
+        assert_eq!(
+            answer(DRIVE, json!({ key: trouble })),
+            Some(reason),
+            "{key}"
+        );
+        assert!(
+            answer(DRIVE, json!({ key: "?" })).is_some(),
+            "{key} that is no clean answer"
+        );
+        assert_eq!(answer(DRIVE, json!({ key: fine })), None, "{key}");
+    }
+}
