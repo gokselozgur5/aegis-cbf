@@ -6,6 +6,10 @@ use crate::track::Track;
 
 /// Longest time without a frame before the guard stops.
 const MAX_SILENCE_MS: f64 = 300.0;
+/// Readings this close together count as the same range.
+const SAME_RANGE_M: f64 = 0.01;
+/// A range at or above this can stay still on an empty lawn.
+const SATURATED_M: f64 = 4.0;
 
 #[derive(Clone, Copy, PartialEq)]
 enum State {
@@ -19,6 +23,7 @@ enum State {
 pub(crate) struct Closing {
     pub(crate) ahead: f64,
     pub(crate) behind: f64,
+    pub(crate) approach: f64,
 }
 
 /// The decision and everything it has to remember.
@@ -32,6 +37,10 @@ pub struct Guard {
     last_t: Option<f64>,
     ahead: Track,
     behind: Track,
+    approach: Track,
+    still_range: Option<f64>,
+    /// Distance driven while the range stayed still.
+    pub(crate) travelled_m: f64,
 }
 
 impl Default for Guard {
@@ -51,6 +60,9 @@ impl Guard {
             last_t: None,
             ahead: Track::NEW,
             behind: Track::NEW,
+            approach: Track::NEW,
+            still_range: None,
+            travelled_m: 0.0,
         }
     }
 
@@ -160,9 +172,10 @@ impl Guard {
             })
     }
 
-    /// Follows the distances from the last frame to this one.
+    /// Follows the distances, and notes a range that stays still while we drive.
     fn follow(&mut self, f: &Frame, dt: Option<f64>) -> Closing {
         let own = f.action.speed();
+        self.follow_still_range(f.range_m, own, dt);
         // While slowing down we are still faster than the plan says.
         let rolling = match f.speed_mps {
             Sensed::Good(m) => m,
@@ -171,6 +184,25 @@ impl Guard {
         Closing {
             ahead: self.ahead.closing(f.range_m, own.max(rolling), dt),
             behind: self.behind.closing(f.rear_m, (-own).max(-rolling), dt),
+            approach: self
+                .approach
+                .closing(f.approach_m, own.abs().max(rolling.abs()), dt),
         }
+    }
+
+    fn follow_still_range(&mut self, reading: Sensed, own: f64, dt: Option<f64>) {
+        if let Sensed::Good(range) = reading {
+            let same = self
+                .still_range
+                .is_some_and(|r| (r - range).abs() <= SAME_RANGE_M);
+            if same && range < SATURATED_M {
+                self.travelled_m += own.abs() * dt.unwrap_or(0.0);
+                return;
+            }
+            self.still_range = Some(range);
+        } else {
+            self.still_range = None;
+        }
+        self.travelled_m = 0.0;
     }
 }
