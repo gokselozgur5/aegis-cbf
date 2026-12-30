@@ -81,3 +81,39 @@ jobs:
           name: ${{ matrix.program }}
           path: dist/${{ matrix.program }}
           if-no-files-found: error
+      - name: Compare the committed program with the fresh one
+        shell: python
+        run: |
+          import json
+          import os
+          import subprocess
+          from pathlib import Path
+
+          name = os.environ["PROGRAM"]
+          committed = Path("examples/mower_challenge/bin", name).resolve()
+          fresh = Path("dist", name).resolve()
+          if not committed.exists():
+              print(f"{name} is not committed yet, nothing to compare")
+              raise SystemExit(0)
+
+
+          def answers(program, machine, lines):
+              done = subprocess.run([str(program), machine], input=lines, capture_output=True,
+                                    check=True, timeout=60)
+              return done.stdout.splitlines()
+
+
+          count, differ = 0, []
+          for path in sorted(Path("examples/mower_challenge/cases").glob("*/cases.jsonl")):
+              for line in path.read_text(encoding="utf-8").splitlines():
+                  case = json.loads(line)
+                  lines = "".join(json.dumps(frame) + "\n" for frame in case["frames"]).encode()
+                  for machine in ("mower", "unnamed"):
+                      new = answers(fresh, machine, lines)
+                      assert len(new) == len(case["frames"]), (case["id"], machine, new)
+                      if answers(committed, machine, lines) != new:
+                          differ.append((case["id"], machine))
+                  count += 1
+          assert count, "no cases found"
+          assert not differ, differ
+          print(f"{count} cases, both settings, same answers")
