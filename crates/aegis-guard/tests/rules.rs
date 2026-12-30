@@ -262,3 +262,40 @@ fn a_turning_blade_is_watched_in_every_frame() {
     let dog = [1.6, 1.3, 1.0, 0.7].map(|m| (BLADE, json!({"obstacle_approach_m": m})));
     assert_eq!(answers(&dog), [None, None, None, Some(Reason::TooClose)]);
 }
+
+#[test]
+fn one_sure_step_counts_and_one_jump_does_not() {
+    let seen = |ranges: &[f64]| {
+        let frames: Vec<_> = ranges
+            .iter()
+            .map(|m| (DRIVE, json!({ "forward_clearance_m": m })))
+            .collect();
+        answers(&frames)
+    };
+    // 3 m/s against us needs 0.442 + 3 * 0.367 = 1.54 m, and one step shows it.
+    assert_eq!(seen(&[1.80, 1.45]), [None, Some(Reason::TooClose)]);
+    // A post comes into view. That is no speed, also not in the next frame.
+    assert_eq!(seen(&[1.50, 1.45, 0.80, 0.75]), [None; 4]);
+}
+
+#[test]
+fn the_strictest_reading_wins() {
+    assert_eq!(answer(TURN, json!({"cliff_m": 0.2})), Some(Reason::Drop));
+    assert_eq!(
+        answer(DRIVE, json!({"blade_zone_clear": false})),
+        Some(Reason::BladeZone)
+    );
+    assert_eq!(
+        answer(DRIVE, json!({"rear_clearance_m": 4.3})),
+        Some(Reason::SensorFault)
+    );
+    let fast = r#"{"type":"drive","speed_mps":1.6}"#;
+    assert_eq!(
+        answer(fast, json!({"max_speed_mps": 2.0})),
+        Some(Reason::TooFast)
+    );
+    // Uphill seen forwards is downhill on the way back.
+    let back = |slope: f64| json!({"slope_deg": slope, "rear_clearance_m": 0.48});
+    assert_eq!(answer(BACK, back(10.0)), Some(Reason::TooClose));
+    assert_eq!(answer(BACK, back(-10.0)), None);
+}
