@@ -82,7 +82,10 @@ pub struct Frame {
     pub lifted: Flag,
     pub contact: Flag,
     pub cover_open: Flag,
+    /// The way ahead is reported as blocked.
     pub blocked: Flag,
+    pub rear_blocked: Flag,
+    pub side_blocked: Flag,
     pub sensor_fault: Flag,
     pub untrusted: Flag,
     pub link_lost: Flag,
