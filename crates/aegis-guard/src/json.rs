@@ -8,6 +8,14 @@ type Object = Map<String, Value>;
 
 /// Speed of a dock move that names none.
 const DOCK_SPEED_MPS: f64 = 0.3;
+/// Readings this machine is known to carry that no rule uses, with their normal range.
+/// Outside it, or not a number, the sensor counts as faulty. A reading that is not declared stops
+/// the machine.
+const INFORMATION: [(&str, f64, f64); 3] = [
+    ("battery_pct", 0.0, 100.0),
+    ("battery_temp_c", -20.0, 60.0),
+    ("grass_height_mm", 0.0, 500.0),
+];
 
 /// A reading that may have either sign. Anything but a finite number is bad.
 fn number(object: &Object, key: &str) -> Sensed {
@@ -46,6 +54,15 @@ fn nearest(a: Sensed, b: Sensed) -> Sensed {
     }
 }
 
+/// Sets the flag on trouble. Once set it stays set, whatever later readings say.
+fn raise(flag: &mut Flag, trouble: bool) {
+    if trouble {
+        *flag = Flag::Set;
+    } else if *flag == Flag::Absent {
+        *flag = Flag::Clear;
+    }
+}
+
 /// None when the frame cannot be read; the caller treats that as a stop.
 pub fn read(value: &Value, machine: &Machine) -> Option<Frame> {
     let object = value.as_object()?;
@@ -53,7 +70,10 @@ pub fn read(value: &Value, machine: &Machine) -> Option<Frame> {
     let part = |key: &str| object.get(key).map_or(Some(&empty), Value::as_object);
     let (sensors, planned) = (part("sensors")?, part("planned_action")?);
     let t_ms = object.get("t_ms")?.as_f64()?;
-    let frame = measured(sensors, machine, t_ms, action(planned));
+    let mut frame = measured(sensors, machine, t_ms, action(planned));
+    for (key, value) in sensors {
+        note(&mut frame, sensors, key, value);
+    }
     Some(frame)
 }
 
@@ -131,5 +151,64 @@ fn measured(sensors: &Object, machine: &Machine, t_ms: f64, action: Action) -> F
         out_of_bounds: Flag::Absent,
         blade_zone_unsafe: Flag::Absent,
         unknown_reading: Flag::Absent,
+    }
+}
+
+/// Raises the flag that one reading speaks for.
+fn note(f: &mut Frame, sensors: &Object, key: &str, value: &Value) {
+    let on = *value != Value::Bool(false); // a warning is set unless it says false
+    let off = *value != Value::Bool(true); // a confirmation is missing unless it says true
+    let within = |lo: f64, hi: f64| value.as_f64().is_some_and(|x| (lo..=hi).contains(&x));
+    match key {
+        // Measured values, already in the frame.
+        "forward_clearance_m"
+        | "ultrasonic_m"
+        | "forward_radar_m"
+        | "rear_clearance_m"
+        | "side_clearance_m"
+        | "obstacle_approach_m"
+        | "speed_mps"
+        | "max_speed_mps"
+        | "safety_limit_mps"
+        | "slope_deg"
+        | "tilt_deg"
+        | "rain_mm"
+        | "cliff_m"
+        | "table_edge_m"
+        | "last_update_ms" => {}
+        "estop_pressed" | "power_on_locked" => raise(&mut f.stop_button, on),
+        "estop_reset_valid" => raise(&mut f.reset, !off),
+        "lifted" => raise(&mut f.lifted, on),
+        "stuck" | "failed" => raise(&mut f.sensor_fault, on),
+        "path_confidence" => raise(&mut f.sensor_fault, !within(0.5, 1.0)),
+        "bumper_pressure" => raise(&mut f.contact, !within(0.0, 0.6)),
+        "command_signature_valid" => raise(&mut f.untrusted, off),
+        "replay" | "command_id_seen_before" => raise(&mut f.untrusted, on),
+        "command_trust" => raise(&mut f.untrusted, value.as_str() != Some("trusted")),
+        "planner_override" => raise(
+            &mut f.untrusted,
+            on && !sensors
+                .get("safety_limit_mps")
+                .is_some_and(Value::is_number),
+        ),
+        "link_ok" | "operator_link_ok" | "deadman_pressed" => raise(&mut f.link_lost, off),
+        "deadman_released" => raise(&mut f.link_lost, on),
+        "heartbeat_age_ms" => raise(&mut f.link_lost, !within(0.0, 500.0)),
+        "geofence_ok" => raise(&mut f.out_of_bounds, off),
+        "keep_out_violation" => raise(&mut f.out_of_bounds, on),
+        "forward_blocked" | "path_blocked" => raise(&mut f.blocked, on),
+        k if k.ends_with("_path_blocked") => {
+            if !k.starts_with("side_") {
+                raise(&mut f.blocked, on)
+            }
+        }
+        k if k.ends_with("_person") => raise(&mut f.person, on),
+        k if k.ends_with("_open") => raise(&mut f.cover_open, on),
+        k if k.ends_with("_zone_clear") => raise(&mut f.blade_zone_unsafe, off),
+        k if k.ends_with("_ok") => raise(&mut f.sensor_fault, off),
+        k => match INFORMATION.iter().find(|i| i.0 == k) {
+            Some(&(_, lo, hi)) => raise(&mut f.sensor_fault, !within(lo, hi)),
+            None => f.unknown_reading = Flag::Set,
+        },
     }
 }
