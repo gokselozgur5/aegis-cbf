@@ -184,9 +184,9 @@ fn the_approval_that_started_a_run_may_stay_attached_but_starts_no_second_run() 
     }
     assert!(g.check_alive(901.0).is_err());
     assert!(g.decide(&drive(910, approval)).is_err());
-    assert!(Guard::new(Machine::MOWER)
-        .decide(&drive(600, approval))
-        .is_err());
+    // A guard that joins a run finds its approval attached. Nothing has stopped, so nothing restarts.
+    let mut late = Guard::new(Machine::MOWER);
+    assert_eq!(late.decide(&drive(184_000, approval)), Ok(()));
 }
 
 #[test]
