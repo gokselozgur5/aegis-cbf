@@ -139,7 +139,12 @@ impl Guard {
     fn stop(&mut self, t_ms: f64) {
         self.blade_on = false;
         if self.state != State::StopButton {
-            self.state = State::Waiting { since_ms: t_ms };
+            // A late frame must not move the stop back, or an older approval would count.
+            let since_ms = match self.state {
+                State::Waiting { since_ms } if since_ms > t_ms => since_ms,
+                _ => t_ms,
+            };
+            self.state = State::Waiting { since_ms };
         }
     }
 
@@ -147,8 +152,9 @@ impl Guard {
     fn objection(&mut self, f: &Frame) -> Option<Reason> {
         use Reason::*;
         let dt = self.last_t.map(|t| (f.t_ms - t) / 1000.0);
-        let backwards = dt.is_some_and(|d| d.is_nan() || d <= 0.0);
-        if !backwards {
+        let backwards = !f.t_ms.is_finite() || dt.is_some_and(|d| d <= 0.0);
+        if f.t_ms.is_finite() {
+            // Also a clock that started again. The stop below then needs the reset button.
             self.last_t = Some(f.t_ms);
         }
         let closing = self.follow(f, dt.filter(|_| !backwards));
