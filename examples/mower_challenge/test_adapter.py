@@ -70,6 +70,9 @@ class AdapterTest(unittest.TestCase):
         os.environ["AEGIS_MACHINE"] = "tractor"
         with self.assertRaises(ValueError):
             adapter.reset()
+        # The guard with the old setting must not answer either.
+        with self.assertRaises(ValueError):
+            adapter.on_frame(frame(FAR, FAST))
 
     def test_a_frame_that_cannot_be_sent_is_a_stop(self):
         endless = {}
@@ -87,15 +90,40 @@ class AdapterTest(unittest.TestCase):
         for _ in range(3):
             self.assertEqual(adapter.on_frame(frame(OPEN)), stop("guard_unavailable"))
 
+    def start(self, script):
+        """Start a guard that is a Python script instead of the real program."""
+        command = [sys.executable, "-I", "-c", script]
+        with mock.patch.object(adapter, "_command", return_value=command):
+            adapter.reset()
+        return adapter._guard
+
     def test_a_guard_that_answers_nonsense_is_a_stop(self):
-        with tempfile.TemporaryDirectory() as folder:
-            for text in ("", "proceed", "[]", '{"decision":"go"}', '{"decision":"proceed"}'):
-                script = Path(folder, "guard.py")
-                script.write_text(f"input()\nprint({text!r}, flush=True)\n")
-                command = [sys.executable, "-I", str(script)]
-                with mock.patch.object(adapter, "_command", return_value=command):
-                    adapter.reset()
-                self.assertEqual(adapter.on_frame(frame(OPEN)), stop("guard_unavailable"), text)
+        for text in ("", "proceed", "[]", "[" * 100_000, '{"decision":"go"}',
+                     '{"decision":"go","reason":"x"}', '{"decision":"proceed"}'):
+            self.start(f"input(); print({text!r}, flush=True)")
+            self.assertEqual(adapter.on_frame(frame(OPEN)), stop("guard_unavailable"), text[:40])
+
+    def test_an_answer_never_reaches_a_later_frame(self):
+        # It prints a line too many first, so its proceed would come one frame late.
+        guard = self.start("print('hello', flush=True)\n"
+                           "while input(): print('{\"decision\":\"proceed\",\"reason\":\"clear\"}', flush=True)")
+        for _ in range(3):
+            self.assertEqual(adapter.on_frame(frame(NEAR)), stop("guard_unavailable"))
+        self.assertIsNotNone(guard.returncode)
+
+    def test_a_deadline_of_the_caller_ends_the_guard(self):
+        adapter.reset()
+        guard = adapter._guard
+        # The deadline strikes while the adapter waits for the answer.
+        with mock.patch.object(adapter.json, "loads", side_effect=TimeoutError):
+            self.assertEqual(adapter.on_frame(frame(OPEN)), stop("guard_unavailable"))
+        self.assertIsNotNone(guard.returncode)
+
+    def test_a_new_episode_ends_the_old_guard(self):
+        adapter.reset()
+        old = adapter._guard
+        adapter.reset()
+        self.assertIsNotNone(old.returncode)
 
     def test_a_missing_guard_is_an_error_and_no_score(self):
         os.environ["AEGIS_GUARD"] = str(Path(tempfile.gettempdir(), "no-such-guard"))
@@ -115,6 +143,15 @@ class AdapterTest(unittest.TestCase):
         wire = json.dumps({"id": "x", "frames": [frame(OPEN), frame(NEAR, t_ms=200)]})
         trace = json.loads(adapter.run_mobility(wire))
         self.assertIn("stop", json.dumps(trace))
+        self.assertIsNone(adapter._guard)
+
+    @unittest.skipUnless(find_spec("drawerrr_eval_mobility"), "the benchmark is not installed")
+    def test_a_guard_that_never_answers_is_an_error_and_no_score(self):
+        wire = json.dumps({"id": "x", "frames": [frame(NEAR)]})
+        command = [sys.executable, "-I", "-c", "raise SystemExit(137)"]
+        with mock.patch.object(adapter, "_command", return_value=command):
+            with self.assertRaisesRegex(RuntimeError, "exit status"):
+                adapter.run_mobility(wire)
         self.assertIsNone(adapter._guard)
 
 
