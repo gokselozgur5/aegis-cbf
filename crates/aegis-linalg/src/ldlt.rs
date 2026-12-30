@@ -227,19 +227,24 @@ fn schur_entry(mut value: f64, left: &[f64], right: &[f64], diagonal: &[[f64; 1]
     value
 }
 
+// An index outside the storage. Unreachable; an error keeps it from being a panic.
+const OUTSIDE: AegisError = AegisError::NonFiniteInput;
+
 fn fill_lower_row<const N: usize>(
     entries: &mut [f64; N],
     input: &[f64; N],
     previous: &[[f64; N]],
     diagonal: &ColVec<N>,
 ) -> Result<(), AegisError> {
-    for (column, other) in previous.iter().enumerate() {
-        let residual = schur_entry(input[column], &entries[..column], other, &diagonal.data);
-        let value = residual / diagonal.data[column][0];
+    let columns = previous.iter().zip(input).zip(&diagonal.data).enumerate();
+    for (column, ((other, &start), &[pivot])) in columns {
+        let (known, rest) = entries.split_at_mut_checked(column).ok_or(OUTSIDE)?;
+        let residual = schur_entry(start, known, other, &diagonal.data);
+        let value = residual / pivot;
         if !value.is_finite() {
             return Err(AegisError::NonFiniteInput);
         }
-        entries[column] = value;
+        *rest.first_mut().ok_or(OUTSIDE)? = value;
     }
     Ok(())
 }
@@ -271,18 +276,18 @@ fn inverse_row<const N: usize>(
     entries: &[f64; N],
 ) -> Result<[f64; N], AegisError> {
     let mut weights = [0.0; N];
-    weights[row] = 1.0;
+    *weights.get_mut(row).ok_or(OUTSIDE)? = 1.0;
 
     // Solve the unit triangular prefix L^T z = e_row backwards.
-    for column in (0..row).rev() {
-        let mut weight = -entries[column];
-        for (lower, &known) in previous[column + 1..].iter().zip(&weights[column + 1..]) {
-            weight -= lower[column] * known;
+    for (column, &entry) in entries.iter().enumerate().take(row).rev() {
+        let mut weight = -entry;
+        for (lower, &known) in previous.iter().zip(&weights).skip(column + 1) {
+            weight -= lower.get(column).copied().unwrap_or(f64::NAN) * known;
         }
         if !weight.is_finite() {
             return Err(AegisError::NonFiniteInput);
         }
-        weights[column] = weight;
+        *weights.get_mut(column).ok_or(OUTSIDE)? = weight;
     }
     Ok(weights)
 }
@@ -303,10 +308,10 @@ fn factor<const N: usize>(matrix: &Mat<N, N>, damping: f64) -> Result<Ldlt<N>, A
     };
     for (row, input) in matrix.data.iter().enumerate() {
         let (previous, remaining) = factors.lower.data.split_at_mut(row);
-        let entries = &mut remaining[0];
+        let entries = remaining.first_mut().ok_or(OUTSIDE)?;
         fill_lower_row(entries, input, previous, &factors.diagonal)?;
-        let prefix = &entries[..row];
-        let shifted_diagonal = input[row] + damping;
+        let prefix = entries.get(..row).ok_or(OUTSIDE)?;
+        let shifted_diagonal = input.get(row).ok_or(OUTSIDE)? + damping;
         let pivot = schur_entry(shifted_diagonal, prefix, prefix, &factors.diagonal.data);
         if !shifted_diagonal.is_finite() || !pivot.is_finite() {
             return Err(AegisError::NonFiniteInput);
@@ -322,8 +327,8 @@ fn factor<const N: usize>(matrix: &Mat<N, N>, damping: f64) -> Result<Ldlt<N>, A
         // step, so use the normal-range boundary to bound that absolute error.
         let coupled = prefix.iter().any(|&entry| entry != 0.0);
         let mut scale = 0.0;
-        for (index, &weight) in weights[..=row].iter().enumerate() {
-            let diagonal = matrix.data[index][index] + damping;
+        for (index, (&weight, line)) in weights.iter().zip(&matrix.data).enumerate().take(row + 1) {
+            let diagonal = line.get(index).ok_or(OUTSIDE)? + damping;
             let error_scale = if coupled {
                 diagonal.max(f64::MIN_POSITIVE)
             } else {
@@ -335,11 +340,11 @@ fn factor<const N: usize>(matrix: &Mat<N, N>, damping: f64) -> Result<Ldlt<N>, A
             }
             scale += ratio;
             if index == row {
-                factors.scale.data[row][0] = error_scale;
+                *factors.scale.data.get_mut(row).ok_or(OUTSIDE)? = [error_scale];
             }
         }
-        factors.diagonal.data[row][0] = pivot;
-        entries[row] = 1.0;
+        *factors.diagonal.data.get_mut(row).ok_or(OUTSIDE)? = [pivot];
+        *entries.get_mut(row).ok_or(OUTSIDE)? = 1.0;
     }
     Ok(factors)
 }
