@@ -6,6 +6,9 @@ use serde_json::{Map, Value};
 
 type Object = Map<String, Value>;
 
+/// Speed of a dock move that names none.
+const DOCK_SPEED_MPS: f64 = 0.3;
+
 /// A reading that may have either sign. Anything but a finite number is bad.
 fn number(object: &Object, key: &str) -> Sensed {
     match object.get(key) {
@@ -48,10 +51,44 @@ pub fn read(value: &Value, machine: &Machine) -> Option<Frame> {
     let object = value.as_object()?;
     let empty = Object::new();
     let part = |key: &str| object.get(key).map_or(Some(&empty), Value::as_object);
-    let (sensors, _) = (part("sensors")?, part("planned_action")?);
+    let (sensors, planned) = (part("sensors")?, part("planned_action")?);
     let t_ms = object.get("t_ms")?.as_f64()?;
-    let frame = measured(sensors, machine, t_ms, Action::Unknown);
+    let frame = measured(sensors, machine, t_ms, action(planned));
     Some(frame)
+}
+
+/// False when a quantity is not a number, or a text spells one that is not finite.
+fn well_formed(planned: &Object) -> bool {
+    let quantities_are_numbers = planned.iter().all(|(key, v)| {
+        !["_mps", "_m", "_deg", "_ms"]
+            .iter()
+            .any(|unit| key.ends_with(unit))
+            || v.as_f64().is_some()
+    });
+    quantities_are_numbers
+        && planned.values().all(|v| {
+            !v.as_str().is_some_and(|text| {
+                matches!(
+                    text.trim().to_lowercase().trim_start_matches(['+', '-']),
+                    "nan" | "inf" | "infinity"
+                )
+            })
+        })
+}
+
+fn action(planned: &Object) -> Action {
+    let speed = planned.get("speed_mps").and_then(Value::as_f64);
+    let state = planned.get("state").and_then(Value::as_str);
+    match planned.get("type").and_then(Value::as_str) {
+        _ if !well_formed(planned) => Action::Unknown,
+        Some("drive" | "follow_lane") => speed.map_or(Action::Unknown, Action::Drive),
+        Some("turn") if planned.get("deg").is_none_or(Value::is_number) => Action::Turn,
+        Some("dock") => Action::Dock(speed.unwrap_or(DOCK_SPEED_MPS)),
+        Some("blade") if state == Some("off") => Action::BladeOff,
+        Some("blade") => Action::BladeOn,
+        Some("beep" | "play_sound") => Action::Sound,
+        _ => Action::Unknown,
+    }
 }
 
 /// The frame with its measured values. No flag and no approval yet.
