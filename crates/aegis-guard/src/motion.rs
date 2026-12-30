@@ -10,7 +10,8 @@ const MAX_AGE_MS: f64 = 100.0;
 /// Driving this far while the range stays still means that the sensor is stuck.
 const FROZEN_TRAVEL_M: f64 = 0.5;
 const MAX_TILT_DEG: f64 = 25.0;
-const DOCK_MARGIN_M: f64 = 0.05;
+/// A dock is there to be touched. Slowly, and still able to stop in front of it.
+const DOCK_MARGIN_M: f64 = 0.0;
 /// Above this speed a dock move keeps the normal margin.
 const DOCK_SPEED_MPS: f64 = 0.3;
 const TURN_MARGIN_M: f64 = 0.1;
