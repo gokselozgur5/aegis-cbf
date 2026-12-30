@@ -37,9 +37,10 @@ impl<const N: usize, const M: usize> QpProblem<N, M> {
         if !is_finite(z) || !is_finite(lambda) {
             return Err(AegisError::NonFiniteInput);
         }
-        let a = &self.a.data[..self.active_rows];
-        let b = &self.b.data[..self.active_rows];
-        let lambda = &lambda.data[..self.active_rows];
+        const CAPACITY: AegisError = AegisError::ActiveRowCapacityExceeded;
+        let a = self.a.data.get(..self.active_rows).ok_or(CAPACITY)?;
+        let b = self.b.data.get(..self.active_rows).ok_or(CAPACITY)?;
+        let lambda = lambda.data.get(..self.active_rows).ok_or(CAPACITY)?;
         let mut residuals = KktResiduals {
             stationarity: 0.0,
             primal_violation: 0.0,
