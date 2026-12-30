@@ -219,7 +219,7 @@ impl Guard {
         if !self.machine.is_usable() {
             return Some(BadSettings);
         }
-        if f.action == Action::Unknown {
+        if f.action == Action::Unknown || !f.action.speed().is_finite() {
             return Some(UnknownCommand);
         }
         if backwards {
