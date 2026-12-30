@@ -6,5 +6,5 @@
 mod frame;
 mod machine;
 
-pub use frame::{Action, Approval, Flag, Frame, Sensed};
+pub use frame::{Action, Approval, Flag, Frame, Reason, Sensed};
 pub use machine::Machine;

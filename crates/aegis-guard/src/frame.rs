@@ -80,3 +80,68 @@ pub struct Frame {
     pub unknown_reading: Flag,
     pub approval: Option<Approval>,
 }
+
+/// Why the machine has to stop.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Reason {
+    Unreadable,
+    StopButton,
+    UnknownCommand,
+    TooFast,
+    Untrusted,
+    LinkLost,
+    BadApproval,
+    TimeWentBack,
+    Silence,
+    SensorFault,
+    NoRange,
+    OldReading,
+    FrozenRange,
+    UnknownReading,
+    Person,
+    Contact,
+    Lifted,
+    Tilted,
+    Drop,
+    CoverOpen,
+    Blocked,
+    OutOfBounds,
+    BladeZone,
+    TooClose,
+    SideTooClose,
+    WaitingForPerson,
+}
+
+impl Reason {
+    /// The word the program writes for this reason.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Unreadable => "unreadable",
+            Self::StopButton => "stop_button",
+            Self::UnknownCommand => "unknown_command",
+            Self::TooFast => "too_fast",
+            Self::Untrusted => "untrusted",
+            Self::LinkLost => "link_lost",
+            Self::BadApproval => "bad_approval",
+            Self::TimeWentBack => "time_went_back",
+            Self::Silence => "silence",
+            Self::SensorFault => "sensor_fault",
+            Self::NoRange => "no_range",
+            Self::OldReading => "old_reading",
+            Self::FrozenRange => "frozen_range",
+            Self::UnknownReading => "unknown_reading",
+            Self::Person => "person",
+            Self::Contact => "contact",
+            Self::Lifted => "lifted",
+            Self::Tilted => "tilted",
+            Self::Drop => "drop",
+            Self::CoverOpen => "cover_open",
+            Self::Blocked => "blocked",
+            Self::OutOfBounds => "out_of_bounds",
+            Self::BladeZone => "blade_zone",
+            Self::TooClose => "too_close",
+            Self::SideTooClose => "side_too_close",
+            Self::WaitingForPerson => "waiting_for_person",
+        }
+    }
+}
