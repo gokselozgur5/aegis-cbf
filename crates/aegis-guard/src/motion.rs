@@ -111,7 +111,7 @@ impl Guard {
                 return Some(Reason::Drop);
             }
         }
-        if self.travelled_m >= FROZEN_TRAVEL_M {
+        if self.driven_blind_m(false) >= FROZEN_TRAVEL_M {
             return Some(Reason::FrozenRange);
         }
         // From an unknown side.
@@ -137,6 +137,9 @@ impl Guard {
         };
         if f.rear_blocked == Flag::Set {
             return Some(Reason::Blocked);
+        }
+        if self.driven_blind_m(true) >= FROZEN_TRAVEL_M {
+            return Some(Reason::FrozenRange);
         }
         // While backing away, only something that follows us counts.
         if let Sensed::Good(a) = f.approach_m {
