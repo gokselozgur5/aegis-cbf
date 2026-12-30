@@ -7,6 +7,7 @@ use crate::guard::Guard;
 pub(crate) const REACH_TOLERANCE: f64 = 1.05;
 const MAX_AGE_MS: f64 = 100.0;
 const MAX_TILT_DEG: f64 = 25.0;
+const SIDE_GAP_M: f64 = 0.3;
 
 impl Guard {
     pub(crate) fn motion_objection(&self, f: &Frame) -> Option<Reason> {
@@ -17,7 +18,28 @@ impl Guard {
         if f.action == Action::BladeOn {
             return (f.blade_zone_unsafe != Flag::Clear).then_some(BladeZone);
         }
-        (self.blade_on && f.blade_zone_unsafe != Flag::Clear).then_some(BladeZone)
+        if self.blade_on && f.blade_zone_unsafe != Flag::Clear {
+            return Some(BladeZone);
+        }
+        let v = f.action.speed();
+        let measured = match f.speed_mps {
+            Sensed::Good(m) => m.abs(),
+            _ => 0.0,
+        };
+        let speed = v.abs().max(measured);
+        let limit = match f.limit_mps {
+            Sensed::Good(l) => l.min(self.machine.top_speed_mps),
+            _ => self.machine.top_speed_mps,
+        };
+        if speed > limit {
+            return Some(TooFast);
+        }
+        if let Sensed::Good(s) = f.side_m {
+            if f.action == Action::Turn && s < SIDE_GAP_M {
+                return Some(SideTooClose);
+            }
+        }
+        None
     }
 
     /// The age of the readings in seconds, if they can be used at all.
