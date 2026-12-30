@@ -230,8 +230,10 @@ impl Guard {
             .or_else(|| set(f.out_of_bounds, OutOfBounds))
             .or_else(|| set(f.blade_zone_unsafe, BladeZone))
             .or_else(|| {
-                (moves || f.action == Action::BladeOn)
-                    .then(|| self.motion_objection(f, closing))
+                let blade =
+                    f.action == Action::BladeOn || (self.blade_on && f.action != Action::BladeOff);
+                (moves || blade)
+                    .then(|| self.motion_objection(f, closing, moves, blade))
                     .flatten()
             })
     }

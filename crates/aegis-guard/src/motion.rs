@@ -1,4 +1,4 @@
-//! The rules for a planned motion and for starting the blade.
+//! The rules for a planned motion and for a turning blade.
 
 use crate::braking;
 use crate::frame::{Action, Flag, Frame, Reason, Sensed};
@@ -35,17 +35,31 @@ impl Stopping {
 }
 
 impl Guard {
-    pub(crate) fn motion_objection(&self, f: &Frame, closing: Closing) -> Option<Reason> {
-        use Reason::*;
+    /// `moves` and `blade` say whether the machine drives and whether its blade turns.
+    pub(crate) fn motion_objection(
+        &self,
+        f: &Frame,
+        closing: Closing,
+        moves: bool,
+        blade: bool,
+    ) -> Option<Reason> {
         let age_s = match self.reading_age_s(f) {
             Ok(age_s) => age_s,
             Err(reason) => return Some(reason),
         };
-        if f.action == Action::BladeOn {
-            return (f.blade_zone_unsafe != Flag::Clear).then_some(BladeZone);
+        if blade && f.blade_zone_unsafe != Flag::Clear {
+            return Some(Reason::BladeZone);
         }
-        if self.blade_on && f.blade_zone_unsafe != Flag::Clear {
-            return Some(BladeZone);
+        if !moves {
+            // The blade turns on the spot, and something runs towards it.
+            let standing = Stopping {
+                speed: 0.0,
+                age_s,
+                brake_mps2: self.machine.wet_brake_mps2,
+            };
+            let runs_at_us = matches!(f.approach_m, Sensed::Good(a)
+                if closing.approach > 0.0 && !standing.before(a, closing.approach, braking::MARGIN_M));
+            return runs_at_us.then_some(Reason::TooClose);
         }
         let planned = f.action.speed();
         let measured = match f.speed_mps {
