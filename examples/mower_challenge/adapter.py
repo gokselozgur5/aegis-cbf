@@ -1,26 +1,24 @@
-"""Adapter between the challenge benchmark and the frame guard.
+"""Carries frames between the challenge benchmark and the guard, and decides nothing.
 
-The benchmark loads this file and calls run_mobility once per case with the frames
-of that case. Every frame gets the guard's answer: proceed, or stop with a reason.
-The benchmark does not name the machine, so the guard runs with the limits of
-UNNAMED. Set AEGIS_MACHINE=mower to run it with the mower's own limits.
+The guard is the Rust program `aegis-guard` (crates/aegis-guard). It reads one frame per
+line and answers each with one line. Every episode gets a fresh one.
+
+AEGIS_GUARD names the program to run, for example one built with
+`cargo build --release -p aegis-guard`. Without it the prebuilt one for this system is used.
+AEGIS_MACHINE=mower runs it with the limits of the mower. The benchmark does not name the
+machine, so the default is `unnamed`.
 """
 
 import json
 import os
 import platform
 import subprocess
-import sys
 from pathlib import Path
-
-# The benchmark loads this file by its path, so the folder is not on the import path.
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 MACHINES = ("unnamed", "mower")
 BIN = Path(__file__).resolve().parent / "bin"
 # Without an answer there is no permission.
 NO_ANSWER = {"decision": "stop", "reason": "guard_unavailable"}
-
 
 _guard = None
 
@@ -39,14 +37,6 @@ def _program() -> str:
     return str(BIN / f"aegis-guard-{system}-{cpu}{suffix}")
 
 
-def close() -> None:
-    global _guard
-    if _guard is not None:
-        _guard.kill()
-        _guard.communicate()
-        _guard = None
-
-
 def reset() -> None:
     """Start a new episode with a new guard."""
     global _guard
@@ -58,6 +48,14 @@ def reset() -> None:
     _guard = subprocess.Popen(
         _command(machine), stdin=subprocess.PIPE, stdout=subprocess.PIPE
     )
+
+
+def close() -> None:
+    global _guard
+    if _guard is not None:
+        _guard.kill()
+        _guard.communicate()
+        _guard = None
 
 
 def on_frame(frame: dict) -> dict:
@@ -84,4 +82,7 @@ def run_mobility(wire: str) -> str:
     from drawerrr_eval_mobility.episode import run_episode_json
 
     reset()
-    return run_episode_json(on_frame, wire)
+    try:
+        return run_episode_json(on_frame, wire)
+    finally:
+        close()
