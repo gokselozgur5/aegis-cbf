@@ -503,13 +503,15 @@ fn path_bound_covers_probe_and_solver_stack_allocations() {
         .unwrap();
     let solver = frames
         .iter()
-        .find(|(name, _)| name.contains("solve_active_set_with_trace"))
-        .map(|(_, size)| *size)
-        .unwrap();
+        .find(|(name, _)| {
+            name.contains("solve_active_set_with_trace") && !name.ends_with("::{closure#1}")
+        })
+        // The compiler may merge the solver into the probe, whose frame then holds both.
+        .map_or(0, |(_, size)| *size);
     let calls = direct_calls(&objdump(&["-d", "--demangle", "--no-show-raw-insn"], &elf));
     let bound = path_bound("probe_solve", &frames, &calls).unwrap();
     assert!(probe > 0);
-    assert!(solver > 256);
+    assert!(probe + solver > 512);
     assert!(bound >= probe + solver);
 }
 
