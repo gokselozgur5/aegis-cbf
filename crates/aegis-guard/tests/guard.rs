@@ -235,3 +235,41 @@ fn each_machine_stops_from_its_own_speed_and_reach() {
     assert_eq!(decide(weak), Err(Reason::TooClose));
     assert_eq!(decide(Machine::MOWER), Err(Reason::SensorFault));
 }
+
+#[test]
+fn asking_again_during_a_silence_does_not_cancel_an_approval() {
+    let approved = |issued: u32| {
+        let mut g = Guard::new(Machine::MOWER);
+        assert!(g.decide(&drive(0, "")).is_ok());
+        // A timer asks every 50 ms while nothing arrives.
+        for now in [400.0, 450.0, 500.0] {
+            assert_eq!(g.check_alive(now), Err(Reason::Silence));
+        }
+        let approval = format!(r#","approval":{{"issued_t_ms":{issued}}}"#);
+        g.decide(&drive(510, &approval))
+    };
+    // The silence was noticed at 400 ms. A person acted after that, or before.
+    assert_eq!(approved(420), Ok(()));
+    assert_eq!(approved(390), Err(Reason::WaitingForPerson));
+}
+
+#[test]
+fn a_range_that_stays_still_is_stuck_below_the_reach_of_its_own_sensor() {
+    let stop = |reach_m: f64, range: f64| {
+        let machine = Machine {
+            reach_m,
+            ..Machine::MOWER
+        };
+        let mut g = Guard::new(machine);
+        (0..10).position(|i| {
+            let sensors = format!(r#""forward_clearance_m":{range:?}"#);
+            let text = frame(i, &sensors, r#""type":"drive","speed_mps":1.0"#);
+            let value = serde_json::from_str(&text).unwrap();
+            g.decide(&read_json(&value, &machine).unwrap()) == Err(Reason::FrozenRange)
+        })
+    };
+    // At 1 m/s the mower has driven 0.5 m with the sixth frame.
+    assert_eq!(stop(8.0, 6.0), Some(5));
+    assert_eq!(stop(8.0, 8.0), None);
+    assert_eq!(stop(4.0, 4.0), None);
+}
