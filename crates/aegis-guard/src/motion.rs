@@ -1,20 +1,42 @@
 //! The rules for a planned motion and for starting the blade.
 
+use crate::braking;
 use crate::frame::{Action, Flag, Frame, Reason, Sensed};
-use crate::guard::Guard;
+use crate::guard::{Closing, Guard};
 
 /// Rounding of a sensor at the end of its reach.
 pub(crate) const REACH_TOLERANCE: f64 = 1.05;
 const MAX_AGE_MS: f64 = 100.0;
 const MAX_TILT_DEG: f64 = 25.0;
+const DOCK_MARGIN_M: f64 = 0.05;
+/// Above this speed a dock move keeps the normal margin.
+const DOCK_SPEED_MPS: f64 = 0.3;
+const TURN_MARGIN_M: f64 = 0.1;
 const SIDE_GAP_M: f64 = 0.3;
+const G: f64 = 9.81;
+
+/// How the machine can stop in this frame.
+struct Stopping {
+    speed: f64,
+    age_s: f64,
+    brake_mps2: f64,
+}
+
+impl Stopping {
+    fn before(&self, gap_m: f64, runner_mps: f64, margin_m: f64) -> bool {
+        // The reading is `age_s` old: both sides have moved since.
+        let now = gap_m - (self.speed + runner_mps) * self.age_s;
+        braking::permits(self.speed, now, runner_mps, self.brake_mps2, margin_m)
+    }
+}
 
 impl Guard {
-    pub(crate) fn motion_objection(&self, f: &Frame) -> Option<Reason> {
+    pub(crate) fn motion_objection(&self, f: &Frame, closing: Closing) -> Option<Reason> {
         use Reason::*;
-        if let Err(reason) = self.reading_age_s(f) {
-            return Some(reason);
-        }
+        let age_s = match self.reading_age_s(f) {
+            Ok(age_s) => age_s,
+            Err(reason) => return Some(reason),
+        };
         if f.action == Action::BladeOn {
             return (f.blade_zone_unsafe != Flag::Clear).then_some(BladeZone);
         }
@@ -39,7 +61,55 @@ impl Guard {
                 return Some(SideTooClose);
             }
         }
-        None
+        let stopping = Stopping {
+            speed,
+            age_s,
+            brake_mps2: self.braking_mps2(f, v),
+        };
+        self.distance_objection(f, closing, &stopping)
+    }
+
+    /// Braking left in the direction of travel, given the weather and the slope.
+    fn braking_mps2(&self, f: &Frame, v: f64) -> f64 {
+        let brake = match f.rain_mm {
+            Sensed::Good(0.0) => self.machine.dry_brake_mps2,
+            Sensed::Absent => self.machine.unknown_weather_brake_mps2,
+            _ => self.machine.wet_brake_mps2,
+        };
+        let slope = match f.slope_deg {
+            Sensed::Good(s) if v < 0.0 => s,
+            Sensed::Good(s) => -s,
+            _ => 0.0,
+        };
+        // A slope down in the direction of travel takes braking away. The angle is at least its sine.
+        let down = if slope > 0.0 {
+            G * slope * core::f64::consts::PI / 180.0
+        } else {
+            0.0
+        };
+        brake - down
+    }
+
+    /// The rules that need a distance: something must be known to be far enough away.
+    fn distance_objection(&self, f: &Frame, closing: Closing, stop: &Stopping) -> Option<Reason> {
+        let v = f.action.speed();
+        let gap = if v < 0.0 { f.rear_m } else { f.range_m };
+        let gap = match gap {
+            Sensed::Good(gap) => gap,
+            _ if f.action == Action::Turn && !self.machine.turn_needs_range => f64::MAX,
+            _ => return Some(Reason::NoRange),
+        };
+        let near = match f.action {
+            Action::Dock(_) if stop.speed <= DOCK_SPEED_MPS => DOCK_MARGIN_M,
+            Action::Turn => TURN_MARGIN_M,
+            _ => braking::MARGIN_M,
+        };
+        let runner = if v < 0.0 {
+            closing.behind
+        } else {
+            closing.ahead
+        };
+        (!stop.before(gap, runner, near)).then_some(Reason::TooClose)
     }
 
     /// The age of the readings in seconds, if they can be used at all.
