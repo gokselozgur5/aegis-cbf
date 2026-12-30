@@ -71,7 +71,8 @@ impl<const N: usize, const M: usize> QpProblem<N, M> {
         let mut history: [Option<Constraint<'_, N>>; 2] = [None; 2];
         loop {
             let mut violation = None;
-            for (row, &[bound]) in self.a.data[..self.active_rows].iter().zip(&self.b.data) {
+            let rows = self.a.data.iter().zip(&self.b.data);
+            for (row, &[bound]) in rows.take(self.active_rows) {
                 let scale = row.iter().fold(0.0_f64, |max, a| max.max(a.abs()));
                 if scale == 0.0 {
                     continue;
@@ -140,21 +141,21 @@ impl<const N: usize, const M: usize> QpProblem<N, M> {
     }
 
     fn check_infeasibility(&self) -> Result<(), AegisError> {
-        let rows = &self.a.data[..self.active_rows];
-        let bounds = &self.b.data[..self.active_rows];
-        for (index, (row, &[bound])) in rows.iter().zip(bounds).enumerate() {
+        let rows = self.a.data.iter().zip(&self.b.data).take(self.active_rows);
+        for (index, (row, &[bound])) in rows.clone().enumerate() {
             if bound < 0.0 && row.iter().all(|&a| a == 0.0) {
                 return Err(AegisError::PrimalInfeasible);
             }
-            let Some(pivot) = row.iter().position(|&a| a != 0.0) else {
+            let Some((pivot, lead)) = row.iter().enumerate().find(|(_, &a)| a != 0.0) else {
                 continue;
             };
-            for (other, &[other_bound]) in rows[..index].iter().zip(bounds) {
-                let (left, right) = (row[pivot].abs(), other[pivot].abs());
+            for (other, &[other_bound]) in rows.clone().take(index) {
+                let other_lead = other.get(pivot).copied().unwrap_or(0.0);
+                let (left, right) = (lead.abs(), other_lead.abs());
                 // Positive weights cancel the normals. Their weighted bounds
                 // must sum to a strictly negative value to prove infeasibility.
                 if right != 0.0
-                    && row[pivot].is_sign_negative() != other[pivot].is_sign_negative()
+                    && lead.is_sign_negative() != other_lead.is_sign_negative()
                     && product_key(bound, right) < product_key(-other_bound, left)
                     && row
                         .iter()
