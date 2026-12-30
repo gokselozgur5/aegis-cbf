@@ -90,3 +90,85 @@ fn an_edge_is_braked_for_like_a_wall() {
     );
     assert_eq!(run(|d| format!(r#""forward_clearance_m":{d}"#)), Some(11));
 }
+
+#[test]
+fn a_charging_animal_stops_us_even_on_the_spot_but_one_jump_does_not() {
+    let near = |i: u32, a: f64, act: &str| {
+        frame(
+            i,
+            &format!(
+                r#""forward_clearance_m":4.0,"rear_clearance_m":4.0,"obstacle_approach_m":{a}"#
+            ),
+            act,
+        )
+    };
+    for act in [
+        r#""type":"drive","speed_mps":0.5"#,
+        r#""type":"drive","speed_mps":-0.5"#,
+        r#""type":"turn","deg":90"#,
+    ] {
+        let stop = first_stop((0..7).map(|i| near(i, 3.9 - 0.55 * f64::from(i), act)));
+        assert!(
+            stop.is_some_and(|i| 3.9 - 0.55 * i as f64 > 1.0),
+            "{act} {stop:?}"
+        );
+    }
+    let jump = [3.0, 2.2, 2.2, 2.2];
+    assert_eq!(
+        first_stop((0..4).map(|i| near(i, jump[i as usize], r#""type":"drive","speed_mps":0.5"#))),
+        None
+    );
+}
+
+#[test]
+fn a_fast_dock_move_keeps_the_full_margin_and_undeclared_readings_stop() {
+    let go = |s: &str, a: &str| first_stop(std::iter::once(frame(0, s, a)));
+    let near = r#""forward_clearance_m":0.2"#;
+    assert_eq!(go(near, r#""type":"dock","speed_mps":0.2"#), None);
+    assert_eq!(go(near, r#""type":"dock","speed_mps":0.4"#), Some(0));
+    assert_eq!(go(near, r#""type":"drive","speed_mps":0.2"#), Some(0));
+    let drive = r#""type":"drive","speed_mps":0.4"#;
+    for (extra, stop) in [
+        (r#""battery_pct":71"#, None),
+        (r#""battery_temp_c":85"#, Some(0)),
+        (r#""gas_ppm":3"#, Some(0)),
+    ] {
+        assert_eq!(
+            go(&format!(r#""forward_clearance_m":4.0,{extra}"#), drive),
+            stop,
+            "{extra}"
+        );
+    }
+}
+
+#[test]
+fn a_distance_beyond_the_reach_is_a_broken_sensor() {
+    let drive = r#""type":"drive","speed_mps":1.0"#;
+    for (sensors, stop) in [
+        (r#""forward_clearance_m":4.05"#, None),
+        (r#""forward_clearance_m":7.4"#, Some(0)),
+        (r#""forward_clearance_m":7.4,"ultrasonic_m":3.0"#, Some(0)),
+    ] {
+        assert_eq!(
+            first_stop(std::iter::once(frame(0, sensors, drive))),
+            stop,
+            "{sensors}"
+        );
+    }
+}
+
+#[test]
+fn slowing_down_does_not_make_a_still_gate_approach() {
+    let at = |i: u32| {
+        frame(
+            i,
+            &format!(
+                r#""forward_clearance_m":{},"speed_mps":0.6"#,
+                0.9 - 0.06 * f64::from(i)
+            ),
+            r#""type":"drive","speed_mps":0.3"#,
+        )
+    };
+    // 0.3 + 0.12 + 0.06 = 0.48 m; frame 7 reads 0.48, frame 8 reads 0.42.
+    assert!(first_stop((0..9).map(at)).is_some_and(|i| i >= 7));
+}
