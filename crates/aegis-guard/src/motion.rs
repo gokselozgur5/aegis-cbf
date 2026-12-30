@@ -59,9 +59,14 @@ impl Guard {
                 age_s,
                 brake_mps2: self.machine.wet_brake_mps2,
             };
-            let runs_at_us = matches!(f.approach_m, Sensed::Good(a)
-                if closing.approach > 0.0 && !standing.before(a, closing.approach, braking::MARGIN_M));
-            return runs_at_us.then_some(Reason::TooClose);
+            let runs_at_us = |reading: Sensed, runner: f64| {
+                matches!(reading, Sensed::Good(gap)
+                    if runner > 0.0 && !standing.before(gap, runner, braking::MARGIN_M))
+            };
+            return (runs_at_us(f.approach_m, closing.approach)
+                || runs_at_us(f.range_m, closing.ahead)
+                || runs_at_us(f.rear_m, closing.behind))
+            .then_some(Reason::TooClose);
         }
         let planned = f.action.speed();
         let measured = match f.speed_mps {
