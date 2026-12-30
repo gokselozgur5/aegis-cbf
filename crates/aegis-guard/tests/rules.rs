@@ -219,7 +219,7 @@ fn backwards_is_watched_like_forwards_also_when_it_is_not_planned() {
 #[test]
 fn sensor_noise_alone_does_not_stop_the_mower() {
     // 0.5 m/s towards a wall. One reading is 5 cm short, which looks like 0.5 m/s.
-    let seen = [0.85, 0.80, 0.70, 0.70].map(|m| (DRIVE, json!({"forward_clearance_m": m})));
+    let seen = [0.75, 0.70, 0.60, 0.60].map(|m| (DRIVE, json!({"forward_clearance_m": m})));
     assert_eq!(answers(&seen), [None; 4]);
     // The same step twice is somebody walking: 0.3 + 0.142 + 0.5 * (0.2 + 0.167) = 0.625 m.
     let seen = [0.90, 0.80, 0.70, 0.60].map(|m| (DRIVE, json!({"forward_clearance_m": m})));
