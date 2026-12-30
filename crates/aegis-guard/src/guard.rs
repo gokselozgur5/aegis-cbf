@@ -8,8 +8,8 @@ use crate::track::Track;
 const MAX_SILENCE_MS: f64 = 300.0;
 /// Readings this close together count as the same range.
 const SAME_RANGE_M: f64 = 0.01;
-/// A range at or above this can stay still on an empty lawn.
-const SATURATED_M: f64 = 4.0;
+/// Stands in for the reach of the range sensor when the machine does not know it.
+const UNKNOWN_REACH_M: f64 = 4.0;
 
 #[derive(Clone, Copy, PartialEq)]
 enum State {
@@ -201,11 +201,17 @@ impl Guard {
     }
 
     fn follow_still_range(&mut self, reading: Sensed, own: f64, dt: Option<f64>) {
+        // A range at or above the reach can stay still on an empty lawn.
+        let reach_m = if self.machine.reach_m.is_finite() {
+            self.machine.reach_m
+        } else {
+            UNKNOWN_REACH_M
+        };
         if let Sensed::Good(range) = reading {
             let same = self
                 .still_range
                 .is_some_and(|r| (r - range).abs() <= SAME_RANGE_M);
-            if same && range < SATURATED_M {
+            if same && range < reach_m {
                 self.travelled_m += own.abs() * dt.unwrap_or(0.0);
                 return;
             }
