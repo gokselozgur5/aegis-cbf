@@ -64,6 +64,9 @@ fn raise(flag: &mut Flag, trouble: bool) {
 }
 
 /// None when the frame cannot be read; the caller treats that as a stop.
+///
+/// The benchmark frames carry no source for an approval, so one without it counts as given at
+/// the machine. A real machine has to fill in [`Approval::at_machine`] itself.
 pub fn read(value: &Value, machine: &Machine) -> Option<Frame> {
     let object = value.as_object()?;
     let empty = Object::new();
