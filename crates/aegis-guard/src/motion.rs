@@ -119,7 +119,9 @@ impl Guard {
             age_s,
             brake_mps2: self.braking_mps2(f, backwards),
         };
-        if planned < 0.0 {
+        // Without a planned motion the machine still rolls where it was going.
+        let drives = matches!(f.action, Action::Drive(_) | Action::Turn | Action::Dock(_));
+        if planned < 0.0 || (!drives && (measured < 0.0 || self.planned_back)) {
             return self.backward_objection(f, closing, &stopping(true));
         }
         // Rolling back against the plan, for example down a wet slope.

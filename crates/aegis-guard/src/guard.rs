@@ -72,6 +72,8 @@ pub struct Guard {
     last_t: Option<f64>,
     /// A silence has been noticed and nothing has arrived since.
     silence_noticed: bool,
+    /// The last motion that was planned went backwards. A measured speed may lack its sign.
+    pub(crate) planned_back: bool,
     /// Speed in the last frame, positive forwards.
     last_rolling: f64,
     ahead: Track,
@@ -97,6 +99,7 @@ impl Guard {
             reset_was_set: false,
             last_t: None,
             silence_noticed: false,
+            planned_back: false,
             last_rolling: 0.0,
             ahead: Track::NEW,
             behind: Track::NEW,
@@ -253,6 +256,9 @@ impl Guard {
     /// Follows the distances, and notes a range that stays still while we drive.
     fn follow(&mut self, f: &Frame, dt: Option<f64>) -> Closing {
         let own = f.action.speed();
+        if matches!(f.action, Action::Drive(_) | Action::Turn | Action::Dock(_)) {
+            self.planned_back = own < 0.0;
+        }
         // While stopped we stand, whatever the planner asks for.
         let driven = if self.state == State::Running {
             own
