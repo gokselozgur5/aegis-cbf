@@ -1,7 +1,8 @@
 //! The state of the guard: running, waiting for a person, or held by the stop button.
 
-use crate::frame::{Action, Flag, Frame, Reason};
+use crate::frame::{Action, Flag, Frame, Reason, Sensed};
 use crate::machine::Machine;
+use crate::track::Track;
 
 /// Longest time without a frame before the guard stops.
 const MAX_SILENCE_MS: f64 = 300.0;
@@ -13,6 +14,13 @@ enum State {
     StopButton,
 }
 
+/// Speeds at which things come closer by their own motion.
+#[derive(Clone, Copy)]
+pub(crate) struct Closing {
+    pub(crate) ahead: f64,
+    pub(crate) behind: f64,
+}
+
 /// The decision and everything it has to remember.
 pub struct Guard {
     pub(crate) machine: Machine,
@@ -22,6 +30,8 @@ pub struct Guard {
     pub(crate) blade_on: bool,
     reset_was_set: bool,
     last_t: Option<f64>,
+    ahead: Track,
+    behind: Track,
 }
 
 impl Default for Guard {
@@ -39,6 +49,8 @@ impl Guard {
             blade_on: false,
             reset_was_set: false,
             last_t: None,
+            ahead: Track::NEW,
+            behind: Track::NEW,
         }
     }
 
@@ -117,6 +129,7 @@ impl Guard {
         if !backwards {
             self.last_t = Some(f.t_ms);
         }
+        let closing = self.follow(f, dt.filter(|_| !backwards));
         // An approval that already started this run may stay attached. It grants nothing
         // new, so its age is no objection.
         let used = self.state == State::Running
@@ -142,8 +155,22 @@ impl Guard {
             .or_else(|| set(f.blade_zone_unsafe, BladeZone))
             .or_else(|| {
                 (moves || f.action == Action::BladeOn)
-                    .then(|| self.motion_objection(f))
+                    .then(|| self.motion_objection(f, closing))
                     .flatten()
             })
+    }
+
+    /// Follows the distances from the last frame to this one.
+    fn follow(&mut self, f: &Frame, dt: Option<f64>) -> Closing {
+        let own = f.action.speed();
+        // While slowing down we are still faster than the plan says.
+        let rolling = match f.speed_mps {
+            Sensed::Good(m) => m,
+            _ => own,
+        };
+        Closing {
+            ahead: self.ahead.closing(f.range_m, own.max(rolling), dt),
+            behind: self.behind.closing(f.rear_m, (-own).max(-rolling), dt),
+        }
     }
 }

@@ -8,7 +8,7 @@ mod frame;
 mod guard;
 mod machine;
 mod motion;
-pub mod track;
+mod track;
 
 pub use frame::{Action, Approval, Flag, Frame, Reason, Sensed};
 pub use guard::Guard;

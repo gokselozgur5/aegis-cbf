@@ -11,20 +11,20 @@ const MAX_ANIMAL_MPS: f64 = 12.0;
 
 /// One distance reading over time.
 #[derive(Clone, Copy)]
-pub struct Track {
+pub(crate) struct Track {
     last: Option<f64>,
     was_fast: bool,
 }
 
 impl Track {
-    pub const NEW: Self = Self {
+    pub(crate) const NEW: Self = Self {
         last: None,
         was_fast: false,
     };
 
     /// How fast the thing comes closer by its own motion, from a new reading taken `dt`
     /// seconds after the last one. `own` is our speed towards it. Zero when nothing is believed.
-    pub fn closing(&mut self, reading: Sensed, own: f64, dt: Option<f64>) -> f64 {
+    pub(crate) fn closing(&mut self, reading: Sensed, own: f64, dt: Option<f64>) -> f64 {
         let Sensed::Good(now) = reading else {
             *self = Self::NEW;
             return 0.0;
