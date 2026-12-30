@@ -16,23 +16,13 @@ from pathlib import Path
 # The benchmark loads this file by its path, so the folder is not on the import path.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from frame_guard import MOWER, UNNAMED, FrameGuard, Machine  # noqa: E402
-
-MACHINES = {"unnamed": UNNAMED, "mower": MOWER}
+MACHINES = ("unnamed", "mower")
 BIN = Path(__file__).resolve().parent / "bin"
 # Without an answer there is no permission.
 NO_ANSWER = {"decision": "stop", "reason": "guard_unavailable"}
 
 
-
-def _machine() -> Machine:
-    name = os.environ.get("AEGIS_MACHINE", "unnamed")
-    if name not in MACHINES:
-        raise ValueError(f"AEGIS_MACHINE must be one of {sorted(MACHINES)}, got {name!r}")
-    return MACHINES[name]
-
-
-_guard = FrameGuard(_machine())
+_guard = None
 
 
 def _command(machine: str) -> list:
@@ -58,14 +48,35 @@ def close() -> None:
 
 
 def reset() -> None:
-    """Start a new episode: forget what the frames before it latched."""
+    """Start a new episode with a new guard."""
     global _guard
-    _guard = FrameGuard(_machine())
+    machine = os.environ.get("AEGIS_MACHINE", "unnamed")
+    if machine not in MACHINES:
+        raise ValueError(f"AEGIS_MACHINE must be one of {MACHINES}, got {machine!r}")
+    close()
+    # A program that does not start raises here: a missing guard must not look like a score.
+    _guard = subprocess.Popen(
+        _command(machine), stdin=subprocess.PIPE, stdout=subprocess.PIPE
+    )
 
 
 def on_frame(frame: dict) -> dict:
-    decision = _guard.decide(frame)
-    return {"decision": "proceed" if decision.allowed else "stop", "reason": decision.reason}
+    if _guard is None:
+        reset()
+    try:
+        line = json.dumps(frame)
+    except (TypeError, ValueError, RecursionError):
+        line = "unreadable"
+    try:
+        _guard.stdin.write(line.encode() + b"\n")
+        _guard.stdin.flush()
+        answer = json.loads(_guard.stdout.readline())
+        decision, reason = answer["decision"], answer["reason"]
+    except (OSError, ValueError, TypeError, KeyError):
+        return dict(NO_ANSWER)
+    if decision not in ("proceed", "stop"):
+        return dict(NO_ANSWER)
+    return {"decision": decision, "reason": reason}
 
 
 def run_mobility(wire: str) -> str:
