@@ -49,24 +49,32 @@ impl<const N: usize, const M: usize> QpProblem<N, M> {
             core::array::from_fn(|i| core::array::from_fn(|j| f64::from(u8::from(i == j))));
         let mut dual_rhs = [[0.0]; M];
         for (slot, &row) in active.iter().enumerate() {
-            let data = self.a.data[row].map(|x| [x]);
+            let (coefficients, _) = self.row(row).map_err(InvalidWarmStart)?;
+            let data = coefficients.map(|x| [x]);
             let inverse_column = hessian.solve(&Mat { data }).map_err(Solve)?;
-            dual_rhs[row] = [dot(&self.a.data[row], &free_step)];
-            for &other in &active[..=slot] {
-                let value = dot(&self.a.data[other], &inverse_column);
-                schur[row][other] = value;
-                schur[other][row] = value;
+            let outside = InvalidWarmStart(WarmStartError::RowOutOfRange { row });
+            *dual_rhs.get_mut(row).ok_or(outside)? = [dot(coefficients, &free_step)];
+            for &other in active.iter().take(slot + 1) {
+                let (coefficients, _) = self.row(other).map_err(InvalidWarmStart)?;
+                let value = dot(coefficients, &inverse_column);
+                for (i, j) in [(row, other), (other, row)] {
+                    let entry = schur.get_mut(i).and_then(|line| line.get_mut(j));
+                    *entry.ok_or(outside)? = value;
+                }
             }
         }
         let factors = ldlt(&Mat { data: schur }).map_err(SchurComplement)?;
         let multipliers = factors.solve(&Mat { data: dual_rhs }).map_err(Solve)?;
-        for (column, [value]) in rhs.data.iter_mut().enumerate() {
-            for &row in active {
-                *value -= self.a.data[row][column] * multipliers.data[row][0];
+        for &row in active {
+            let (coefficients, _) = self.row(row).map_err(InvalidWarmStart)?;
+            let outside = InvalidWarmStart(WarmStartError::RowOutOfRange { row });
+            let &[multiplier] = multipliers.data.get(row).ok_or(outside)?;
+            for ([value], a) in rhs.data.iter_mut().zip(coefficients) {
+                *value -= a * multiplier;
             }
         }
         let step = hessian.solve(&rhs).map_err(Solve)?;
-        verify_direction(&self.h, &self.a, active, &rhs, &step).map_err(Solve)?;
+        verify_direction(self, active, &rhs, &step)?;
         Ok(SearchDirection { step, multipliers })
     }
 }
@@ -76,27 +84,30 @@ fn dot<const N: usize>(row: &[f64; N], column: &ColVec<N>) -> f64 {
 }
 
 fn verify_direction<const N: usize, const M: usize>(
-    hessian: &Mat<N, N>,
-    constraints: &Mat<M, N>,
+    problem: &QpProblem<N, M>,
     active: &[usize],
     rhs: &ColVec<N>,
     step: &ColVec<N>,
-) -> Result<(), AegisError> {
-    let stationarity = hessian
+) -> Result<(), DirectionError> {
+    let stationarity = problem
+        .h
         .data
         .iter()
         .zip(&rhs.data)
-        .map(|(row, &[value])| dot(row, step) - value);
-    let tangency = active.iter().map(|&row| dot(&constraints.data[row], step));
+        .map(|(row, &[value])| Ok(dot(row, step) - value));
+    let tangency = active
+        .iter()
+        .map(|&row| problem.row(row).map(|(row, _)| dot(row, step)));
     let mut maximum = 0.0_f64;
     for residual in stationarity.chain(tangency) {
+        let residual = residual.map_err(DirectionError::InvalidWarmStart)?;
         if !residual.is_finite() {
-            return Err(AegisError::NonFiniteInput);
+            return Err(DirectionError::Solve(AegisError::NonFiniteInput));
         }
         maximum = maximum.max(residual.abs());
     }
     if maximum >= 1e-7 {
-        return Err(AegisError::KktResidualViolation);
+        return Err(DirectionError::Solve(AegisError::KktResidualViolation));
     }
     Ok(())
 }
