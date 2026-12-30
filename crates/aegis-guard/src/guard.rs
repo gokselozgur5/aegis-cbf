@@ -96,8 +96,14 @@ impl Guard {
     }
 
     /// Answers one frame. After a stop, only a person at the machine restarts it.
+    /// A gap between two frames is a silence, also when no timer noticed it.
     pub fn decide(&mut self, f: &Frame) -> Result<(), Reason> {
         self.silence_noticed = false;
+        if let (State::Running, Some(last)) = (self.state, self.last_t) {
+            if f.t_ms - last > MAX_SILENCE_MS {
+                self.stop(last + MAX_SILENCE_MS);
+            }
+        }
         let pressed = f.stop_button == Flag::Set;
         let reset_now = f.reset == Flag::Set && !self.reset_was_set && !pressed;
         match f.reset {
