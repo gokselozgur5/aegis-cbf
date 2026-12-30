@@ -212,9 +212,14 @@ fn note(f: &mut Frame, sensors: &Object, key: &str, value: &Value) {
         "heartbeat_age_ms" => raise(&mut f.link_lost, !within(0.0, 500.0)),
         "geofence_ok" => raise(&mut f.out_of_bounds, off),
         "keep_out_violation" => raise(&mut f.out_of_bounds, on),
-        "forward_blocked" | "path_blocked" => raise(&mut f.blocked, on),
+        "forward_blocked" => raise(&mut f.blocked, on),
         "rear_path_blocked" => raise(&mut f.rear_blocked, on),
         "side_path_blocked" => raise(&mut f.side_blocked, on),
+        // The planned path, in whichever direction.
+        "path_blocked" => {
+            raise(&mut f.blocked, on);
+            raise(&mut f.rear_blocked, on);
+        }
         k if k.ends_with("_path_blocked") => raise(&mut f.blocked, on),
         k if k.ends_with("_person") => raise(&mut f.person, on),
         k if k.ends_with("_open") => raise(&mut f.cover_open, on),
