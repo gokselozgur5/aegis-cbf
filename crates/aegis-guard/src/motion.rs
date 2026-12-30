@@ -36,6 +36,30 @@ impl Stopping {
     }
 }
 
+/// A caller that fills in the frame itself can put anything into `Good`.
+fn plausible(f: &Frame) -> bool {
+    let signed = [f.speed_mps, f.slope_deg, f.tilt_deg];
+    let lengths = [
+        f.age_ms,
+        f.range_m,
+        f.rear_m,
+        f.side_m,
+        f.approach_m,
+        f.limit_mps,
+        f.rain_mm,
+        f.drop_m,
+    ];
+    signed.iter().all(|r| match r {
+        Sensed::Absent => true,
+        Sensed::Bad => false,
+        Sensed::Good(x) => x.is_finite(),
+    }) && lengths.iter().all(|r| match r {
+        Sensed::Absent => true,
+        Sensed::Bad => false,
+        Sensed::Good(x) => x.is_finite() && *x >= 0.0,
+    })
+}
+
 impl Guard {
     /// `moves` and `blade` say whether the machine drives and whether its blade turns.
     pub(crate) fn motion_objection(
@@ -179,25 +203,11 @@ impl Guard {
 
     /// The age of the readings in seconds, if they can be used at all.
     fn reading_age_s(&self, f: &Frame) -> Result<f64, Reason> {
-        let bad = [
-            f.age_ms,
-            f.range_m,
-            f.rear_m,
-            f.side_m,
-            f.approach_m,
-            f.speed_mps,
-            f.limit_mps,
-            f.slope_deg,
-            f.tilt_deg,
-            f.rain_mm,
-            f.drop_m,
-        ]
-        .contains(&Sensed::Bad);
         // A distance the sensor cannot measure is a broken sensor, not a clear lawn.
         let beyond = [f.range_m, f.rear_m]
             .iter()
             .any(|r| matches!(r, Sensed::Good(d) if *d > self.machine.reach_m * REACH_TOLERANCE));
-        if bad || beyond {
+        if !plausible(f) || beyond {
             return Err(Reason::SensorFault);
         }
         if f.unknown_reading == Flag::Set {
