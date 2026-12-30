@@ -1,3 +1,3 @@
 [workspace]
-members = ["crates/aegis-linalg", "crates/aegis-qp", "crates/aegis-cbf", "crates/aegis-envelopes", "crates/aegis-cli", "crates/aegis-ffi", "crates/aegis-mpc", "crates/aegis-geom", "crates/aegis-viz"]
+members = ["crates/aegis-linalg", "crates/aegis-qp", "crates/aegis-cbf", "crates/aegis-envelopes", "crates/aegis-cli", "crates/aegis-ffi", "crates/aegis-mpc", "crates/aegis-geom", "crates/aegis-viz", "crates/aegis-guard"]
 resolver = "2"
