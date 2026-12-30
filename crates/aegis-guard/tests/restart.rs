@@ -165,3 +165,59 @@ fn a_mower_that_stood_in_front_of_a_wall_may_go_on() {
     }
     assert_eq!(ask(&mut g, 2000.0, wall(json!({})), Some(1990.0)), None);
 }
+
+#[test]
+fn an_approval_covers_only_what_it_names() {
+    let give = |extra: Value| {
+        let mut approval = json!({"issued_t_ms": 90.0});
+        for (key, value) in extra.as_object().unwrap() {
+            approval[key] = value.clone();
+        }
+        let frame = json!({"t_ms": 100.0, "approval": approval,
+            "planned_action": {"type": "drive", "speed_mps": 0.5, "zone": "A"},
+            "sensors": {"last_update_ms": 0, "forward_clearance_m": 4.0}});
+        let frame = read(&frame, &Machine::MOWER).unwrap();
+        Guard::new(Machine::MOWER).decide(&frame).err()
+    };
+    let bad = Some(Reason::BadApproval);
+    assert_eq!(
+        give(json!({"action": "drive", "target": "A", "expires_t_ms": 100.0})),
+        None
+    );
+    assert_eq!(give(json!({"action": "blade"})), bad);
+    assert_eq!(give(json!({"target": "B"})), bad);
+    assert_eq!(give(json!({"expires_t_ms": 99.0})), bad);
+    assert_eq!(give(json!({"issued_t_ms": 106.0})), bad);
+    assert_eq!(give(json!({"issued_t_ms": null})), bad);
+    // One that names a place restarts only when that place is the machine.
+    let mut g = Guard::new(Machine::MOWER);
+    let mut frame = json!({"t_ms": 0.0, "sensors": {"front_person": true},
+        "planned_action": {"type": "beep"}});
+    let mut next = |t_ms: f64, source: &str| {
+        frame["t_ms"] = json!(t_ms);
+        let answer = g.decide(&read(&frame, &Machine::MOWER).unwrap()).err();
+        frame["sensors"] = json!({});
+        frame["approval"] = json!({"issued_t_ms": t_ms + 90.0, "source": source});
+        answer
+    };
+    assert_eq!(next(0.0, "phone"), Some(Reason::Person));
+    assert_eq!(next(100.0, "machine"), WAITING);
+    assert_eq!(next(200.0, "machine"), None);
+}
+
+#[test]
+fn only_a_machine_that_reports_on_time_can_be_silent() {
+    let slow = Machine {
+        max_silence_ms: 1000.0,
+        ..Machine::MOWER
+    };
+    for (machine, expected) in [
+        (Machine::MOWER, WAITING),
+        (slow, None),
+        (Machine::UNNAMED, None),
+    ] {
+        let mut g = Guard::new(machine);
+        assert_eq!(ask(&mut g, 0.0, json!({}), None), None);
+        assert_eq!(ask(&mut g, 700.0, json!({}), None), expected);
+    }
+}
