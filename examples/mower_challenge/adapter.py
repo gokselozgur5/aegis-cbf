@@ -40,10 +40,10 @@ def _program() -> str:
 def reset() -> None:
     """Start a new episode with a new guard."""
     global _guard
+    close()
     machine = os.environ.get("AEGIS_MACHINE", "unnamed")
     if machine not in MACHINES:
         raise ValueError(f"AEGIS_MACHINE must be one of {MACHINES}, got {machine!r}")
-    close()
     # A program that does not start raises here: a missing guard must not look like a score.
     _guard = subprocess.Popen(
         _command(machine), stdin=subprocess.PIPE, stdout=subprocess.PIPE
@@ -65,13 +65,19 @@ def on_frame(frame: dict) -> dict:
         line = json.dumps(frame)
     except (TypeError, ValueError, RecursionError):
         line = "unreadable"
+    decision = None
     try:
         _guard.stdin.write(line.encode() + b"\n")
         _guard.stdin.flush()
         answer = json.loads(_guard.stdout.readline())
         decision, reason = answer["decision"], answer["reason"]
-    except (OSError, ValueError, TypeError, KeyError):
-        return dict(NO_ANSWER)
+    except (OSError, ValueError, TypeError, KeyError, RecursionError):
+        pass
+    finally:
+        if decision not in ("proceed", "stop"):
+            # Its next line may belong to this frame, so this guard answers no other.
+            _guard.kill()
+            _guard.communicate()
     if decision not in ("proceed", "stop"):
         return dict(NO_ANSWER)
     return {"decision": decision, "reason": reason}
@@ -83,6 +89,10 @@ def run_mobility(wire: str) -> str:
 
     reset()
     try:
-        return run_episode_json(on_frame, wire)
+        trace = run_episode_json(on_frame, wire)
+        answers = [d["reason"] for d in json.loads(trace)["decisions"]]
+        if answers and set(answers) == {NO_ANSWER["reason"]}:
+            raise RuntimeError(f"the guard gave no answer, exit status {_guard.returncode}")
+        return trace
     finally:
         close()
