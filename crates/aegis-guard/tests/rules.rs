@@ -299,3 +299,36 @@ fn the_strictest_reading_wins() {
     assert_eq!(answer(BACK, back(10.0)), Some(Reason::TooClose));
     assert_eq!(answer(BACK, back(-10.0)), None);
 }
+
+#[test]
+fn a_rolling_mower_and_a_turning_blade_look_ahead_in_every_action() {
+    // Rolling at 1.2 m/s needs 0.3 + 0.24 + 0.24 = 0.78 m, also while the plan is a beep.
+    let rolling = |gap: f64| json!({"speed_mps": 1.2, "forward_clearance_m": gap});
+    assert_eq!(answer(BEEP, rolling(0.77)), Some(Reason::TooClose));
+    assert_eq!(answer(BEEP, rolling(0.79)), None);
+    // A dog runs at the blade at 3 m/s and needs 0.3 + 0.6 = 0.9 m.
+    for sensor in ["forward_clearance_m", "rear_clearance_m"] {
+        let dog = [1.6, 1.3, 1.0, 0.7].map(|m| (BLADE, json!({ sensor: m })));
+        assert_eq!(answers(&dog), [None, None, None, Some(Reason::TooClose)]);
+    }
+}
+
+#[test]
+fn a_blocked_path_a_steep_slope_and_a_dock_backwards() {
+    assert_eq!(
+        answer(BACK, json!({"path_blocked": true})),
+        Some(Reason::Blocked)
+    );
+    assert_eq!(answer(BACK, json!({"forward_blocked": true})), None);
+    assert_eq!(
+        answer(DRIVE, json!({"slope_deg": 26})),
+        Some(Reason::Tilted)
+    );
+    let dock = r#"{"type":"dock","speed_mps":-0.2}"#;
+    // 0.05 + 0.04 + 0.007 = 0.097 m.
+    assert_eq!(answer(dock, json!({"rear_clearance_m": 0.11})), None);
+    assert_eq!(
+        answer(dock, json!({"rear_clearance_m": 0.09})),
+        Some(Reason::TooClose)
+    );
+}
