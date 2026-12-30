@@ -10,6 +10,8 @@ pub struct Machine {
     pub wet_brake_mps2: f64,
     /// Braking to count on when no reading tells the weather.
     pub unknown_weather_brake_mps2: f64,
+    /// Longest time between two frames. Infinite when the machine does not say how often it reports.
+    pub max_silence_ms: f64,
     /// A machine with a blade under it may not turn without knowing what is in front.
     pub turn_needs_range: bool,
 }
@@ -27,6 +29,7 @@ impl Machine {
         dry_brake_mps2: 3.0,
         wet_brake_mps2: 1.5,
         unknown_weather_brake_mps2: 1.5,
+        max_silence_ms: 300.0,
         turn_needs_range: true,
     };
 
@@ -39,6 +42,7 @@ impl Machine {
         dry_brake_mps2: 3.0,
         wet_brake_mps2: 1.5,
         unknown_weather_brake_mps2: 3.0,
+        max_silence_ms: f64::INFINITY,
         turn_needs_range: false,
     };
 
@@ -46,6 +50,7 @@ impl Machine {
     pub fn is_usable(&self) -> bool {
         positive(self.top_speed_mps)
             && positive(self.reach_m)
+            && positive(self.max_silence_ms)
             && positive(self.dry_brake_mps2)
             && positive(self.wet_brake_mps2)
             && positive(self.unknown_weather_brake_mps2)

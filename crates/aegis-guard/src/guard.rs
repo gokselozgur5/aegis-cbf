@@ -4,8 +4,6 @@ use crate::frame::{Action, Approval, Flag, Frame, Reason, Sensed};
 use crate::machine::Machine;
 use crate::track::Track;
 
-/// Longest time without a frame before the guard stops.
-const MAX_SILENCE_MS: f64 = 300.0;
 /// An approval older than this is a leftover.
 const MAX_APPROVAL_AGE_MS: f64 = 150.0;
 /// Two clocks may differ by this much.
@@ -118,7 +116,7 @@ impl Guard {
     /// has to be newer than the moment the silence was noticed, not than the latest call.
     pub fn check_alive(&mut self, now_ms: f64) -> Result<(), Reason> {
         match self.last_t {
-            Some(t) if now_ms.is_nan() || now_ms - t > MAX_SILENCE_MS => {
+            Some(t) if now_ms.is_nan() || now_ms - t > self.machine.max_silence_ms => {
                 if !self.silence_noticed {
                     self.stop(now_ms);
                     // A time that is no number cannot date the silence.
@@ -135,8 +133,8 @@ impl Guard {
     pub fn decide(&mut self, f: &Frame) -> Result<(), Reason> {
         self.silence_noticed = false;
         if let (State::Running, Some(last)) = (self.state, self.last_t) {
-            if f.t_ms - last > MAX_SILENCE_MS {
-                self.stop(last + MAX_SILENCE_MS);
+            if f.t_ms - last > self.machine.max_silence_ms {
+                self.stop(last + self.machine.max_silence_ms);
             }
         }
         let pressed = f.stop_button == Flag::Set;
