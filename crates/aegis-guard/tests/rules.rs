@@ -325,10 +325,10 @@ fn a_blocked_path_a_steep_slope_and_a_dock_backwards() {
         Some(Reason::Tilted)
     );
     let dock = r#"{"type":"dock","speed_mps":-0.2}"#;
-    // 0.05 + 0.04 + 0.007 = 0.097 m.
-    assert_eq!(answer(dock, json!({"rear_clearance_m": 0.11})), None);
+    // 0.04 + 0.007 = 0.047 m, without a margin.
+    assert_eq!(answer(dock, json!({"rear_clearance_m": 0.05})), None);
     assert_eq!(
-        answer(dock, json!({"rear_clearance_m": 0.09})),
+        answer(dock, json!({"rear_clearance_m": 0.04})),
         Some(Reason::TooClose)
     );
 }
@@ -450,4 +450,47 @@ fn every_warning_the_reader_knows_is_heard() {
         );
         assert_eq!(answer(DRIVE, json!({ key: fine })), None, "{key}");
     }
+}
+
+#[test]
+fn the_mower_reaches_its_charger() {
+    let dock = r#"{"type":"dock","speed_mps":0.2}"#;
+    // It creeps in at 0.2 m/s and slows down for the last centimetres.
+    let steps = [
+        (0.12, 0.2),
+        (0.10, 0.2),
+        (0.08, 0.2),
+        (0.06, 0.2),
+        (0.04, 0.12),
+        (0.02, 0.03),
+    ];
+    let seen = steps.map(|(m, v)| {
+        let action = if v < 0.2 {
+            r#"{"type":"dock","speed_mps":0.03}"#
+        } else {
+            dock
+        };
+        (action, json!({"forward_clearance_m": m, "speed_mps": v}))
+    });
+    assert_eq!(answers(&seen), [None; 6]);
+    // At full creeping speed it needs 0.047 m.
+    assert_eq!(
+        answer(dock, json!({"forward_clearance_m": 0.04})),
+        Some(Reason::TooClose)
+    );
+}
+
+#[test]
+fn our_own_braking_is_nothing_that_approaches() {
+    // From 1.5 m/s the planner brakes for a wall. The range falls by the mean speed of a step,
+    // which is more than the speed at its end.
+    let steps = [(1.13, 1.48), (0.97, 1.35), (0.85, 1.06), (0.72, 0.74)];
+    let plan = r#"{"type":"drive","speed_mps":0.6}"#;
+    let seen = steps.map(|(m, v)| {
+        (
+            plan,
+            json!({"forward_clearance_m": m, "speed_mps": v, "last_update_ms": 48}),
+        )
+    });
+    assert_eq!(answers(&seen), [None; 4]);
 }
