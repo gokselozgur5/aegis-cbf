@@ -7,6 +7,8 @@ use crate::guard::{Closing, Guard};
 /// Rounding of a sensor at the end of its reach.
 pub(crate) const REACH_TOLERANCE: f64 = 1.05;
 const MAX_AGE_MS: f64 = 100.0;
+/// Driving this far while the range stays still means that the sensor is stuck.
+const FROZEN_TRAVEL_M: f64 = 0.5;
 const MAX_TILT_DEG: f64 = 25.0;
 const DOCK_MARGIN_M: f64 = 0.05;
 /// Above this speed a dock move keeps the normal margin.
@@ -99,6 +101,19 @@ impl Guard {
             _ if f.action == Action::Turn && !self.machine.turn_needs_range => f64::MAX,
             _ => return Some(Reason::NoRange),
         };
+        if v >= 0.0 {
+            if let Some(reason) = self.forward_objection(f, stop) {
+                return Some(reason);
+            }
+        }
+        // From an unknown side. While backing away, only something that follows us counts.
+        if let Sensed::Good(a) = f.approach_m {
+            if (v >= 0.0 || closing.approach > 0.0)
+                && !stop.before(a, closing.approach, braking::MARGIN_M)
+            {
+                return Some(Reason::TooClose);
+            }
+        }
         let near = match f.action {
             Action::Dock(_) if stop.speed <= DOCK_SPEED_MPS => DOCK_MARGIN_M,
             Action::Turn => TURN_MARGIN_M,
@@ -110,6 +125,20 @@ impl Guard {
             closing.ahead
         };
         (!stop.before(gap, runner, near)).then_some(Reason::TooClose)
+    }
+
+    /// What only matters when the machine does not move backwards.
+    fn forward_objection(&self, f: &Frame, stop: &Stopping) -> Option<Reason> {
+        if f.blocked == Flag::Set {
+            return Some(Reason::Blocked);
+        }
+        // The edge keeps the full margin, also while turning or docking.
+        if let Sensed::Good(d) = f.drop_m {
+            if d < braking::MARGIN_M || !stop.before(d, 0.0, braking::MARGIN_M) {
+                return Some(Reason::Drop);
+            }
+        }
+        (self.travelled_m >= FROZEN_TRAVEL_M).then_some(Reason::FrozenRange)
     }
 
     /// The age of the readings in seconds, if they can be used at all.
