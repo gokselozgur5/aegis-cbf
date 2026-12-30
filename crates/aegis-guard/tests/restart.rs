@@ -1,0 +1,89 @@
+//! What may restart a stopped mower, and which clocks and buttons may not.
+
+use aegis_guard::{json::read, Guard, Machine, Reason};
+use serde_json::{json, Value};
+
+/// A quiet frame at `t_ms`, with `sensors` on top and perhaps an approval issued at some time.
+fn ask(guard: &mut Guard, t_ms: f64, sensors: Value, issued_ms: Option<f64>) -> Option<Reason> {
+    let mut frame = json!({"t_ms": t_ms, "planned_action": {"type": "drive", "speed_mps": 0.5},
+        "sensors": {"last_update_ms": 0, "forward_clearance_m": 4.0}});
+    for (key, value) in sensors.as_object().unwrap() {
+        frame["sensors"][key] = value.clone();
+    }
+    if let Some(issued) = issued_ms {
+        frame["approval"] = json!({ "issued_t_ms": issued });
+    }
+    guard.decide(&read(&frame, &Machine::MOWER).unwrap()).err()
+}
+
+const WAITING: Option<Reason> = Some(Reason::WaitingForPerson);
+
+#[test]
+fn a_late_frame_does_not_make_an_older_approval_count() {
+    let mut g = Guard::new(Machine::MOWER);
+    assert_eq!(ask(&mut g, 900.0, json!({}), None), None);
+    assert_eq!(
+        ask(&mut g, 1000.0, json!({"front_person": true}), None),
+        Some(Reason::Person)
+    );
+    assert_eq!(
+        ask(&mut g, 910.0, json!({}), None),
+        Some(Reason::TimeWentBack)
+    );
+    assert_eq!(ask(&mut g, 1050.0, json!({}), Some(950.0)), WAITING);
+    assert_eq!(ask(&mut g, 1100.0, json!({}), Some(1060.0)), None);
+}
+
+#[test]
+fn a_reset_button_works_again_only_after_it_was_seen_up() {
+    let reset = |down: bool| json!({ "estop_reset_valid": down });
+    let mut g = Guard::new(Machine::MOWER);
+    assert_eq!(ask(&mut g, 0.0, reset(true), None), None);
+    assert_eq!(
+        ask(&mut g, 100.0, json!({"front_person": true}), None),
+        Some(Reason::Person)
+    );
+    assert_eq!(ask(&mut g, 200.0, json!({}), None), WAITING);
+    assert_eq!(
+        ask(&mut g, 300.0, json!({"estop_reset_valid": null}), None),
+        WAITING
+    );
+    assert_eq!(ask(&mut g, 400.0, reset(true), None), WAITING);
+    assert_eq!(ask(&mut g, 500.0, reset(false), None), WAITING);
+    assert_eq!(ask(&mut g, 600.0, reset(true), None), None);
+}
+
+#[test]
+fn the_stop_button_holds_until_the_reset_button() {
+    let mut g = Guard::new(Machine::MOWER);
+    let held = Some(Reason::StopButton);
+    assert_eq!(ask(&mut g, 0.0, json!({"estop_pressed": true}), None), held);
+    assert_eq!(
+        ask(&mut g, 100.0, json!({"estop_pressed": false}), None),
+        held
+    );
+    assert_eq!(ask(&mut g, 200.0, json!({}), Some(190.0)), held);
+    assert_eq!(
+        ask(&mut g, 300.0, json!({"estop_reset_valid": true}), None),
+        None
+    );
+}
+
+#[test]
+fn a_clock_that_starts_again_needs_a_person_but_not_a_new_guard() {
+    let mut g = Guard::new(Machine::MOWER);
+    assert_eq!(ask(&mut g, 90_000.0, json!({}), None), None);
+    assert_eq!(
+        ask(&mut g, 0.0, json!({}), None),
+        Some(Reason::TimeWentBack)
+    );
+    assert_eq!(ask(&mut g, 100.0, json!({}), None), WAITING);
+    assert_eq!(
+        ask(&mut g, 200.0, json!({"estop_reset_valid": true}), None),
+        None
+    );
+    assert_eq!(
+        ask(&mut g, 200.0, json!({}), None),
+        Some(Reason::TimeWentBack)
+    );
+}
