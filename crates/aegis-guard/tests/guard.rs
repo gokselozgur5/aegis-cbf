@@ -172,3 +172,66 @@ fn slowing_down_does_not_make_a_still_gate_approach() {
     // 0.3 + 0.12 + 0.06 = 0.48 m; frame 7 reads 0.48, frame 8 reads 0.42.
     assert!(first_stop((0..9).map(at)).is_some_and(|i| i >= 7));
 }
+
+#[test]
+fn the_approval_that_started_a_run_may_stay_attached_but_starts_no_second_run() {
+    let mut g = Guard::new(Machine::MOWER);
+    let approval = r#","approval":{"issued_t_ms":305,"action":"drive"}"#;
+    assert!(g.decide(&drive(0, "")).is_ok());
+    assert!(g.check_alive(301.0).is_err());
+    for t in [310, 400, 500, 600] {
+        assert_eq!(g.decide(&drive(t, approval)), Ok(()), "{t}");
+    }
+    assert!(g.check_alive(901.0).is_err());
+    assert!(g.decide(&drive(910, approval)).is_err());
+    assert!(Guard::new(Machine::MOWER)
+        .decide(&drive(600, approval))
+        .is_err());
+}
+
+#[test]
+fn the_braking_rule_holds_at_any_speed() {
+    for brake in [1.5, 3.0, 7.0] {
+        for d in (0..20_000).step_by(37) {
+            for v in 1..400 {
+                let (gap, v) = (f64::from(d) / 100.0, f64::from(v) / 10.0);
+                let need = MARGIN_M + v * REACTION_S + v * v / (2.0 * brake);
+                if (need - gap).abs() > 1e-6 {
+                    assert_eq!(
+                        permits(v, gap, 0.0, brake, MARGIN_M),
+                        need < gap,
+                        "{v} {gap} {brake}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn an_unreadable_frame_waits_for_a_person() {
+    let mut g = Guard::new(Machine::MOWER);
+    assert!(g.decide(&drive(0, "")).is_ok());
+    assert_eq!(g.unreadable(), Reason::Unreadable);
+    assert_eq!(g.decide(&drive(100, "")), Err(Reason::WaitingForPerson));
+}
+
+#[test]
+fn each_machine_stops_from_its_own_speed_and_reach() {
+    let frame = frame(
+        0,
+        r#""forward_clearance_m":40.0"#,
+        r#""type":"drive","speed_mps":12.0"#,
+    );
+    let value = serde_json::from_str(&frame).unwrap();
+    let decide =
+        |machine: Machine| Guard::new(machine).decide(&read_json(&value, &machine).unwrap());
+    // 0.3 + 12 * 0.2 + 144 / 6 = 26.7 m on dry ground, 50.7 m with half the braking.
+    assert_eq!(decide(Machine::UNNAMED), Ok(()));
+    let weak = Machine {
+        dry_brake_mps2: 1.5,
+        ..Machine::UNNAMED
+    };
+    assert_eq!(decide(weak), Err(Reason::TooClose));
+    assert_eq!(decide(Machine::MOWER), Err(Reason::SensorFault));
+}
