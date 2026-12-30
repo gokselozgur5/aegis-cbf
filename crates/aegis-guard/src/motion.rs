@@ -85,18 +85,15 @@ impl Guard {
             Sensed::Absent => self.machine.unknown_weather_brake_mps2,
             _ => self.machine.wet_brake_mps2,
         };
-        let slope = match f.slope_deg {
-            Sensed::Good(s) if backwards => s,
-            Sensed::Good(s) => -s,
+        let downhill_deg = match (f.slope_deg, f.tilt_deg) {
+            (Sensed::Good(s), _) if backwards => s,
+            (Sensed::Good(s), _) => -s,
+            // The tilt does not say which way is down, so it counts against us.
+            (_, Sensed::Good(t)) => t.abs(),
             _ => 0.0,
         };
         // A slope down in the direction of travel takes braking away. The angle is at least its sine.
-        let down = if slope > 0.0 {
-            G * slope * core::f64::consts::PI / 180.0
-        } else {
-            0.0
-        };
-        brake - down
+        brake - G * downhill_deg.max(0.0) * core::f64::consts::PI / 180.0
     }
 
     /// What speaks against driving forwards, turning or docking.
