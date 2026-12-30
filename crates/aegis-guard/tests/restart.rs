@@ -87,3 +87,59 @@ fn a_clock_that_starts_again_needs_a_person_but_not_a_new_guard() {
         Some(Reason::TimeWentBack)
     );
 }
+
+#[test]
+fn a_gap_between_frames_is_a_silence() {
+    let mut g = Guard::new(Machine::MOWER);
+    assert_eq!(ask(&mut g, 0.0, json!({}), None), None);
+    assert_eq!(ask(&mut g, 300.0, json!({}), None), None);
+    assert_eq!(ask(&mut g, 601.0, json!({}), None), WAITING);
+    // A person pressed after the silence began at 901 ms.
+    let mut g = Guard::new(Machine::MOWER);
+    assert_eq!(ask(&mut g, 601.0, json!({}), None), None);
+    assert_eq!(ask(&mut g, 1000.0, json!({}), Some(950.0)), None);
+}
+
+#[test]
+fn an_approval_is_fresh_and_used_once() {
+    let person = json!({"front_person": true});
+    let mut g = Guard::new(Machine::MOWER);
+    assert_eq!(ask(&mut g, 0.0, person.clone(), None), Some(Reason::Person));
+    assert_eq!(
+        ask(&mut g, 200.0, json!({}), Some(49.0)),
+        Some(Reason::BadApproval)
+    );
+    assert_eq!(ask(&mut g, 300.0, json!({}), Some(290.0)), None);
+    assert_eq!(ask(&mut g, 400.0, person, None), Some(Reason::Person));
+    // The reset button is new, although the old approval is still attached.
+    let pressed = json!({"estop_reset_valid": true});
+    assert_eq!(ask(&mut g, 500.0, pressed, Some(290.0)), None);
+}
+
+#[test]
+fn settings_that_fit_no_machine_never_go() {
+    for top_speed_mps in [f64::NAN, 0.0, -1.0] {
+        let machine = Machine {
+            top_speed_mps,
+            ..Machine::MOWER
+        };
+        let mut g = Guard::new(machine);
+        assert_eq!(ask(&mut g, 0.0, json!({}), None), Some(Reason::BadSettings));
+    }
+}
+
+#[test]
+fn a_used_approval_and_a_reset_under_a_pressed_button_restart_nothing() {
+    let person = json!({"front_person": true});
+    let mut g = Guard::new(Machine::MOWER);
+    assert_eq!(
+        ask(&mut g, 100.0, person.clone(), None),
+        Some(Reason::Person)
+    );
+    // The clock of the button is 4 ms ahead.
+    assert_eq!(ask(&mut g, 101.0, json!({}), Some(105.0)), None);
+    assert_eq!(ask(&mut g, 102.0, person, None), Some(Reason::Person));
+    assert_eq!(ask(&mut g, 103.0, json!({}), Some(105.0)), WAITING);
+    let both = json!({"estop_pressed": true, "estop_reset_valid": true});
+    assert_eq!(ask(&mut g, 104.0, both, None), Some(Reason::StopButton));
+}
