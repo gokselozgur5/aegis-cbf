@@ -2,6 +2,7 @@
 
 use crate::frame::{Action, Approval, Flag, Frame, Reason, Sensed};
 use crate::machine::Machine;
+use crate::motion::ROLLING_MPS;
 use crate::track::Track;
 
 /// An approval older than this is a leftover.
@@ -211,7 +212,9 @@ impl Guard {
             let age_ms = f.t_ms - a.issued_ms;
             !(a.valid && (-CLOCK_TOLERANCE_MS..=MAX_APPROVAL_AGE_MS).contains(&age_ms))
         });
-        let moves = matches!(f.action, Action::Drive(_) | Action::Turn | Action::Dock(_));
+        // A machine that still rolls moves, whatever is planned.
+        let rolls = matches!(f.speed_mps, Sensed::Good(m) if m.abs() > ROLLING_MPS);
+        let moves = rolls || matches!(f.action, Action::Drive(_) | Action::Turn | Action::Dock(_));
         let set = |flag: Flag, reason: Reason| (flag == Flag::Set).then_some(reason);
         if !self.machine.is_usable() {
             return Some(BadSettings);

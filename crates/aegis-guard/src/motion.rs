@@ -17,8 +17,8 @@ const TURN_MARGIN_M: f64 = 0.1;
 const SIDE_GAP_M: f64 = 0.3;
 /// Sensor noise on a measured speed that sits at the limit.
 const MEASURED_TOLERANCE: f64 = 1.05;
-/// A measured speed against the plan counts from here on.
-const ROLLING_MPS: f64 = 0.1;
+/// A measured speed that is not planned counts from here on.
+pub(crate) const ROLLING_MPS: f64 = 0.1;
 const G: f64 = 9.81;
 
 /// How the machine can stop in this frame.
