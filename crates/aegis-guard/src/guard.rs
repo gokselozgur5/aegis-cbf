@@ -35,6 +35,8 @@ pub struct Guard {
     pub(crate) blade_on: bool,
     reset_was_set: bool,
     last_t: Option<f64>,
+    /// A silence has been noticed and nothing has arrived since.
+    silence_noticed: bool,
     ahead: Track,
     behind: Track,
     approach: Track,
@@ -58,6 +60,7 @@ impl Guard {
             blade_on: false,
             reset_was_set: false,
             last_t: None,
+            silence_noticed: false,
             ahead: Track::NEW,
             behind: Track::NEW,
             approach: Track::NEW,
@@ -68,6 +71,7 @@ impl Guard {
 
     /// Stops for a frame that could not be read.
     pub fn unreadable(&mut self) -> Reason {
+        self.silence_noticed = false;
         self.stop(self.last_t.unwrap_or(f64::NEG_INFINITY));
         if self.state == State::StopButton {
             return Reason::StopButton;
@@ -75,11 +79,16 @@ impl Guard {
         Reason::Unreadable
     }
 
-    /// Call from a timer that does not depend on the planner. Silence is a stop.
+    /// Call from a timer that does not depend on the planner. Silence is a stop. An approval
+    /// has to be newer than the moment the silence was noticed, not than the latest call.
     pub fn check_alive(&mut self, now_ms: f64) -> Result<(), Reason> {
         match self.last_t {
             Some(t) if now_ms.is_nan() || now_ms - t > MAX_SILENCE_MS => {
-                self.stop(now_ms);
+                if !self.silence_noticed {
+                    self.stop(now_ms);
+                    // A time that is no number cannot date the silence.
+                    self.silence_noticed = !now_ms.is_nan();
+                }
                 Err(Reason::Silence)
             }
             _ => Ok(()),
@@ -88,6 +97,7 @@ impl Guard {
 
     /// Answers one frame. After a stop, only a person at the machine restarts it.
     pub fn decide(&mut self, f: &Frame) -> Result<(), Reason> {
+        self.silence_noticed = false;
         let pressed = f.stop_button == Flag::Set;
         let reset_now = f.reset == Flag::Set && !self.reset_was_set && !pressed;
         self.reset_was_set = f.reset == Flag::Set;
