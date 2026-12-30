@@ -219,12 +219,13 @@ fn unsupported_manifest_syntax_is_detected() {
 
 #[test]
 fn real_crate_roots_respect_the_policy() {
-    const CRATES: [&str; 9] = [
+    const CRATES: [&str; 10] = [
         "aegis-cbf",
         "aegis-cli",
         "aegis-envelopes",
         "aegis-ffi",
         "aegis-geom",
+        "aegis-guard",
         "aegis-linalg",
         "aegis-mpc",
         "aegis-qp",
