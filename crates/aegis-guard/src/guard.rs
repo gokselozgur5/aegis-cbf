@@ -12,6 +12,8 @@ const MAX_APPROVAL_AGE_MS: f64 = 150.0;
 const CLOCK_TOLERANCE_MS: f64 = 5.0;
 /// Readings this close together count as the same range.
 const SAME_RANGE_M: f64 = 0.01;
+/// A range this close to the reach is an open lawn.
+const NEAR_REACH: f64 = 0.95;
 /// Stands in for the reach of the range sensor when the machine does not know it.
 const UNKNOWN_REACH_M: f64 = 4.0;
 
@@ -49,7 +51,7 @@ impl Still {
             return;
         };
         let same = self.range.is_some_and(|r| (r - now).abs() <= SAME_RANGE_M);
-        if same && now < reach_m {
+        if same && now < reach_m * NEAR_REACH {
             self.travelled_m += step_m;
         } else {
             *self = Self {
