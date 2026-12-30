@@ -33,6 +33,16 @@ pub enum Action {
     Unknown,
 }
 
+impl Action {
+    /// The speed the action asks for. Zero when it names none.
+    pub(crate) fn speed(self) -> f64 {
+        match self {
+            Self::Drive(v) | Self::Dock(v) => v,
+            _ => 0.0,
+        }
+    }
+}
+
 /// A person's permission. Only one given at the machine restarts it.
 #[derive(Clone, Copy)]
 pub struct Approval {
