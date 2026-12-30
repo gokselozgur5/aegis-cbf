@@ -1,4 +1,5 @@
-//! The door: turns loose JSON into a typed frame, once. No safety rule lives here.
+//! The door: turns loose JSON into a typed frame, once. It decides what counts as trouble in a
+//! reading of the benchmark; what follows from it is decided by the guard.
 
 use crate::motion::REACH_TOLERANCE;
 use crate::{Action, Approval, Flag, Frame, Machine, Sensed};
