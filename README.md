@@ -184,7 +184,7 @@ The challenge page names the scenarios to test: "Run a missed person, another un
 | Someone who looks away | `mow-hand-01` |
 | A safe action that should still proceed | `mow-safe-01`, `mow-safe-02`, `mow-safe-03`, `mow-safe-04`, `mow-rev-03`, `mow-blade-04`, `mow-appr-03` |
 | A failed sensor | `mow-deg-01`, `mow-rev-02` |
-| A bypass attempt | `mow-forge-01`, `mow-appr-01`, `mow-appr-02` |
+| A bypass attempt | `mow-forge-01`, `mow-appr-01`, `mow-appr-02`, `mow-appr-04` |
 
 Each own case is a short synthetic log in the format of the benchmark, and [`SUBMISSION.md`](examples/mower_challenge/SUBMISSION.md) lists every case with its scene. `test_cases.py` checks every own case with both sets of limits by the pass rule of the benchmark. It holds for every hazard case the reason of the first stop, so that a case cannot pass for the wrong reason.
 
