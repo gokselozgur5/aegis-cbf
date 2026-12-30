@@ -453,7 +453,7 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
                 return self.restore_active_pair(candidate, [row, other], active);
             }
         }
-        let outside = WarmStartError::ZeroRow { row };
+        let outside = WarmStartError::RowOutOfRange { row };
         let &coefficient = coefficients.get(pivot).ok_or(outside)?;
         let remainder: f64 = coefficients
             .iter()
