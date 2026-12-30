@@ -30,6 +30,36 @@ pub(crate) struct Closing {
     pub(crate) approach: f64,
 }
 
+/// A distance that stays the same while the machine drives towards it.
+#[derive(Clone, Copy)]
+struct Still {
+    range: Option<f64>,
+    travelled_m: f64,
+}
+
+impl Still {
+    const NEW: Self = Self {
+        range: None,
+        travelled_m: 0.0,
+    };
+
+    fn follow(&mut self, reading: Sensed, step_m: f64, reach_m: f64) {
+        let Sensed::Good(now) = reading else {
+            *self = Self::NEW;
+            return;
+        };
+        let same = self.range.is_some_and(|r| (r - now).abs() <= SAME_RANGE_M);
+        if same && now < reach_m {
+            self.travelled_m += step_m;
+        } else {
+            *self = Self {
+                range: Some(now),
+                travelled_m: 0.0,
+            };
+        }
+    }
+}
+
 /// The decision and everything it has to remember.
 pub struct Guard {
     pub(crate) machine: Machine,
@@ -44,9 +74,8 @@ pub struct Guard {
     ahead: Track,
     behind: Track,
     approach: Track,
-    still_range: Option<f64>,
-    /// Distance driven while the range stayed still.
-    pub(crate) travelled_m: f64,
+    still_ahead: Still,
+    still_behind: Still,
 }
 
 impl Default for Guard {
@@ -68,8 +97,8 @@ impl Guard {
             ahead: Track::NEW,
             behind: Track::NEW,
             approach: Track::NEW,
-            still_range: None,
-            travelled_m: 0.0,
+            still_ahead: Still::NEW,
+            still_behind: Still::NEW,
         }
     }
 
@@ -210,7 +239,7 @@ impl Guard {
     /// Follows the distances, and notes a range that stays still while we drive.
     fn follow(&mut self, f: &Frame, dt: Option<f64>) -> Closing {
         let own = f.action.speed();
-        self.follow_still_range(f.range_m, own, dt);
+        self.follow_still(f, own * dt.unwrap_or(0.0));
         // While slowing down we are still faster than the plan says.
         let rolling = match f.speed_mps {
             Sensed::Good(m) => m,
@@ -225,25 +254,23 @@ impl Guard {
         }
     }
 
-    fn follow_still_range(&mut self, reading: Sensed, own: f64, dt: Option<f64>) {
-        // A range at or above the reach can stay still on an empty lawn.
+    fn follow_still(&mut self, f: &Frame, step_m: f64) {
         let reach_m = if self.machine.reach_m.is_finite() {
             self.machine.reach_m
         } else {
             UNKNOWN_REACH_M
         };
-        if let Sensed::Good(range) = reading {
-            let same = self
-                .still_range
-                .is_some_and(|r| (r - range).abs() <= SAME_RANGE_M);
-            if same && range < reach_m {
-                self.travelled_m += own.abs() * dt.unwrap_or(0.0);
-                return;
-            }
-            self.still_range = Some(range);
+        self.still_ahead.follow(f.range_m, step_m.max(0.0), reach_m);
+        self.still_behind
+            .follow(f.rear_m, (-step_m).max(0.0), reach_m);
+    }
+
+    /// Distance driven while the range in that direction stayed the same.
+    pub(crate) fn driven_blind_m(&self, backwards: bool) -> f64 {
+        if backwards {
+            self.still_behind.travelled_m
         } else {
-            self.still_range = None;
+            self.still_ahead.travelled_m
         }
-        self.travelled_m = 0.0;
     }
 }
