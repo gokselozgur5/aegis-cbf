@@ -217,9 +217,10 @@ impl Guard {
             Sensed::Good(a) if a <= MAX_AGE_MS => a / 1000.0,
             _ => return Err(Reason::OldReading),
         };
-        match f.tilt_deg {
-            Sensed::Good(t) if t.abs() > MAX_TILT_DEG => Err(Reason::Tilted),
-            _ => Ok(age_s),
+        let steep = |r: Sensed| matches!(r, Sensed::Good(deg) if deg.abs() > MAX_TILT_DEG);
+        if steep(f.tilt_deg) || steep(f.slope_deg) {
+            return Err(Reason::Tilted);
         }
+        Ok(age_s)
     }
 }
