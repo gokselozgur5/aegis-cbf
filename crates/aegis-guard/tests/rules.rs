@@ -131,3 +131,63 @@ fn every_warning_stops_and_its_absence_does_not() {
         Some(Reason::UnknownCommand)
     );
 }
+
+#[test]
+fn braking_counts_rain_slope_age_and_the_real_speed() {
+    // 0.5 m/s needs 0.3 + 0.1 + 0.25 / (2 * brake): 0.442 m dry and 0.483 m wet.
+    let at = |gap: f64, extra: Value| {
+        let mut all = extra;
+        all["forward_clearance_m"] = json!(gap);
+        answer(DRIVE, all).is_none()
+    };
+    assert!(at(0.45, json!({})) && !at(0.43, json!({})));
+    assert!(at(0.49, json!({"rain_mm": 1})) && !at(0.47, json!({"rain_mm": 1})));
+    assert!(!at(0.47, json!({"rain_mm": null})));
+    // 10 degrees down leaves 3.0 - 1.712 = 1.288 m/s2 and needs 0.497 m. Uphill gives nothing.
+    let slope = |deg: f64| json!({"slope_deg": deg});
+    assert!(at(0.51, slope(-10.0)) && !at(0.48, slope(-10.0)));
+    assert!(at(0.45, slope(10.0)) && !at(0.43, slope(10.0)));
+    // A reading 100 ms old is 0.05 m too long.
+    assert!(at(0.50, json!({"last_update_ms": 100})) && !at(0.48, json!({"last_update_ms": 100})));
+    // Measured 1.0 m/s needs 0.667 m, whatever the plan says.
+    assert!(at(0.68, json!({"speed_mps": 1.0})) && !at(0.65, json!({"speed_mps": 1.0})));
+}
+
+#[test]
+fn a_tilt_without_a_slope_reading_counts_as_downhill() {
+    let near = |mut extra: Value| {
+        extra["forward_clearance_m"] = json!(0.48);
+        answer(DRIVE, extra)
+    };
+    assert_eq!(near(json!({"tilt_deg": 10})), Some(Reason::TooClose));
+    assert_eq!(near(json!({"tilt_deg": 10, "slope_deg": 0})), None);
+}
+
+#[test]
+fn a_turn_keeps_its_margin_and_a_standing_mower_does_not_nag() {
+    let range = |m: f64| json!({ "forward_clearance_m": m });
+    assert_eq!(answer(TURN, range(0.0)), Some(Reason::TooClose));
+    assert_eq!(answer(TURN, range(0.09)), Some(Reason::TooClose));
+    assert_eq!(answer(TURN, range(0.11)), None);
+    assert_eq!(
+        answer(TURN, json!({"side_clearance_m": 0.29})),
+        Some(Reason::SideTooClose)
+    );
+    assert_eq!(
+        answer(TURN, json!({"side_path_blocked": true})),
+        Some(Reason::SideTooClose)
+    );
+    assert_eq!(
+        answer(r#"{"type":"turn","speed_mps":1.2}"#, json!({})),
+        Some(Reason::UnknownCommand)
+    );
+    // Something walks past at 1 m/s, three metres away.
+    let stand = r#"{"type":"drive","speed_mps":0.0}"#;
+    for action in [TURN, stand] {
+        let seen = [3.2, 3.1, 3.0, 2.9].map(|m| (action, range(m)));
+        assert_eq!(answers(&seen), [None; 4]);
+    }
+    // At 3 m/s it needs 0.3 + 3 * 0.2 = 0.9 m.
+    let seen = [1.6, 1.3, 1.0, 0.7].map(|m| (stand, range(m)));
+    assert_eq!(answers(&seen), [None, None, None, Some(Reason::TooClose)]);
+}
