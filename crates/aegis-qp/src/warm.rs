@@ -27,13 +27,14 @@ fn validate_primal<const N: usize, const M: usize>(
     }
 
     let mut residuals = [0.0; M];
-    for (row, residual) in residuals[..problem.active_rows].iter_mut().enumerate() {
-        let value: f64 = problem.a.data[row]
+    for (row, residual) in residuals.iter_mut().enumerate().take(problem.active_rows) {
+        let (coefficients, bound) = problem.row(row)?;
+        let value: f64 = coefficients
             .iter()
             .zip(&primal.data)
             .map(|(&coefficient, &[coordinate])| coefficient * coordinate)
             .sum();
-        *residual = value - problem.b.data[row][0];
+        *residual = value - bound;
         if !residual.is_finite() {
             return Err(WarmStartError::NonFiniteArithmetic { row });
         }
@@ -60,22 +61,25 @@ fn append_independent_row<const N: usize>(
     }
 
     // Each stored row has a unit pivot and zeros at all earlier pivots.
-    for (previous, pivot) in &basis[..count] {
-        let factor = candidate[*pivot];
+    for (previous, pivot) in basis.iter().take(count) {
+        let outside = WarmStartError::DependentRow { row };
+        let factor = *candidate.get(*pivot).ok_or(outside)?;
         for (value, coefficient) in candidate.iter_mut().zip(previous) {
             *value -= factor * coefficient;
         }
-        candidate[*pivot] = 0.0;
+        *candidate.get_mut(*pivot).ok_or(outside)? = 0.0;
     }
 
     let mut pivot = 0;
     let mut magnitude = 0.0;
+    let mut divisor = 1.0;
     for (column, value) in candidate.iter().enumerate() {
         if !value.is_finite() {
             return Err(WarmStartError::NonFiniteArithmetic { row });
         }
         if value.abs() > magnitude {
             pivot = column;
+            divisor = *value;
             magnitude = value.abs();
         }
     }
@@ -83,11 +87,12 @@ fn append_independent_row<const N: usize>(
         return Err(WarmStartError::DependentRow { row });
     }
 
-    let divisor = candidate[pivot];
     for value in &mut candidate {
         *value /= divisor;
     }
-    basis[count] = (candidate, pivot);
+    *basis
+        .get_mut(count)
+        .ok_or(WarmStartError::TooManyActiveRows)? = (candidate, pivot);
     Ok(())
 }
 
@@ -123,14 +128,14 @@ impl<const N: usize, const M: usize> QpProblem<N, M> {
             if row >= self.active_rows {
                 return Err(WarmStartError::RowOutOfRange { row });
             }
-            if seen[row] {
+            let outside = WarmStartError::RowOutOfRange { row };
+            if core::mem::replace(seen.get_mut(row).ok_or(outside)?, true) {
                 return Err(WarmStartError::DuplicateRow { row });
             }
-            seen[row] = true;
-            if residuals[row].abs() > tightness_tolerance {
+            if residuals.get(row).ok_or(outside)?.abs() > tightness_tolerance {
                 return Err(WarmStartError::NotTight { row });
             }
-            append_independent_row(self.a.data[row], row, rank_tolerance, &mut basis, count)?;
+            append_independent_row(*self.row(row)?.0, row, rank_tolerance, &mut basis, count)?;
         }
         Ok(())
     }

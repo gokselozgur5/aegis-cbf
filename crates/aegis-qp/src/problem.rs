@@ -1,3 +1,4 @@
+use crate::WarmStartError;
 use aegis_linalg::{AegisError, ColVec, Mat};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -22,6 +23,15 @@ impl<const N: usize, const M: usize> QpProblem<N, M> {
             return Err(AegisError::NonFiniteInput);
         }
         Ok(())
+    }
+
+    /// Coefficients and bound of one row. An index outside the storage is an
+    /// error for the caller to return, never a panic.
+    pub(crate) fn row(&self, row: usize) -> Result<(&[f64; N], f64), WarmStartError> {
+        match (self.a.data.get(row), self.b.data.get(row)) {
+            (Some(coefficients), Some(&[bound])) => Ok((coefficients, bound)),
+            _ => Err(WarmStartError::RowOutOfRange { row }),
+        }
     }
 }
 
