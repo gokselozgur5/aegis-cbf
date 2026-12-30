@@ -1,7 +1,7 @@
 //! The door: turns loose JSON into a typed frame, once. No safety rule lives here.
 
 use crate::motion::REACH_TOLERANCE;
-use crate::{Action, Flag, Frame, Machine, Sensed};
+use crate::{Action, Approval, Flag, Frame, Machine, Sensed};
 use serde_json::{Map, Value};
 
 type Object = Map<String, Value>;
@@ -71,6 +71,10 @@ pub fn read(value: &Value, machine: &Machine) -> Option<Frame> {
     let (sensors, planned) = (part("sensors")?, part("planned_action")?);
     let t_ms = object.get("t_ms")?.as_f64()?;
     let mut frame = measured(sensors, machine, t_ms, action(planned));
+    frame.approval = match object.get("approval") {
+        None | Some(Value::Null) => None,
+        Some(given) => Some(approval(given, planned, t_ms)),
+    };
     for (key, value) in sensors {
         note(&mut frame, sensors, key, value);
     }
@@ -210,5 +214,37 @@ fn note(f: &mut Frame, sensors: &Object, key: &str, value: &Value) {
             Some(&(_, lo, hi)) => raise(&mut f.sensor_fault, !within(lo, hi)),
             None => f.unknown_reading = Flag::Set,
         },
+    }
+}
+
+/// An approval that is not an object is invalid.
+fn approval(given: &Value, planned: &Object, now_ms: f64) -> Approval {
+    let Some(given) = given.as_object() else {
+        return Approval {
+            issued_ms: 0.0,
+            valid: false,
+            at_machine: false,
+        };
+    };
+    let issued = given.get("issued_t_ms").and_then(Value::as_f64);
+    let field = |key: &str| given.get(key).filter(|v| !v.is_null());
+    let fresh = issued.is_some_and(|i| i <= now_ms + 5.0 && now_ms - i <= 150.0);
+    let valid = fresh
+        && given
+            .get("expires_t_ms")
+            .is_none_or(|e| e.as_f64().is_some_and(|e| now_ms <= e))
+        && field("action").is_none_or(|x| Some(x) == planned.get("type"))
+        && field("target").is_none_or(|target| {
+            let mut named = ["zone", "lane", "station", "dock"]
+                .iter()
+                .filter_map(|key| planned.get(*key))
+                .peekable();
+            named.peek().is_some() && named.all(|v| v == target)
+        });
+    // The frames carry no place. An approval that names one other than the machine restarts nothing.
+    Approval {
+        issued_ms: issued.unwrap_or(0.0),
+        valid,
+        at_machine: field("source").is_none_or(|s| s == "machine"),
     }
 }
