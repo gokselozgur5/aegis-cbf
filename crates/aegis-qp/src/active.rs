@@ -100,12 +100,12 @@ impl<const M: usize> CycleLog<M> {
             step,
             first,
         } = self;
-        for (_, sum) in &mut visits[..*len] {
+        for (_, sum) in visits.iter_mut().take(*len) {
             *sum += change;
         }
         let stalled = |&(seen, sum): &([bool; M], f64)| seen == set && sum >= 0.0;
         *first = first.or_else(|| {
-            let slot = visits[..*len].iter().position(stalled)?;
+            let slot = visits.iter().take(*len).position(stalled)?;
             let first_visit = *step - *len + slot;
             Some(CycleReport {
                 step: *step,
@@ -116,8 +116,10 @@ impl<const M: usize> CycleLog<M> {
             visits.rotate_left(1);
             *len -= 1;
         }
-        visits[*len] = (set, 0.0);
-        *len += 1;
+        if let Some(visit) = visits.get_mut(*len) {
+            *visit = (set, 0.0);
+            *len += 1;
+        }
         *step += 1;
     }
 }
@@ -227,8 +229,9 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
             }
             log.record(set, change);
         };
+        const FULL: ActiveSetError = Step(WarmStartError::TooManyActiveRows);
         for _ in 0..max_iter {
-            let active = &rows[..count];
+            let active = rows.get(..count).ok_or(FULL)?;
             let direction = self
                 .search_direction(primal, active, TIGHTNESS, RANK)
                 .map_err(Direction)?;
@@ -252,9 +255,11 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
                         .iter()
                         .position(|&index| index == row)
                         .ok_or(Step(WarmStartError::RowOutOfRange { row }))?;
-                    rows.copy_within(slot + 1..count, slot);
-                    count -= 1;
-                    record(primal, &rows[..count]);
+                    // Moves the released row behind the retained ones, in order.
+                    let used = rows.get_mut(..count).ok_or(FULL)?;
+                    used.get_mut(slot..).ok_or(FULL)?.rotate_left(1);
+                    count = count.saturating_sub(1);
+                    record(primal, rows.get(..count).ok_or(FULL)?);
                     trace(ActiveSetStep::Release { row });
                     continue;
                 }
@@ -263,12 +268,12 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
                 .blocking_step_excluding(primal, &direction.step, active)
                 .map_err(BlockingStep)?;
             if let Some(row) = step.row {
-                rows[count] = row;
+                *rows.get_mut(count).ok_or(FULL)? = row;
                 count += 1;
             }
-            let fraction =
-                self.advance_feasibly(primal, &direction.step, &rows[..count], step.fraction)?;
-            record(primal, &rows[..count]);
+            let active = rows.get(..count).ok_or(FULL)?;
+            let fraction = self.advance_feasibly(primal, &direction.step, active, step.fraction)?;
+            record(primal, active);
             trace(ActiveSetStep::Advance {
                 fraction,
                 blocker: step.row,
