@@ -200,7 +200,8 @@ impl Guard {
         let dt = self.last_t.map(|t| (f.t_ms - t) / 1000.0);
         let backwards = !f.t_ms.is_finite() || dt.is_some_and(|d| d <= 0.0);
         if f.t_ms.is_finite() {
-            // Also a clock that started again. The stop below then needs the reset button.
+            // Also a clock that started again. Approvals of the old clock restart nothing, and
+            // the reset button always works.
             self.last_t = Some(f.t_ms);
         }
         let closing = self.follow(f, dt.filter(|_| !backwards));
