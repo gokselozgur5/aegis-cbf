@@ -12,8 +12,8 @@ const FROZEN_TRAVEL_M: f64 = 0.5;
 const MAX_TILT_DEG: f64 = 25.0;
 /// A dock is there to be touched. Slowly, and still able to stop in front of it.
 const DOCK_MARGIN_M: f64 = 0.0;
-/// Above this speed a dock move keeps the normal margin.
-const DOCK_SPEED_MPS: f64 = 0.3;
+/// Above this speed a dock move and a turn keep the normal margin.
+const SLOW_MPS: f64 = 0.3;
 const TURN_MARGIN_M: f64 = 0.1;
 const SIDE_GAP_M: f64 = 0.3;
 /// Sensor noise on a measured speed that sits at the limit.
@@ -34,14 +34,6 @@ impl Stopping {
         // The reading is `age_s` old: both sides have moved since.
         let now = gap_m - (self.speed + runner_mps) * self.age_s;
         braking::permits(self.speed, now, runner_mps, self.brake_mps2, margin_m)
-    }
-}
-
-/// A slow dock move may come closer than any other drive.
-fn drive_margin_m(f: &Frame, stop: &Stopping) -> f64 {
-    match f.action {
-        Action::Dock(_) if stop.speed <= DOCK_SPEED_MPS => DOCK_MARGIN_M,
-        _ => braking::MARGIN_M,
     }
 }
 
@@ -70,6 +62,17 @@ fn plausible(f: &Frame) -> bool {
 }
 
 impl Guard {
+    /// Only a slow and planned move may come closer than the margin, and no dock move does with
+    /// its blade on.
+    fn margin_m(&self, f: &Frame, stop: &Stopping, backwards: bool) -> f64 {
+        let slow = stop.speed <= SLOW_MPS;
+        match f.action {
+            Action::Dock(v) if slow && !self.blade_on && (v < 0.0) == backwards => DOCK_MARGIN_M,
+            Action::Turn if slow && !backwards => TURN_MARGIN_M,
+            _ => braking::MARGIN_M,
+        }
+    }
+
     /// `moves` and `blade` say whether the machine drives and whether its blade turns.
     pub(crate) fn motion_objection(
         &self,
@@ -182,11 +185,7 @@ impl Guard {
                 return Some(Reason::TooClose);
             }
         }
-        let margin = if turns {
-            TURN_MARGIN_M
-        } else {
-            drive_margin_m(f, stop)
-        };
+        let margin = self.margin_m(f, stop, false);
         let gap = gap?;
         let too_close = (turns && gap < margin) || !stop.before(gap, closing.ahead, margin);
         too_close.then_some(Reason::TooClose)
@@ -209,7 +208,8 @@ impl Guard {
                 return Some(Reason::TooClose);
             }
         }
-        (!stop.before(gap, closing.behind, drive_margin_m(f, stop))).then_some(Reason::TooClose)
+        (!stop.before(gap, closing.behind, self.margin_m(f, stop, true)))
+            .then_some(Reason::TooClose)
     }
 
     /// The age of the readings in seconds, if they can be used at all.
