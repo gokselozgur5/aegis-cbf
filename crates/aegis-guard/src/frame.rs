@@ -47,6 +47,7 @@ impl Action {
 #[derive(Clone, Copy)]
 pub struct Approval {
     pub issued_ms: f64,
+    /// It is genuine and covers the planned action. The guard checks its age itself.
     pub valid: bool,
     pub at_machine: bool,
 }
