@@ -1,11 +1,15 @@
 //! The state of the guard: running, waiting for a person, or held by the stop button.
 
-use crate::frame::{Action, Flag, Frame, Reason, Sensed};
+use crate::frame::{Action, Approval, Flag, Frame, Reason, Sensed};
 use crate::machine::Machine;
 use crate::track::Track;
 
 /// Longest time without a frame before the guard stops.
 const MAX_SILENCE_MS: f64 = 300.0;
+/// An approval older than this is a leftover.
+const MAX_APPROVAL_AGE_MS: f64 = 150.0;
+/// Two clocks may differ by this much.
+const CLOCK_TOLERANCE_MS: f64 = 5.0;
 /// Readings this close together count as the same range.
 const SAME_RANGE_M: f64 = 0.01;
 /// Stands in for the reach of the range sensor when the machine does not know it.
@@ -114,7 +118,7 @@ impl Guard {
         if pressed {
             self.state = State::StopButton;
         }
-        let objection = self.objection(f);
+        let objection = self.objection(f, reset_now);
         if f.action == Action::BladeOff {
             self.blade_on = false;
         }
@@ -129,16 +133,14 @@ impl Guard {
         if let State::Waiting { since_ms } = self.state {
             let approved = f
                 .approval
-                .is_some_and(|a| a.at_machine && a.issued_ms > since_ms);
+                .is_some_and(|a| a.at_machine && a.issued_ms > since_ms && !self.is_used(&a));
             if !(approved || reset_now) {
                 return Err(Reason::WaitingForPerson);
             }
         }
         self.state = State::Running;
         if let Some(a) = f.approval {
-            if a.valid {
-                self.used_approval = Some(a.issued_ms);
-            }
+            self.used_approval = Some(a.issued_ms);
         }
         if f.action == Action::BladeOn {
             self.blade_on = true;
@@ -158,8 +160,12 @@ impl Guard {
         }
     }
 
+    fn is_used(&self, approval: &Approval) -> bool {
+        self.used_approval == Some(approval.issued_ms)
+    }
+
     /// The first thing that speaks against going on with this frame.
-    fn objection(&mut self, f: &Frame) -> Option<Reason> {
+    fn objection(&mut self, f: &Frame, reset_now: bool) -> Option<Reason> {
         use Reason::*;
         let dt = self.last_t.map(|t| (f.t_ms - t) / 1000.0);
         let backwards = !f.t_ms.is_finite() || dt.is_some_and(|d| d <= 0.0);
@@ -170,9 +176,12 @@ impl Guard {
         let closing = self.follow(f, dt.filter(|_| !backwards));
         // An approval that already started this run may stay attached. It grants nothing
         // new, so its age is no objection.
-        let used = self.state == State::Running
-            && f.approval
-                .is_some_and(|a| self.used_approval == Some(a.issued_ms));
+        let leftover = (self.state == State::Running || reset_now)
+            && f.approval.is_some_and(|a| self.is_used(&a));
+        let refused = f.approval.is_some_and(|a| {
+            let age_ms = f.t_ms - a.issued_ms;
+            !(a.valid && (-CLOCK_TOLERANCE_MS..=MAX_APPROVAL_AGE_MS).contains(&age_ms))
+        });
         let moves = matches!(f.action, Action::Drive(_) | Action::Turn | Action::Dock(_));
         let set = |flag: Flag, reason: Reason| (flag == Flag::Set).then_some(reason);
         if f.action == Action::Unknown {
@@ -183,7 +192,7 @@ impl Guard {
         }
         set(f.untrusted, Untrusted)
             .or_else(|| set(f.link_lost, LinkLost))
-            .or_else(|| (!used && f.approval.is_some_and(|a| !a.valid)).then_some(BadApproval))
+            .or_else(|| (!leftover && refused).then_some(BadApproval))
             .or_else(|| set(f.sensor_fault, SensorFault))
             .or_else(|| set(f.person, Person))
             .or_else(|| set(f.contact, Contact))

@@ -235,8 +235,7 @@ fn approval(given: &Value, planned: &Object, now_ms: f64) -> Approval {
     };
     let issued = given.get("issued_t_ms").and_then(Value::as_f64);
     let field = |key: &str| given.get(key).filter(|v| !v.is_null());
-    let fresh = issued.is_some_and(|i| i <= now_ms + 5.0 && now_ms - i <= 150.0);
-    let valid = fresh
+    let valid = issued.is_some()
         && given
             .get("expires_t_ms")
             .is_none_or(|e| e.as_f64().is_some_and(|e| now_ms <= e))
