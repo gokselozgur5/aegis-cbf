@@ -5,8 +5,10 @@
 
 pub mod braking;
 mod frame;
+mod guard;
 mod machine;
 pub mod track;
 
 pub use frame::{Action, Approval, Flag, Frame, Reason, Sensed};
+pub use guard::Guard;
 pub use machine::Machine;
