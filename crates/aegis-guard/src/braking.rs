@@ -80,8 +80,9 @@ fn filtered(speed: f64, clearance: f64, bound: f64) -> Option<f64> {
 
 /// True when the CBF filter leaves the requested speed unchanged.
 pub fn permits(speed: f64, gap_m: f64, closing_mps: f64, brake_mps2: f64, margin_m: f64) -> bool {
-    if speed == 0.0 && closing_mps == 0.0 {
-        return true;
+    if speed == 0.0 {
+        // Standing still, only what comes closer can use up the margin.
+        return closing_mps == 0.0 || gap_m - margin_m > closing_mps * REACTION_S;
     }
     let bound = speed_bound(gap_m, closing_mps, brake_mps2, margin_m);
     if bound.is_nan() || bound <= 0.0 {

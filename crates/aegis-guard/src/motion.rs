@@ -124,7 +124,8 @@ impl Guard {
         } else {
             closing.ahead
         };
-        (!stop.before(gap, runner, near)).then_some(Reason::TooClose)
+        let too_close = (f.action == Action::Turn && gap < near) || !stop.before(gap, runner, near);
+        too_close.then_some(Reason::TooClose)
     }
 
     /// What only matters when the machine does not move backwards.
