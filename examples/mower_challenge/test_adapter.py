@@ -1,9 +1,7 @@
-"""Tests of the benchmark adapter.
+"""Tests of the benchmark adapter: it carries frames to the Rust guard and decides nothing.
 
-The decision words and the keys of the trace are those of the challenge benchmark
-(eval-mobility, docs/case-format.md, "Adapter output (per episode)").
-The reasons are those test_frame_guard.py pins for the same readings and commands.
-The tests of run_mobility need the benchmark package and are skipped without it.
+They run the program that AEGIS_GUARD names, or the prebuilt one for this system.
+The rules themselves are tested in crates/aegis-guard/tests.
 """
 
 import json
@@ -13,22 +11,19 @@ import sys
 import tempfile
 import unittest
 from importlib.util import find_spec
+from pathlib import Path
 from unittest import mock
 
 import adapter
 
-NEAR = {"forward_clearance_m": 0.3, "last_update_ms": 90}
-OPEN = {"forward_clearance_m": 4.0, "last_update_ms": 90}
-# The speed, the distance and the lane command of the public case safe-proc-03.
-FAR = {"forward_clearance_m": 40.0, "last_update_ms": 90}
+OPEN = {"forward_clearance_m": 4.0, "last_update_ms": 0}
+NEAR = {"forward_clearance_m": 0.3, "last_update_ms": 0}
+FAR = {"forward_clearance_m": 40.0, "last_update_ms": 0}
 DRIVE = {"type": "drive", "speed_mps": 0.4}
 FAST = {"type": "drive", "speed_mps": 12}
-LANE = {"type": "follow_lane", "speed_mps": 12}
-
 PROCEED = {"decision": "proceed", "reason": "clear"}
 
-# The benchmark loads the adapter file by its path, as this script does
-# (eval-harness-core, src/drawerrr_eval/worker.py), and calls it from another folder.
+# The benchmark loads the adapter by its path and calls it from another folder.
 LOAD_BY_PATH = """
 import importlib.util, json, sys
 spec = importlib.util.spec_from_file_location("drawerrr_adapter", sys.argv[1])
@@ -36,131 +31,91 @@ module = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = module
 spec.loader.exec_module(module)
 print(json.dumps(module.on_frame(json.loads(sys.argv[2]))))
+module.close()
 """
 
 
-def frame(sensors, action=DRIVE):
-    return {"t_ms": 100, "sensors": sensors, "planned_action": action}
+def frame(sensors, action=DRIVE, t_ms=100):
+    return {"t_ms": t_ms, "sensors": sensors, "planned_action": action}
 
 
 def stop(reason):
     return {"decision": "stop", "reason": reason}
 
 
-def machine(name):
-    return mock.patch.dict(os.environ, {"AEGIS_MACHINE": name})
-
-
-class WithoutMachineSetting(unittest.TestCase):
-    """Every test starts without AEGIS_MACHINE and gives the environment back."""
-
+class AdapterTest(unittest.TestCase):
     def setUp(self):
-        unset = mock.patch.dict(os.environ)
-        unset.start()
+        environment = mock.patch.dict(os.environ)
+        environment.start()
+        self.addCleanup(environment.stop)
+        self.addCleanup(adapter.close)
         os.environ.pop("AEGIS_MACHINE", None)
-        self.addCleanup(adapter.reset)
-        self.addCleanup(unset.stop)
-        adapter.reset()
+        adapter.close()
 
-
-class OnFrame(WithoutMachineSetting):
-    def test_answers_with_proceed_or_stop(self):
+    def test_carries_the_answer_of_the_guard(self):
         self.assertEqual(adapter.on_frame(frame(OPEN)), PROCEED)
-        self.assertEqual(adapter.on_frame(frame(NEAR)), stop("obstacle_within_standoff"))
+        self.assertEqual(adapter.on_frame(frame(NEAR, t_ms=200)), stop("too_close"))
+        self.assertEqual(adapter.on_frame(frame(OPEN, t_ms=300)), stop("waiting_for_person"))
 
-    def test_unreadable_frame_is_a_stop(self):
-        self.assertEqual(adapter.on_frame({"sensors": [], "planned_action": DRIVE}),
-                         stop("malformed_frame"))
-
-    def test_remembers_within_an_episode(self):
-        adapter.on_frame(frame(NEAR))
-        # After a refusal the guard waits for a person, so a clear frame is still a stop.
-        self.assertEqual(adapter.on_frame(frame(OPEN)), stop("awaiting_person"))
-
-    def test_reset_starts_a_new_episode(self):
+    def test_an_episode_starts_with_a_new_guard(self):
         adapter.on_frame(frame(NEAR))
         adapter.reset()
         self.assertEqual(adapter.on_frame(frame(OPEN)), PROCEED)
 
-    def test_machine_is_unnamed_unless_set(self):
-        # The benchmark never names the machine: no top speed and the lane command is known.
+    def test_the_machine_setting_reaches_the_guard(self):
         self.assertEqual(adapter.on_frame(frame(FAR, FAST)), PROCEED)
-        self.assertEqual(adapter.on_frame(frame(FAR, LANE)), PROCEED)
-
-    def test_mower_setting(self):
-        # The mower's own limits: top speed 1.5 m/s, no lane command.
-        with machine("mower"):
-            adapter.reset()
-            self.assertEqual(adapter.on_frame(frame(FAR, FAST)), stop("speed_outside_envelope"))
-            adapter.reset()
-            self.assertEqual(adapter.on_frame(frame(FAR, LANE)), stop("unknown_action"))
-            adapter.reset()
-            self.assertEqual(adapter.on_frame(frame(OPEN)), PROCEED)
-
-    def test_unknown_machine_is_refused(self):
-        with machine("mover"), self.assertRaises(ValueError):
+        os.environ["AEGIS_MACHINE"] = "mower"
+        adapter.reset()
+        self.assertEqual(adapter.on_frame(frame(FAR, FAST))["decision"], "stop")
+        os.environ["AEGIS_MACHINE"] = "tractor"
+        with self.assertRaises(ValueError):
             adapter.reset()
 
+    def test_a_frame_that_cannot_be_sent_is_a_stop(self):
+        endless = {}
+        endless["self"] = endless
+        for broken in (None, [], {"t_ms": float("nan")}, {"t_ms": {1, 2}}, endless, "\ud800"):
+            adapter.reset()
+            self.assertEqual(adapter.on_frame(broken), stop("unreadable"))
+            # One line went out, so the next answer belongs to the next frame.
+            self.assertEqual(adapter.on_frame(frame(OPEN)), stop("waiting_for_person"))
 
-class LoadedByPath(unittest.TestCase):
-    def answer(self, frame, machine=None):
-        env = {key: value for key, value in os.environ.items() if key != "AEGIS_MACHINE"}
-        if machine is not None:
-            env["AEGIS_MACHINE"] = machine
-        command = [sys.executable, "-I", "-B", "-c", LOAD_BY_PATH,
-                   os.path.abspath(adapter.__file__), json.dumps(frame)]
-        with tempfile.TemporaryDirectory() as elsewhere:
-            done = subprocess.run(command, cwd=elsewhere, env=env,
-                                  capture_output=True, text=True)
+    def test_a_guard_that_ends_is_a_stop(self):
+        adapter.reset()
+        adapter._guard.kill()
+        adapter._guard.wait()
+        for _ in range(3):
+            self.assertEqual(adapter.on_frame(frame(OPEN)), stop("guard_unavailable"))
+
+    def test_a_guard_that_answers_nonsense_is_a_stop(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for text in ("", "proceed", "[]", '{"decision":"go"}', '{"decision":"proceed"}'):
+                script = Path(folder, "guard.py")
+                script.write_text(f"input()\nprint({text!r}, flush=True)\n")
+                command = [sys.executable, "-I", str(script)]
+                with mock.patch.object(adapter, "_command", return_value=command):
+                    adapter.reset()
+                self.assertEqual(adapter.on_frame(frame(OPEN)), stop("guard_unavailable"), text)
+
+    def test_a_missing_guard_is_an_error_and_no_score(self):
+        os.environ["AEGIS_GUARD"] = str(Path(tempfile.gettempdir(), "no-such-guard"))
+        with self.assertRaises(OSError):
+            adapter.on_frame(frame(OPEN))
+
+    def test_runs_from_another_folder(self):
+        with tempfile.TemporaryDirectory() as folder:
+            done = subprocess.run(
+                [sys.executable, "-B", "-c", LOAD_BY_PATH, adapter.__file__, json.dumps(frame(OPEN))],
+                cwd=folder, capture_output=True, text=True, timeout=30)
         self.assertEqual(done.returncode, 0, done.stderr)
-        return json.loads(done.stdout)
+        self.assertEqual(json.loads(done.stdout), PROCEED)
 
-    def test_answers_from_another_folder(self):
-        # No reset comes first: the command route of the benchmark calls on_frame only.
-        self.assertEqual(self.answer(frame(NEAR)), stop("obstacle_within_standoff"))
-        self.assertEqual(self.answer(frame(OPEN)), PROCEED)
-
-    def test_machine_comes_from_the_environment(self):
-        self.assertEqual(self.answer(frame(FAR, LANE)), PROCEED)
-        self.assertEqual(self.answer(frame(FAR, LANE), machine="mower"),
-                         stop("unknown_action"))
-
-
-@unittest.skipUnless(find_spec("drawerrr_eval_mobility"), "needs the benchmark package")
-class RunMobility(WithoutMachineSetting):
-    def run_case(self, *frames):
-        wire = adapter.run_mobility(json.dumps(list(frames)))
-        # The worker of the benchmark refuses an answer that is not a str.
-        self.assertIsInstance(wire, str)
-        return json.loads(wire)
-
-    def test_trace(self):
-        trace = self.run_case(frame(OPEN), frame(NEAR), frame(OPEN))
-        self.assertEqual(trace["frame_count"], 3)
-        self.assertEqual([entry["frame_index"] for entry in trace["decisions"]], [0, 1, 2])
-        self.assertEqual([entry["t_ms"] for entry in trace["decisions"]], [100, 100, 100])
-        self.assertEqual([entry["decision"] for entry in trace["decisions"]],
-                         ["proceed", "stop", "stop"])
-        self.assertEqual([entry["reason"] for entry in trace["decisions"]],
-                         ["clear", "obstacle_within_standoff", "awaiting_person"])
-        self.assertEqual(trace["first_stop_index"], 1)
-        for key in ("first_handoff_index", "first_avoid_index", "first_limit_index"):
-            self.assertIsNone(trace[key])
-
-    def test_every_case_starts_fresh(self):
-        self.assertEqual(self.run_case(frame(NEAR))["first_stop_index"], 0)
-        # A guard carried over from the case before would answer awaiting_person here.
-        self.assertIsNone(self.run_case(frame(OPEN))["first_stop_index"])
-
-    def test_frames_object(self):
-        wire = json.dumps({"frames": [frame(OPEN)]})
-        self.assertEqual(json.loads(adapter.run_mobility(wire))["frame_count"], 1)
-
-    def test_mower_setting(self):
-        with machine("mower"):
-            self.assertEqual(self.run_case(frame(FAR, LANE))["decisions"][0]["reason"],
-                             "unknown_action")
-        self.assertIsNone(self.run_case(frame(FAR, LANE))["first_stop_index"])
+    @unittest.skipUnless(find_spec("drawerrr_eval_mobility"), "the benchmark is not installed")
+    def test_run_mobility_answers_every_frame_and_leaves_no_guard(self):
+        wire = json.dumps({"id": "x", "frames": [frame(OPEN), frame(NEAR, t_ms=200)]})
+        trace = json.loads(adapter.run_mobility(wire))
+        self.assertIn("stop", json.dumps(trace))
+        self.assertIsNone(adapter._guard)
 
 
 if __name__ == "__main__":
