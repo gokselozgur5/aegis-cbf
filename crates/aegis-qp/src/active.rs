@@ -113,7 +113,11 @@ impl<const M: usize> CycleLog<M> {
             })
         });
         if *len == CYCLE_WINDOW {
-            visits.rotate_left(1);
+            // Drops the oldest visit. `rotate_left` would leave a panic path.
+            let mut moved = (set, 0.0);
+            for visit in visits.iter_mut().rev() {
+                core::mem::swap(visit, &mut moved);
+            }
             *len -= 1;
         }
         if let Some(visit) = visits.get_mut(*len) {
@@ -256,8 +260,10 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
                         .position(|&index| index == row)
                         .ok_or(Step(WarmStartError::RowOutOfRange { row }))?;
                     // Moves the released row behind the retained ones, in order.
-                    let used = rows.get_mut(..count).ok_or(FULL)?;
-                    used.get_mut(slot..).ok_or(FULL)?.rotate_left(1);
+                    let mut moved = row;
+                    for entry in rows.iter_mut().take(count).skip(slot).rev() {
+                        core::mem::swap(entry, &mut moved);
+                    }
                     count = count.saturating_sub(1);
                     record(primal, rows.get(..count).ok_or(FULL)?);
                     trace(ActiveSetStep::Release { row });
