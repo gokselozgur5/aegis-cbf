@@ -211,7 +211,9 @@ impl Guard {
             && f.approval.is_some_and(|a| self.is_used(&a));
         let refused = f.approval.is_some_and(|a| {
             let age_ms = f.t_ms - a.issued_ms;
-            !(a.valid && (-CLOCK_TOLERANCE_MS..=MAX_APPROVAL_AGE_MS).contains(&age_ms))
+            // Only a restart needs a person who acted just now. A run may carry its old approval.
+            let too_old = self.state != State::Running && age_ms > MAX_APPROVAL_AGE_MS;
+            !a.valid || too_old || age_ms.is_nan() || age_ms < -CLOCK_TOLERANCE_MS
         });
         // A machine that still rolls moves, whatever is planned.
         let rolls = matches!(f.speed_mps, Sensed::Good(m) if m.abs() > ROLLING_MPS);
