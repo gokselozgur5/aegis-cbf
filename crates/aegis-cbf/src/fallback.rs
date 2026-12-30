@@ -117,21 +117,25 @@ impl<const N: usize> BrakingFilter<N> {
             problem
                 .validate()
                 .map_err(|_| FallbackReason::NonFiniteInput)?;
-            for channel in 0..N {
-                let row = problem.active_rows;
-                problem.a.data[row] = [0.0; N];
-                problem.a.data[row + 1] = [0.0; N];
-                problem.a.data[row][channel] = 1.0;
-                problem.a.data[row + 1][channel] = -1.0;
-                problem.b.data[row] = self.upper.data[channel];
-                problem.b.data[row + 1] = [-self.lower.data[channel][0]];
-                problem.active_rows += 2;
+            let limits = self.lower.data.iter().zip(&self.upper.data);
+            for (channel, (&[lower], &[upper])) in limits.enumerate() {
+                for (sign, limit) in [(1.0, upper), (-1.0, -lower)] {
+                    let row = problem.active_rows;
+                    let coefficients = problem.a.data.get_mut(row);
+                    let bound = problem.b.data.get_mut(row);
+                    let (Some(coefficients), Some(bound)) = (coefficients, bound) else {
+                        return Err(FallbackReason::RowCapacityExceeded);
+                    };
+                    *coefficients = core::array::from_fn(|i| if i == channel { sign } else { 0.0 });
+                    *bound = [limit];
+                    problem.active_rows += 1;
+                }
             }
             let control = problem.solve_active_set(phase_one_budget, max_iter)?.primal;
-            (0..N)
-                .all(|i| {
-                    (self.lower.data[i][0]..=self.upper.data[i][0]).contains(&control.data[i][0])
-                })
+            let limits = self.lower.data.iter().zip(&self.upper.data);
+            limits
+                .zip(&control.data)
+                .all(|(([lower], [upper]), [value])| (lower..=upper).contains(&value))
                 .then_some(control)
                 .ok_or(FallbackReason::ControlOutOfBounds)
         };
