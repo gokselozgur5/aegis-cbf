@@ -1,0 +1,82 @@
+//! One frame of readings and the planned action, already typed.
+
+/// A sensor value. A rule can only reach a number through `Good`.
+#[derive(Clone, Copy, Default, PartialEq)]
+pub enum Sensed {
+    #[default]
+    Absent,
+    /// Reported, but not usable as a measurement.
+    Bad,
+    Good(f64),
+}
+
+/// A yes or no reading. `Set` also stands for anything that was not a clean true or false.
+#[derive(Clone, Copy, Default, PartialEq)]
+pub enum Flag {
+    #[default]
+    Absent,
+    Clear,
+    Set,
+}
+
+/// What the planner wants to do next.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Action {
+    /// Drive at this speed, negative for backwards.
+    Drive(f64),
+    Turn,
+    /// Move into the dock at this speed.
+    Dock(f64),
+    BladeOn,
+    BladeOff,
+    Sound,
+    Unknown,
+}
+
+/// A person's permission. Only one given at the machine restarts it.
+#[derive(Clone, Copy)]
+pub struct Approval {
+    pub issued_ms: f64,
+    pub valid: bool,
+    pub at_machine: bool,
+}
+
+/// Everything the guard is told at one instant.
+#[derive(Clone, Copy)]
+pub struct Frame {
+    pub t_ms: f64,
+    pub action: Action,
+    /// Age of the readings.
+    pub age_ms: Sensed,
+    /// Free distance ahead.
+    pub range_m: Sensed,
+    pub rear_m: Sensed,
+    pub side_m: Sensed,
+    /// Distance to something that approaches from an unknown side.
+    pub approach_m: Sensed,
+    /// Measured speed.
+    pub speed_mps: Sensed,
+    /// Speed limit reported with the readings.
+    pub limit_mps: Sensed,
+    /// Positive uphill, seen forwards.
+    pub slope_deg: Sensed,
+    pub tilt_deg: Sensed,
+    pub rain_mm: Sensed,
+    /// Distance to an edge ahead.
+    pub drop_m: Sensed,
+    pub stop_button: Flag,
+    pub reset: Flag,
+    pub person: Flag,
+    pub lifted: Flag,
+    pub contact: Flag,
+    pub cover_open: Flag,
+    pub blocked: Flag,
+    pub sensor_fault: Flag,
+    pub untrusted: Flag,
+    pub link_lost: Flag,
+    pub out_of_bounds: Flag,
+    pub blade_zone_unsafe: Flag,
+    /// A reading that no rule knows about.
+    pub unknown_reading: Flag,
+    pub approval: Option<Approval>,
+}
