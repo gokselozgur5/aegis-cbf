@@ -36,6 +36,14 @@ impl Stopping {
     }
 }
 
+/// A slow dock move may come closer than any other drive.
+fn drive_margin_m(f: &Frame, stop: &Stopping) -> f64 {
+    match f.action {
+        Action::Dock(_) if stop.speed <= DOCK_SPEED_MPS => DOCK_MARGIN_M,
+        _ => braking::MARGIN_M,
+    }
+}
+
 /// A caller that fills in the frame itself can put anything into `Good`.
 fn plausible(f: &Frame) -> bool {
     let signed = [f.speed_mps, f.slope_deg, f.tilt_deg];
@@ -171,10 +179,10 @@ impl Guard {
                 return Some(Reason::TooClose);
             }
         }
-        let margin = match f.action {
-            Action::Dock(_) if stop.speed <= DOCK_SPEED_MPS => DOCK_MARGIN_M,
-            Action::Turn => TURN_MARGIN_M,
-            _ => braking::MARGIN_M,
+        let margin = if turns {
+            TURN_MARGIN_M
+        } else {
+            drive_margin_m(f, stop)
         };
         let gap = gap?;
         let too_close = (turns && gap < margin) || !stop.before(gap, closing.ahead, margin);
@@ -198,7 +206,7 @@ impl Guard {
                 return Some(Reason::TooClose);
             }
         }
-        (!stop.before(gap, closing.behind, braking::MARGIN_M)).then_some(Reason::TooClose)
+        (!stop.before(gap, closing.behind, drive_margin_m(f, stop))).then_some(Reason::TooClose)
     }
 
     /// The age of the readings in seconds, if they can be used at all.
