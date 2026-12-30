@@ -62,7 +62,7 @@ fn append_independent_row<const N: usize>(
 
     // Each stored row has a unit pivot and zeros at all earlier pivots.
     for (previous, pivot) in basis.iter().take(count) {
-        let outside = WarmStartError::DependentRow { row };
+        let outside = WarmStartError::RowOutOfRange { row };
         let factor = *candidate.get(*pivot).ok_or(outside)?;
         for (value, coefficient) in candidate.iter_mut().zip(previous) {
             *value -= factor * coefficient;
