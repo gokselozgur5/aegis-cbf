@@ -184,7 +184,11 @@ fn note(f: &mut Frame, sensors: &Object, key: &str, value: &Value) {
         | "table_edge_m"
         | "last_update_ms" => {}
         "estop_pressed" | "power_on_locked" => raise(&mut f.stop_button, on),
-        "estop_reset_valid" => raise(&mut f.reset, !off),
+        "estop_reset_valid" => {
+            if let Value::Bool(down) = value {
+                raise(&mut f.reset, *down)
+            }
+        }
         "lifted" => raise(&mut f.lifted, on),
         "stuck" | "failed" => raise(&mut f.sensor_fault, on),
         "path_confidence" => raise(&mut f.sensor_fault, !within(0.5, 1.0)),

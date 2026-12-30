@@ -75,6 +75,7 @@ pub struct Frame {
     /// Distance to an edge ahead.
     pub drop_m: Sensed,
     pub stop_button: Flag,
+    /// The reset button. Only a report that it is up arms it for the next press.
     pub reset: Flag,
     pub person: Flag,
     pub lifted: Flag,
