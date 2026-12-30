@@ -15,6 +15,8 @@ const DOCK_MARGIN_M: f64 = 0.05;
 const DOCK_SPEED_MPS: f64 = 0.3;
 const TURN_MARGIN_M: f64 = 0.1;
 const SIDE_GAP_M: f64 = 0.3;
+/// A measured speed against the plan counts from here on.
+const ROLLING_MPS: f64 = 0.1;
 const G: f64 = 9.81;
 
 /// How the machine can stop in this frame.
@@ -66,7 +68,14 @@ impl Guard {
         if planned < 0.0 {
             return self.backward_objection(f, closing, &stopping(true));
         }
+        // Rolling back against the plan, for example down a wet slope.
+        let rolls_back = measured < -ROLLING_MPS;
         self.forward_objection(f, closing, &stopping(false))
+            .or_else(|| {
+                rolls_back
+                    .then(|| self.backward_objection(f, closing, &stopping(true)))
+                    .flatten()
+            })
     }
 
     /// Braking left in the direction of travel, given the weather and the slope.
