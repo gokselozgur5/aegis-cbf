@@ -1,6 +1,7 @@
 //! The state of the guard: running, waiting for a person, or held by the stop button.
 
 use crate::frame::{Action, Flag, Frame, Reason};
+use crate::machine::Machine;
 
 /// Longest time without a frame before the guard stops.
 const MAX_SILENCE_MS: f64 = 300.0;
@@ -14,24 +15,28 @@ enum State {
 
 /// The decision and everything it has to remember.
 pub struct Guard {
+    pub(crate) machine: Machine,
     state: State,
     /// Issue time of the last approval that was in a frame of a running guard.
     used_approval: Option<f64>,
+    pub(crate) blade_on: bool,
     reset_was_set: bool,
     last_t: Option<f64>,
 }
 
 impl Default for Guard {
     fn default() -> Self {
-        Self::new()
+        Self::new(Machine::MOWER)
     }
 }
 
 impl Guard {
-    pub const fn new() -> Self {
+    pub const fn new(machine: Machine) -> Self {
         Self {
+            machine,
             state: State::Running,
             used_approval: None,
+            blade_on: false,
             reset_was_set: false,
             last_t: None,
         }
@@ -66,7 +71,11 @@ impl Guard {
             self.state = State::StopButton;
         }
         let objection = self.objection(f);
+        if f.action == Action::BladeOff {
+            self.blade_on = false;
+        }
         if self.state == State::StopButton && !(reset_now && objection.is_none()) {
+            self.blade_on = false;
             return Err(Reason::StopButton);
         }
         if let Some(reason) = objection {
@@ -87,10 +96,14 @@ impl Guard {
                 self.used_approval = Some(a.issued_ms);
             }
         }
+        if f.action == Action::BladeOn {
+            self.blade_on = true;
+        }
         Ok(())
     }
 
     fn stop(&mut self, t_ms: f64) {
+        self.blade_on = false;
         if self.state != State::StopButton {
             self.state = State::Waiting { since_ms: t_ms };
         }
@@ -109,6 +122,7 @@ impl Guard {
         let used = self.state == State::Running
             && f.approval
                 .is_some_and(|a| self.used_approval == Some(a.issued_ms));
+        let moves = matches!(f.action, Action::Drive(_) | Action::Turn | Action::Dock(_));
         let set = |flag: Flag, reason: Reason| (flag == Flag::Set).then_some(reason);
         if f.action == Action::Unknown {
             return Some(UnknownCommand);
@@ -126,5 +140,10 @@ impl Guard {
             .or_else(|| set(f.cover_open, CoverOpen))
             .or_else(|| set(f.out_of_bounds, OutOfBounds))
             .or_else(|| set(f.blade_zone_unsafe, BladeZone))
+            .or_else(|| {
+                (moves || f.action == Action::BladeOn)
+                    .then(|| self.motion_objection(f))
+                    .flatten()
+            })
     }
 }

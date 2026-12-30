@@ -7,6 +7,7 @@ pub mod braking;
 mod frame;
 mod guard;
 mod machine;
+mod motion;
 pub mod track;
 
 pub use frame::{Action, Approval, Flag, Frame, Reason, Sensed};
