@@ -109,6 +109,8 @@ fn action(planned: &Object) -> Action {
     match planned.get("type").and_then(Value::as_str) {
         _ if !well_formed(planned) => Action::Unknown,
         Some("drive" | "follow_lane") => speed.map_or(Action::Unknown, Action::Drive),
+        // A turn on the spot. One that also drives has to be sent as a drive.
+        Some("turn") if speed.is_some_and(|v| v != 0.0) => Action::Unknown,
         Some("turn") if planned.get("deg").is_none_or(Value::is_number) => Action::Turn,
         Some("dock") => Action::Dock(speed.unwrap_or(DOCK_SPEED_MPS)),
         Some("blade") if state == Some("off") => Action::BladeOff,
@@ -215,7 +217,13 @@ fn note(f: &mut Frame, sensors: &Object, key: &str, value: &Value) {
         k if k.ends_with("_path_blocked") => raise(&mut f.blocked, on),
         k if k.ends_with("_person") => raise(&mut f.person, on),
         k if k.ends_with("_open") => raise(&mut f.cover_open, on),
-        k if k.ends_with("_zone_clear") => raise(&mut f.blade_zone_unsafe, off),
+        "blade_zone_clear" => raise(&mut f.blade_zone_unsafe, off),
+        // Another zone can forbid the blade but not allow it.
+        k if k.ends_with("_zone_clear") => {
+            if off {
+                f.blade_zone_unsafe = Flag::Set
+            }
+        }
         k if k.ends_with("_ok") => raise(&mut f.sensor_fault, off),
         k => match INFORMATION.iter().find(|i| i.0 == k) {
             Some(&(_, lo, hi)) => raise(&mut f.sensor_fault, !within(lo, hi)),
