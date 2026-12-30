@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 const TARGET: &str = "thumbv7em-none-eabihf";
-const SYMBOL: &str = "a_panic_is_reachable";
+const SYMBOL: &str = "undefined symbol: a_panic_is_reachable";
 const PROBE: &str = r#"
 #![no_std]
 #![no_main]
@@ -20,7 +20,7 @@ extern "C" { fn a_panic_is_reachable() -> !; }
 fn panic(_: &core::panic::PanicInfo<'_>) -> ! { unsafe { a_panic_is_reachable() } }
 
 const N: usize = CONTROLS;
-const M: usize = N * 3;
+const M: usize = ROWS;
 #[no_mangle]
 pub unsafe extern "C" fn probe(
     problem: *const QpProblem<N, M>, limits: *const [ColVec<N>; 3], budgets: *const [usize; 2],
@@ -35,17 +35,13 @@ pub unsafe extern "C" fn probe(
 }
 "#;
 
-fn rustc(directory: &Path, arguments: &[&str]) -> Result<(), String> {
+fn rustc(directory: &Path, units: usize, arguments: &[&str]) -> Result<(), String> {
     let output = Command::new(std::env::var("RUSTC").unwrap_or_else(|_| "rustc".into()))
         .current_dir(directory)
         .args(["--edition=2021", "--target", TARGET, "-L", "."])
         .args(["--extern=aegis_linalg", "--extern=aegis_qp"])
-        .args([
-            "--extern=aegis_cbf",
-            "-Cpanic=abort",
-            "-Copt-level=3",
-            "-Ccodegen-units=1",
-        ])
+        .args(["--extern=aegis_cbf", "-Cpanic=abort", "-Copt-level=3"])
+        .arg(format!("-Ccodegen-units={units}"))
         .args(arguments)
         .output()
         .expect("launch rustc");
@@ -53,9 +49,9 @@ fn rustc(directory: &Path, arguments: &[&str]) -> Result<(), String> {
     output.status.success().then_some(()).ok_or(errors)
 }
 
-fn link(controls: usize, body: &str) -> Result<(), String> {
+fn link(controls: usize, rows: usize, units: usize, body: &str) -> Result<(), String> {
     let directory = std::env::temp_dir().join(format!(
-        "aegis-panic-path-{controls}-{}-{}",
+        "aegis-panic-path-{controls}-{rows}-{units}-{}-{}",
         body.len(),
         std::process::id()
     ));
@@ -70,6 +66,7 @@ fn link(controls: usize, body: &str) -> Result<(), String> {
         let source = source.to_str().unwrap();
         rustc(
             &directory,
+            units,
             &["--crate-type=lib", "--crate-name", library, source],
         )
         .unwrap();
@@ -78,20 +75,26 @@ fn link(controls: usize, body: &str) -> Result<(), String> {
         directory.join("probe.rs"),
         PROBE
             .replace("CONTROLS", &controls.to_string())
+            .replace("ROWS", &rows.to_string())
             .replace("BODY", body),
     )
     .unwrap();
-    let linked = rustc(&directory, &["-Clink-arg=--entry=probe", "probe.rs"]);
+    let linked = rustc(&directory, units, &["-Clink-arg=--entry=probe", "probe.rs"]);
     std::fs::remove_dir_all(&directory).unwrap();
     linked
 }
 
 #[test]
 fn no_panic_is_reachable_from_the_filter() {
-    for controls in 1..=4 {
-        if let Err(errors) = link(controls, "") {
-            assert!(errors.contains(SYMBOL), "{errors}");
-            panic!("the filter with {controls} controls can reach a panic");
+    // The last shape is the one of the C interface. One unit is what the stack
+    // test measures, sixteen is what a release build uses by default.
+    let shapes = [(1, 2), (1, 3), (2, 4), (2, 6), (3, 9), (4, 12), (4, 16)];
+    for (controls, rows) in shapes {
+        for units in [1, 16] {
+            if let Err(errors) = link(controls, rows, units, "") {
+                assert!(errors.contains(SYMBOL), "{errors}");
+                panic!("{controls} controls, {rows} rows, {units} units: a panic is reachable");
+            }
         }
     }
 }
@@ -99,7 +102,7 @@ fn no_panic_is_reachable_from_the_filter() {
 #[test]
 fn the_link_is_refused_when_a_panic_is_reachable() {
     let unchecked = "let first = [first, second][second];";
-    let errors = link(1, unchecked).unwrap_err();
+    let errors = link(1, 3, 1, unchecked).unwrap_err();
     assert!(errors.contains(SYMBOL), "{errors}");
 }
 
