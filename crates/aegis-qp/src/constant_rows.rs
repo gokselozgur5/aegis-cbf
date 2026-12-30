@@ -45,15 +45,23 @@ impl<const N: usize, const M: usize> QpProblem<N, M> {
             redundant: [0; M],
             redundant_count: 0,
         };
-        let rows = self.a.data[..self.active_rows].iter().zip(&self.b.data);
-        for (row, (coefficients, &[bound])) in rows.enumerate() {
+        const FULL: ConstantRowError =
+            ConstantRowError::Input(AegisError::ActiveRowCapacityExceeded);
+        let rows = self.a.data.iter().zip(&self.b.data);
+        for (row, (coefficients, &[bound])) in rows.enumerate().take(self.active_rows) {
             if coefficients.iter().any(|&a| a != 0.0) {
-                classes.retained[classes.retained_count] = row;
+                *classes
+                    .retained
+                    .get_mut(classes.retained_count)
+                    .ok_or(FULL)? = row;
                 classes.retained_count += 1;
             } else if bound < 0.0 {
                 return Err(ConstantRowError::Infeasible { row });
             } else {
-                classes.redundant[classes.redundant_count] = row;
+                *classes
+                    .redundant
+                    .get_mut(classes.redundant_count)
+                    .ok_or(FULL)? = row;
                 classes.redundant_count += 1;
             }
         }

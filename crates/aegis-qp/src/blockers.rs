@@ -48,12 +48,13 @@ impl<const N: usize, const M: usize> QpProblem<N, M> {
         }
         let mut fraction = 1.0;
         let mut blocker = None;
-        for (row, coefficients) in self.a.data[..self.active_rows].iter().enumerate() {
+        let rows = self.a.data.iter().zip(&self.b.data);
+        for (row, (coefficients, &[bound])) in rows.enumerate().take(self.active_rows) {
             let dot = |vector: &ColVec<N>| -> f64 {
                 let pairs = coefficients.iter().zip(&vector.data);
                 pairs.map(|(&a, &[x])| a * x).sum()
             };
-            let slack = self.b.data[row][0] - dot(primal);
+            let slack = bound - dot(primal);
             let slope = dot(direction);
             if !slack.is_finite() || !slope.is_finite() {
                 return Err(NonFiniteArithmetic { row });

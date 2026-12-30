@@ -29,7 +29,9 @@ impl<const N: usize, const M: usize> QpProblem<N, M> {
             .map_err(ReleaseError::InvalidWarmStart)?;
         let mut minimum = 0.0_f64;
         for &row in active {
-            let value = multipliers.data[row][0];
+            let outside = WarmStartError::RowOutOfRange { row };
+            let outside = ReleaseError::InvalidWarmStart(outside);
+            let &[value] = multipliers.data.get(row).ok_or(outside)?;
             if !value.is_finite() {
                 return Err(ReleaseError::NonFiniteMultiplier { row });
             }
@@ -40,8 +42,9 @@ impl<const N: usize, const M: usize> QpProblem<N, M> {
             .iter()
             .copied()
             .filter(|&row| {
-                let value = multipliers.data[row][0];
-                value < -dual_tolerance && value - minimum <= dual_tolerance
+                multipliers.data.get(row).is_some_and(|&[value]| {
+                    value < -dual_tolerance && value - minimum <= dual_tolerance
+                })
             })
             .min())
     }
