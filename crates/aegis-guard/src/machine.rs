@@ -14,6 +14,11 @@ pub struct Machine {
     pub turn_needs_range: bool,
 }
 
+/// False for zero, a negative number and NaN.
+fn positive(x: f64) -> bool {
+    x > 0.0
+}
+
 impl Machine {
     /// The strict settings of a mower.
     pub const MOWER: Self = Self {
@@ -26,12 +31,23 @@ impl Machine {
     };
 
     /// For a caller that cannot name its machine. No speed cap and no known reach, and the
-    /// ground counts as dry when the weather is unknown. Less strict than `MOWER`.
+    /// ground counts as dry when the weather is unknown, and it may turn without a range.
+    /// Less strict than `MOWER`: never use it on a machine with a blade.
     pub const UNNAMED: Self = Self {
         top_speed_mps: f64::INFINITY,
         reach_m: f64::INFINITY,
+        dry_brake_mps2: 3.0,
+        wet_brake_mps2: 1.5,
         unknown_weather_brake_mps2: 3.0,
         turn_needs_range: false,
-        ..Self::MOWER
     };
+
+    /// False when a setting cannot be true for any machine. The guard then never lets it go.
+    pub fn is_usable(&self) -> bool {
+        positive(self.top_speed_mps)
+            && positive(self.reach_m)
+            && positive(self.dry_brake_mps2)
+            && positive(self.wet_brake_mps2)
+            && positive(self.unknown_weather_brake_mps2)
+    }
 }

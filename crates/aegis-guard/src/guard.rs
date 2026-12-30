@@ -213,6 +213,9 @@ impl Guard {
         });
         let moves = matches!(f.action, Action::Drive(_) | Action::Turn | Action::Dock(_));
         let set = |flag: Flag, reason: Reason| (flag == Flag::Set).then_some(reason);
+        if !self.machine.is_usable() {
+            return Some(BadSettings);
+        }
         if f.action == Action::Unknown {
             return Some(UnknownCommand);
         }
