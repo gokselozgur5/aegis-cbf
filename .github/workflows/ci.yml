@@ -41,6 +41,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Build the guard that the adapter runs
+        run: |
+          rustup toolchain install stable --profile minimal
+          cargo +stable build --release -p aegis-guard
+          echo "AEGIS_GUARD=$GITHUB_WORKSPACE/target/release/aegis-guard" >> "$GITHUB_ENV"
       - name: Check out the benchmark harness
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
