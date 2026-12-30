@@ -15,6 +15,8 @@ const DOCK_MARGIN_M: f64 = 0.05;
 const DOCK_SPEED_MPS: f64 = 0.3;
 const TURN_MARGIN_M: f64 = 0.1;
 const SIDE_GAP_M: f64 = 0.3;
+/// Sensor noise on a measured speed that sits at the limit.
+const MEASURED_TOLERANCE: f64 = 1.05;
 /// A measured speed against the plan counts from here on.
 const ROLLING_MPS: f64 = 0.1;
 const G: f64 = 9.81;
@@ -70,10 +72,10 @@ impl Guard {
             Sensed::Good(l) => l.min(self.machine.top_speed_mps),
             _ => self.machine.top_speed_mps,
         };
-        let speed = planned.abs().max(measured.abs());
-        if speed > limit {
+        if planned.abs() > limit || measured.abs() > limit * MEASURED_TOLERANCE {
             return Some(Reason::TooFast);
         }
+        let speed = planned.abs().max(measured.abs());
         let stopping = |backwards: bool| Stopping {
             speed,
             age_s,
