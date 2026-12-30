@@ -1,6 +1,7 @@
 //! Bounded convex support mappings and Minkowski simplex reduction.
 
 #![no_std]
+#![deny(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 #![forbid(unsafe_code)]
 
 mod epa;

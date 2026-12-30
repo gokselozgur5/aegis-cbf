@@ -1,6 +1,7 @@
 //! Fixed-size safety envelopes for control inputs.
 
 #![no_std]
+#![deny(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 #![forbid(unsafe_code)]
 
 pub mod box_map;

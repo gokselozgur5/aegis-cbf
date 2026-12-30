@@ -1,5 +1,6 @@
 //! Checked C interface, workspace storage, and status codes for the embedded shield.
 #![no_std]
+#![deny(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 #![deny(unsafe_code, unsafe_op_in_unsafe_fn)]
 
 #[allow(unsafe_code)]
