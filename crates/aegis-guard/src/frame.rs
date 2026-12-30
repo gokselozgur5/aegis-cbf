@@ -99,6 +99,7 @@ pub struct Frame {
 /// Why the machine has to stop.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Reason {
+    BadSettings,
     Unreadable,
     StopButton,
     UnknownCommand,
@@ -131,6 +132,7 @@ impl Reason {
     /// The word the program writes for this reason.
     pub const fn name(self) -> &'static str {
         match self {
+            Self::BadSettings => "bad_settings",
             Self::Unreadable => "unreadable",
             Self::StopButton => "stop_button",
             Self::UnknownCommand => "unknown_command",
