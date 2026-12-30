@@ -100,7 +100,11 @@ impl Guard {
         self.silence_noticed = false;
         let pressed = f.stop_button == Flag::Set;
         let reset_now = f.reset == Flag::Set && !self.reset_was_set && !pressed;
-        self.reset_was_set = f.reset == Flag::Set;
+        match f.reset {
+            Flag::Set => self.reset_was_set = true,
+            Flag::Clear => self.reset_was_set = false,
+            Flag::Absent => {}
+        }
         if pressed {
             self.state = State::StopButton;
         }
