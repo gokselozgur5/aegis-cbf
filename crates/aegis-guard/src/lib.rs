@@ -3,6 +3,8 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 
+mod frame;
 mod machine;
 
+pub use frame::{Action, Approval, Flag, Frame, Sensed};
 pub use machine::Machine;
