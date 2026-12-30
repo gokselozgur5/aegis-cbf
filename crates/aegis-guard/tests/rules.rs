@@ -191,3 +191,74 @@ fn a_turn_keeps_its_margin_and_a_standing_mower_does_not_nag() {
     let seen = [1.6, 1.3, 1.0, 0.7].map(|m| (stand, range(m)));
     assert_eq!(answers(&seen), [None, None, None, Some(Reason::TooClose)]);
 }
+
+#[test]
+fn backwards_is_watched_like_forwards_also_when_it_is_not_planned() {
+    assert_eq!(
+        answer(BACK, json!({"rear_clearance_m": 0.43})),
+        Some(Reason::TooClose)
+    );
+    assert_eq!(answer(BACK, json!({"rear_clearance_m": 0.45})), None);
+    assert_eq!(
+        answer(BACK, json!({"rear_clearance_m": null})),
+        Some(Reason::NoRange)
+    );
+    assert_eq!(
+        answer(BACK, json!({"rear_path_blocked": true})),
+        Some(Reason::Blocked)
+    );
+    assert_eq!(answer(DRIVE, json!({"rear_path_blocked": true})), None);
+    // Rolling back at 1.0 m/s against the plan needs 0.667 m behind.
+    let rolls = |rear: f64| json!({"speed_mps": -1.0, "rear_clearance_m": rear});
+    assert_eq!(answer(DRIVE, rolls(0.65)), Some(Reason::TooClose));
+    assert_eq!(answer(DRIVE, rolls(0.68)), None);
+    let stuck = vec![(BACK, json!({"rear_clearance_m": 2.0})); 14];
+    assert_eq!(answers(&stuck).last(), Some(&Some(Reason::FrozenRange)));
+}
+
+#[test]
+fn sensor_noise_alone_does_not_stop_the_mower() {
+    // 0.5 m/s towards a wall. One reading is 5 cm short, which looks like 0.5 m/s.
+    let seen = [0.85, 0.80, 0.70, 0.70].map(|m| (DRIVE, json!({"forward_clearance_m": m})));
+    assert_eq!(answers(&seen), [None; 4]);
+    // The same step twice is somebody walking: 0.3 + 0.142 + 0.5 * (0.2 + 0.167) = 0.625 m.
+    let seen = [0.90, 0.80, 0.70, 0.60].map(|m| (DRIVE, json!({"forward_clearance_m": m})));
+    assert_eq!(answers(&seen)[3], Some(Reason::TooClose));
+    let fast = r#"{"type":"drive","speed_mps":1.5}"#;
+    assert_eq!(answer(fast, json!({"speed_mps": 1.51})), None);
+    assert_eq!(
+        answer(fast, json!({"speed_mps": 1.6})),
+        Some(Reason::TooFast)
+    );
+    let open_lawn = vec![(DRIVE, json!({"forward_clearance_m": 3.99})); 14];
+    assert_eq!(answers(&open_lawn), [None; 14]);
+}
+
+#[test]
+fn a_turning_blade_is_watched_in_every_frame() {
+    let on = (BLADE, json!({}));
+    let next = |action: &'static str, extra: Value| answers(&[on.clone(), (action, extra)])[1];
+    assert_eq!(
+        answer(
+            BLADE,
+            json!({"blade_zone_clear": null, "dock_zone_clear": true})
+        ),
+        Some(Reason::BladeZone)
+    );
+    assert_eq!(next(BEEP, json!({"tilt_deg": 60})), Some(Reason::Tilted));
+    assert_eq!(
+        next(BEEP, json!({"blade_zone_clear": null})),
+        Some(Reason::BladeZone)
+    );
+    assert_eq!(next(BEEP, json!({})), None);
+    assert_eq!(
+        next(
+            r#"{"type":"blade","state":"off"}"#,
+            json!({"blade_zone_clear": null})
+        ),
+        None
+    );
+    // A dog runs at the standing mower at 3 m/s.
+    let dog = [1.6, 1.3, 1.0, 0.7].map(|m| (BLADE, json!({"obstacle_approach_m": m})));
+    assert_eq!(answers(&dog), [None, None, None, Some(Reason::TooClose)]);
+}
