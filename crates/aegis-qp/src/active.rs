@@ -354,7 +354,7 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
         let mut inward = [0.0; 2];
         let mut normals = [[0.0; N]; 2];
         for (slot, row) in rows.into_iter().enumerate() {
-            let coefficients = self.a.data[row];
+            let (coefficients, bound) = self.row(row)?;
             let scale = coefficients.iter().fold(0.0_f64, |max, a| max.max(a.abs()));
             let products = coefficients
                 .iter()
@@ -364,7 +364,7 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
             // Allow for dot-product rounding.
             let relative_margin = (N as f64 + 2.0) * f64::EPSILON;
             let margin: f64 = products.map(|p| relative_margin * p.abs()).sum();
-            let residual = self.b.data[row][0] - value;
+            let residual = bound - value;
             exact[slot] = residual / scale;
             inward[slot] = (residual - margin) / scale;
             normals[slot] = coefficients.map(|a| a / scale);
@@ -406,13 +406,18 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
         Ok(())
     }
 
+    fn coefficient(&self, row: usize, column: usize) -> f64 {
+        let row = self.a.data.get(row);
+        row.and_then(|row| row.get(column)).copied().unwrap_or(0.0)
+    }
+
     fn restore_active_bound(
         &self,
         candidate: &mut ColVec<N>,
         row: usize,
         active: &[usize],
     ) -> Result<(), WarmStartError> {
-        let coefficients = &self.a.data[row];
+        let (coefficients, bound) = self.row(row)?;
         let (mut pivot, &largest) = coefficients
             .iter()
             .enumerate()
@@ -428,7 +433,7 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
                 .filter(|&(column, &value)| {
                     value.abs() / largest.abs() > RANK
                         && active.iter().all(|&face| {
-                            let other = self.a.data[face][column];
+                            let other = self.coefficient(face, column);
                             other == 0.0 || other.is_sign_positive() == value.is_sign_positive()
                         })
                 })
@@ -436,13 +441,14 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
             {
                 pivot = inward;
             } else if let Some(other) = active.iter().copied().find(|&face| {
-                let value = self.a.data[face][pivot];
+                let value = self.coefficient(face, pivot);
                 value != 0.0 && value.is_sign_positive() != largest.is_sign_positive()
             }) {
                 return self.restore_active_pair(candidate, [row, other], active);
             }
         }
-        let coefficient = coefficients[pivot];
+        let outside = WarmStartError::ZeroRow { row };
+        let &coefficient = coefficients.get(pivot).ok_or(outside)?;
         let remainder: f64 = coefficients
             .iter()
             .zip(&candidate.data)
@@ -450,8 +456,7 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
             .filter(|&(column, _)| column != pivot)
             .map(|(_, (&a, &[x]))| a * x)
             .sum();
-        let bound = self.b.data[row][0];
-        let coordinate = &mut candidate.data[pivot][0];
+        let [coordinate] = candidate.data.get_mut(pivot).ok_or(outside)?;
         let restored = (bound - remainder) / coefficient;
         if active.len() > 1 && restored.is_finite() {
             // Reordering the dot product for reconstruction can round outward.
@@ -478,7 +483,7 @@ impl<const N: usize, const M: usize> crate::QpProblem<N, M> {
             if value <= bound {
                 break;
             }
-            let coordinate = &mut candidate.data[pivot][0];
+            let [coordinate] = candidate.data.get_mut(pivot).ok_or(outside)?;
             *coordinate = if coefficient > 0.0 {
                 coordinate.next_down()
             } else {
