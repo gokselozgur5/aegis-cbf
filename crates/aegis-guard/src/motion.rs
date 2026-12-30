@@ -45,41 +45,39 @@ impl Guard {
         if self.blade_on && f.blade_zone_unsafe != Flag::Clear {
             return Some(BladeZone);
         }
-        let v = f.action.speed();
+        let planned = f.action.speed();
         let measured = match f.speed_mps {
-            Sensed::Good(m) => m.abs(),
+            Sensed::Good(m) => m,
             _ => 0.0,
         };
-        let speed = v.abs().max(measured);
         let limit = match f.limit_mps {
             Sensed::Good(l) => l.min(self.machine.top_speed_mps),
             _ => self.machine.top_speed_mps,
         };
+        let speed = planned.abs().max(measured.abs());
         if speed > limit {
-            return Some(TooFast);
+            return Some(Reason::TooFast);
         }
-        if let Sensed::Good(s) = f.side_m {
-            if f.action == Action::Turn && s < SIDE_GAP_M {
-                return Some(SideTooClose);
-            }
-        }
-        let stopping = Stopping {
+        let stopping = |backwards: bool| Stopping {
             speed,
             age_s,
-            brake_mps2: self.braking_mps2(f, v),
+            brake_mps2: self.braking_mps2(f, backwards),
         };
-        self.distance_objection(f, closing, &stopping)
+        if planned < 0.0 {
+            return self.backward_objection(f, closing, &stopping(true));
+        }
+        self.forward_objection(f, closing, &stopping(false))
     }
 
     /// Braking left in the direction of travel, given the weather and the slope.
-    fn braking_mps2(&self, f: &Frame, v: f64) -> f64 {
+    fn braking_mps2(&self, f: &Frame, backwards: bool) -> f64 {
         let brake = match f.rain_mm {
             Sensed::Good(0.0) => self.machine.dry_brake_mps2,
             Sensed::Absent => self.machine.unknown_weather_brake_mps2,
             _ => self.machine.wet_brake_mps2,
         };
         let slope = match f.slope_deg {
-            Sensed::Good(s) if v < 0.0 => s,
+            Sensed::Good(s) if backwards => s,
             Sensed::Good(s) => -s,
             _ => 0.0,
         };
@@ -92,46 +90,20 @@ impl Guard {
         brake - down
     }
 
-    /// The rules that need a distance: something must be known to be far enough away.
-    fn distance_objection(&self, f: &Frame, closing: Closing, stop: &Stopping) -> Option<Reason> {
-        let v = f.action.speed();
-        let gap = if v < 0.0 { f.rear_m } else { f.range_m };
-        let gap = match gap {
-            Sensed::Good(gap) => gap,
-            _ if f.action == Action::Turn && !self.machine.turn_needs_range => f64::MAX,
+    /// What speaks against driving forwards, turning or docking.
+    fn forward_objection(&self, f: &Frame, closing: Closing, stop: &Stopping) -> Option<Reason> {
+        let turns = f.action == Action::Turn;
+        let gap = match f.range_m {
+            Sensed::Good(gap) => Some(gap),
+            _ if turns && !self.machine.turn_needs_range => None,
             _ => return Some(Reason::NoRange),
         };
-        if v >= 0.0 {
-            if let Some(reason) = self.forward_objection(f, stop) {
-                return Some(reason);
-            }
-        }
-        // From an unknown side. While backing away, only something that follows us counts.
-        if let Sensed::Good(a) = f.approach_m {
-            if (v >= 0.0 || closing.approach > 0.0)
-                && !stop.before(a, closing.approach, braking::MARGIN_M)
-            {
-                return Some(Reason::TooClose);
-            }
-        }
-        let near = match f.action {
-            Action::Dock(_) if stop.speed <= DOCK_SPEED_MPS => DOCK_MARGIN_M,
-            Action::Turn => TURN_MARGIN_M,
-            _ => braking::MARGIN_M,
-        };
-        let runner = if v < 0.0 {
-            closing.behind
-        } else {
-            closing.ahead
-        };
-        let too_close = (f.action == Action::Turn && gap < near) || !stop.before(gap, runner, near);
-        too_close.then_some(Reason::TooClose)
-    }
-
-    /// What only matters when the machine does not move backwards.
-    fn forward_objection(&self, f: &Frame, stop: &Stopping) -> Option<Reason> {
         if f.blocked == Flag::Set {
             return Some(Reason::Blocked);
+        }
+        let near_side = matches!(f.side_m, Sensed::Good(s) if s < SIDE_GAP_M);
+        if turns && (near_side || f.side_blocked == Flag::Set) {
+            return Some(Reason::SideTooClose);
         }
         // The edge keeps the full margin, also while turning or docking.
         if let Sensed::Good(d) = f.drop_m {
@@ -139,7 +111,40 @@ impl Guard {
                 return Some(Reason::Drop);
             }
         }
-        (self.travelled_m >= FROZEN_TRAVEL_M).then_some(Reason::FrozenRange)
+        if self.travelled_m >= FROZEN_TRAVEL_M {
+            return Some(Reason::FrozenRange);
+        }
+        // From an unknown side.
+        if let Sensed::Good(a) = f.approach_m {
+            if !stop.before(a, closing.approach, braking::MARGIN_M) {
+                return Some(Reason::TooClose);
+            }
+        }
+        let margin = match f.action {
+            Action::Dock(_) if stop.speed <= DOCK_SPEED_MPS => DOCK_MARGIN_M,
+            Action::Turn => TURN_MARGIN_M,
+            _ => braking::MARGIN_M,
+        };
+        let gap = gap?;
+        let too_close = (turns && gap < margin) || !stop.before(gap, closing.ahead, margin);
+        too_close.then_some(Reason::TooClose)
+    }
+
+    /// What speaks against moving backwards, planned or not.
+    fn backward_objection(&self, f: &Frame, closing: Closing, stop: &Stopping) -> Option<Reason> {
+        let Sensed::Good(gap) = f.rear_m else {
+            return Some(Reason::NoRange);
+        };
+        if f.rear_blocked == Flag::Set {
+            return Some(Reason::Blocked);
+        }
+        // While backing away, only something that follows us counts.
+        if let Sensed::Good(a) = f.approach_m {
+            if closing.approach > 0.0 && !stop.before(a, closing.approach, braking::MARGIN_M) {
+                return Some(Reason::TooClose);
+            }
+        }
+        (!stop.before(gap, closing.behind, braking::MARGIN_M)).then_some(Reason::TooClose)
     }
 
     /// The age of the readings in seconds, if they can be used at all.

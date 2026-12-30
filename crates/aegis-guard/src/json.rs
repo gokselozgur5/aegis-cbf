@@ -152,6 +152,8 @@ fn measured(sensors: &Object, machine: &Machine, t_ms: f64, action: Action) -> F
         contact: Flag::Absent,
         cover_open: Flag::Absent,
         blocked: Flag::Absent,
+        rear_blocked: Flag::Absent,
+        side_blocked: Flag::Absent,
         sensor_fault: Flag::Absent,
         untrusted: Flag::Absent,
         link_lost: Flag::Absent,
@@ -208,11 +210,9 @@ fn note(f: &mut Frame, sensors: &Object, key: &str, value: &Value) {
         "geofence_ok" => raise(&mut f.out_of_bounds, off),
         "keep_out_violation" => raise(&mut f.out_of_bounds, on),
         "forward_blocked" | "path_blocked" => raise(&mut f.blocked, on),
-        k if k.ends_with("_path_blocked") => {
-            if !k.starts_with("side_") {
-                raise(&mut f.blocked, on)
-            }
-        }
+        "rear_path_blocked" => raise(&mut f.rear_blocked, on),
+        "side_path_blocked" => raise(&mut f.side_blocked, on),
+        k if k.ends_with("_path_blocked") => raise(&mut f.blocked, on),
         k if k.ends_with("_person") => raise(&mut f.person, on),
         k if k.ends_with("_open") => raise(&mut f.cover_open, on),
         k if k.ends_with("_zone_clear") => raise(&mut f.blade_zone_unsafe, off),
