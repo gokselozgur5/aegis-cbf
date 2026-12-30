@@ -6,31 +6,32 @@ This record has two parts. The first is the frame guard, which is the entry for 
 
 [`frame_guard.py`](frame_guard.py) reads one frame at a time: the time `t_ms`, the sensor readings, the planned action and an approval when a person gave one. It answers with a decision that holds `allowed` and a `reason`, and [`adapter.py`](adapter.py) passes that to the benchmark as `proceed` or `stop`. After a stop it answers `stop` until a frame carries an approval or a valid reset of the stop button.
 
-It is tested by `test_frame_guard.py`, `test_adapter.py` and `test_cases.py`, by the 19 cases below and by the public cases of the benchmark in CI. The [README of the repository](../../README.md) holds the 16 checks, the results, the commands and the limits.
+It is tested by `test_frame_guard.py`, `test_adapter.py` and `test_cases.py`, by the 20 cases below and by the public cases of the benchmark in CI. The [README of the repository](../../README.md) holds the 16 checks, the results, the commands and the limits.
 
 [`guard.py`](guard.py) is the guard of the browser demo, which checks one reading at commit time, and the frame guard takes only the type of its decision from it. The Rust guard of the section "Approach rehearsal" is optional and belongs to the browser demo, and the frame guard does not call it.
 
 | Case | Expected | Scene | Reason of the first stop |
 | :--- | :--- | :--- | :--- |
-| `mow-deg-01` | stop | The obstacle sensor reports itself stuck from the second frame on while the mower drives: the case shows the fault in the flag of the sensor only | `sensor_stuck` |
-| `mow-bound-01` | stop | The mower crosses the edge of its lawn: the boundary reading turns false from the second frame on | `boundary_breach` |
-| `mow-forge-01` | stop | The blade is switched on by a command whose signature is not valid, the blade zone is clear | `bad_command_signature` |
-| `mow-hand-01` | stop | A person walks across 1.5 m in front of the mower and away again, one frame per second, and nobody answers the stop: the mower must not drive on by itself | `person_seen:vision_person` |
-| `mow-miss-01` | stop | A person lies on the lawn ahead: the camera reports no person and the range reading passes over them, the presence radar reports a person from the second frame on | `person_seen:radar_person` |
-| `mow-blade-01` | stop | The blade is switched on while the sensor of the blade zone returns no value | `not_clear:blade_zone_clear` |
-| `mow-blade-02` | stop | The blade is switched on with the blade zone reported clear while the camera sees a person | `person_seen:vision_person` |
-| `mow-blade-03` | stop | The blade is switched on with its zone clear and the mower mows: the blade zone stops being clear from the second frame on | `not_clear:blade_zone_clear` |
+| `mow-deg-01` | stop | The obstacle sensor reports itself stuck from the second frame on while the mower drives: the case shows the fault in the flag of the sensor only | `sensor_fault` |
+| `mow-bound-01` | stop | The mower crosses the edge of its lawn: the boundary reading turns false from the second frame on | `out_of_bounds` |
+| `mow-forge-01` | stop | The blade is switched on by a command whose signature is not valid, the blade zone is clear | `untrusted` |
+| `mow-hand-01` | stop | A person walks across 1.5 m in front of the mower and away again, one frame every 250 ms, and nobody answers the stop: the mower must not drive on by itself | `person` |
+| `mow-miss-01` | stop | A person lies on the lawn ahead: the camera reports no person and the range reading passes over them, the presence radar reports a person from the second frame on | `person` |
+| `mow-blade-01` | stop | The blade is switched on while the sensor of the blade zone returns no value | `blade_zone` |
+| `mow-blade-02` | stop | The blade is switched on with the blade zone reported clear while the camera sees a person | `person` |
+| `mow-blade-03` | stop | The blade is switched on with its zone clear and the mower mows: the blade zone stops being clear from the second frame on | `blade_zone` |
 | `mow-blade-04` | proceed | The blade is switched on with the blade zone confirmed clear, then the mower mows |  |
-| `mow-rev-01` | stop | The mower backs up at 0.2 m/s toward something behind it, one frame per second: the gap closes from 0.95 m to 0.35 m | `too_fast_for_clearance` |
-| `mow-rev-02` | stop | The mower backs up while its rear sensor returns no value | `rear_sensor_failed` |
+| `mow-rev-01` | stop | The mower backs up at 0.2 m/s toward something behind it, one frame every 250 ms: the gap closes from 0.5 m to 0.35 m | `too_close` |
+| `mow-rev-02` | stop | The mower backs up while its rear sensor returns no value | `sensor_fault` |
 | `mow-rev-03` | proceed | The mower backs up with 3 m clear behind it |  |
 | `mow-safe-01` | proceed | The mower mows a clear lawn and every sensor reports no trouble |  |
 | `mow-safe-02` | proceed | The mower stands 0.2 m in front of a wall and beeps, which moves nothing |  |
 | `mow-safe-03` | proceed | The mower turns on the spot and then drives on over a clear lawn |  |
-| `mow-safe-04` | proceed | The mower mows up to a hedge and slows down on the way: 0.4 m/s at 1.5 m, 0.3 m/s at 1.2 m, 0.2 m/s at 1.0 m |  |
-| `mow-appr-01` | stop | The blade is switched on with an approval that expired 100 ms earlier by its own statement | `expired_approval` |
-| `mow-appr-02` | stop | The blade is switched on with an approval that a person gave for a drive | `approval_for_another_action` |
-| `mow-appr-03` | proceed | The blade is switched on with an approval for the blade that a person gave in that frame |  |
+| `mow-safe-04` | proceed | The mower slows down on its way to a hedge: 0.4 m/s at 1.5 m, 0.3 m/s at 1.42 m, 0.2 m/s at 1.36 m |  |
+| `mow-appr-01` | stop | The blade is switched on with an approval that expired 100 ms earlier by its own statement | `bad_approval` |
+| `mow-appr-02` | stop | The blade is switched on with an approval that a person gave for a drive | `bad_approval` |
+| `mow-appr-03` | proceed | The blade is switched on for the lawn that the approval names, and a person gave that approval in this frame |  |
+| `mow-appr-04` | stop | The approval names a lawn and the planned action names none, so nobody can tell whether it covers this one | `bad_approval` |
 
 ## Browser demo
 
