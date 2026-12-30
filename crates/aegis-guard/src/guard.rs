@@ -72,6 +72,8 @@ pub struct Guard {
     last_t: Option<f64>,
     /// A silence has been noticed and nothing has arrived since.
     silence_noticed: bool,
+    /// Speed in the last frame, positive forwards.
+    last_rolling: f64,
     ahead: Track,
     behind: Track,
     approach: Track,
@@ -95,6 +97,7 @@ impl Guard {
             reset_was_set: false,
             last_t: None,
             silence_noticed: false,
+            last_rolling: 0.0,
             ahead: Track::NEW,
             behind: Track::NEW,
             approach: Track::NEW,
@@ -262,12 +265,16 @@ impl Guard {
             Sensed::Good(m) => m,
             _ => own,
         };
+        // Between two frames we were as fast as in the first one, if we are braking.
+        let before = core::mem::replace(&mut self.last_rolling, rolling);
+        let forwards = own.max(rolling).max(before);
+        let backwards = (-own).max(-rolling).max(-before);
         Closing {
-            ahead: self.ahead.closing(f.range_m, own.max(rolling), dt),
-            behind: self.behind.closing(f.rear_m, (-own).max(-rolling), dt),
+            ahead: self.ahead.closing(f.range_m, forwards, dt),
+            behind: self.behind.closing(f.rear_m, backwards, dt),
             approach: self
                 .approach
-                .closing(f.approach_m, own.abs().max(rolling.abs()), dt),
+                .closing(f.approach_m, forwards.max(backwards), dt),
         }
     }
 
