@@ -27,6 +27,8 @@ struct Stopping {
     /// It is planned or measured to move, and not only estimated to roll still.
     going: bool,
     age_s: f64,
+    /// The longest the next frame has taken to come.
+    step_s: f64,
     brake_mps2: f64,
     /// Steeper down than the brakes can hold or than anybody has tested.
     steep: bool,
@@ -40,6 +42,12 @@ impl Stopping {
     fn before(&self, gap_m: f64, runner_mps: f64, margin_m: f64) -> bool {
         // The reading is `age_s` old: both sides have moved since.
         let now = gap_m - (self.speed + runner_mps) * self.age_s;
+        // Both move on until the next frame can stop us. Only a dock is there to be touched.
+        let margin_m = if margin_m > DOCK_MARGIN_M {
+            margin_m.max((self.speed + runner_mps) * self.step_s)
+        } else {
+            margin_m
+        };
         braking::permits(self.speed, now, runner_mps, self.brake_mps2, margin_m)
     }
 }
@@ -101,6 +109,7 @@ impl Guard {
                 speed: 0.0,
                 going: false,
                 age_s,
+                step_s: self.longest_step_s,
                 brake_mps2: self.machine.wet_brake_mps2,
                 steep: false,
             };
@@ -132,6 +141,7 @@ impl Guard {
             speed,
             going,
             age_s,
+            step_s: self.longest_step_s,
             brake_mps2: self.braking_mps2(f, backwards),
             steep: self.steep(f, backwards),
         };

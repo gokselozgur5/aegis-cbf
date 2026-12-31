@@ -81,6 +81,8 @@ pub struct Guard {
     pub(crate) blade_on: bool,
     reset_was_set: bool,
     last_t: Option<f64>,
+    /// The longest time between two frames so far, up to the silence limit.
+    pub(crate) longest_step_s: f64,
     /// A silence has been noticed and nothing has arrived since.
     silence_noticed: bool,
     /// The last motion that was planned went backwards. A measured speed may lack its sign.
@@ -114,6 +116,7 @@ impl Guard {
             blade_on: false,
             reset_was_set: false,
             last_t: None,
+            longest_step_s: 0.0,
             silence_noticed: false,
             planned_back: false,
             coasting: 0.0,
@@ -251,6 +254,10 @@ impl Guard {
             self.last_t = Some(f.t_ms);
         }
         let closing = self.follow(f, dt.filter(|_| !backwards));
+        if let Some(step_s) = dt.filter(|_| !backwards) {
+            let limit_s = self.machine.max_silence_ms / 1000.0;
+            self.longest_step_s = self.longest_step_s.max(step_s.min(limit_s));
+        }
         if !backwards {
             self.slope.follow(f.t_ms, f.slope_deg);
         }
