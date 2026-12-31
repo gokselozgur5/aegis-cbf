@@ -180,8 +180,8 @@ These hold in every frame, also while the machine stands.
 
 > **While** a speed is planned or measured, **if** the slope down leaves too little braking or is steeper than the manufacturer tested, **then** the guard **shall** answer `stop`.
 
-- Values: `LEAST_MPS2` = 0.3 of braking left. The slope is the steepest of the mean of three seconds, the weakest of the last ten readings, and the weakest of the last three minus `CLEARLY_DEG` = 1.5. With fewer than `SURE` = 5 readings one decides.
-- Tests: `slope::a_slope_that_leaves_too_little_braking_is_too_steep`, `slope::measured_values_replace_the_assumptions`, `slope::a_tilt_to_either_side_may_be_a_slope_down`, `steady_slope::shaking_on_a_mild_slope_does_not_stop_the_mower`, `steady_slope::a_sudden_steep_slope_stops_the_mower_at_the_third_reading`, `steady_slope::a_slope_just_above_the_limit_counts_after_one_second`
+- Values: `LEAST_MPS2` = 0.3 of braking left. The slope is the steepest of the mean of three seconds, the weakest reading of the last second, and the weakest of the last three minus `CLEARLY_DEG` = 1.5. With fewer than `SURE` = 5 readings a single one is enough. At most `KEPT` = 30 readings count, so three seconds need one every 100 ms or slower.
+- Tests: `slope::a_slope_that_leaves_too_little_braking_is_too_steep`, `slope::measured_values_replace_the_assumptions`, `slope::a_tilt_to_either_side_may_be_a_slope_down`, `steady_slope::shaking_on_a_mild_slope_does_not_stop_the_mower`, `steady_slope::a_sudden_steep_slope_stops_the_mower_at_the_third_reading`, `steady_slope::a_slope_just_above_the_limit_counts_after_one_second`, `steady_slope::the_clear_margin_is_one_and_a_half_degrees`, `steady_slope::slow_frames_do_not_delay_the_stop`
 - Exception: turning on the spot is the way out: `slope::a_mower_that_stands_on_a_steep_slope_may_turn_away`
 - Decision: [0006](adr/0006-what-counts-as-a-slope.md), [0007](adr/0007-assumed-braking.md)
 

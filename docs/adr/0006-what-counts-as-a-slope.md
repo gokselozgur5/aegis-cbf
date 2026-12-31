@@ -11,9 +11,9 @@ Shaking wheels look like a slope for a moment. In the lawn simulation 192 of 285
 Two questions get two filters.
 
 - For the braking distance the slope is the mean of one second, or more when the last five readings are all steeper.
-- For `too_steep` it is the steepest of the mean of three seconds, the weakest of the last ten readings, and the weakest of the last three minus 1.5 degrees.
+- For `too_steep` it is the steepest of the mean of three seconds, the weakest reading of the last second, and the weakest of the last three minus 1.5 degrees.
 
-With fewer than five readings one reading decides.
+With fewer than five readings a single one is enough. The second is bounded by time and not only by ten readings: with a frame every 300 ms ten readings would take three seconds.
 
 ## Alternatives
 
@@ -24,7 +24,7 @@ Measured on the same 600 gardens per hazard family, with one second of standing 
 | the rule before | 305 | 4 |
 | three seconds and three clear readings | 148 | 26 |
 | these, and the last five all steeper | 235 | 4 |
-| these, and the last ten all steeper (chosen) | 154 | 9 |
+| these, and the last second all steeper (chosen) | 154 | 9 |
 
 Using the new filter for the braking distance too was refused: the mower then drove 469 seconds on slopes over the limit and not 402.
 
