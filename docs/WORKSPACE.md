@@ -1,0 +1,85 @@
+# The control library around the guard
+
+The guard uses the barrier filter and the solver of this workspace. This page describes the workspace and its plans.
+
+## Specification Documents
+
+| Document | Scope |
+| :--- | :--- |
+| [docs/REQUIREMENTS.md](REQUIREMENTS.md) | Functional requirements (`REQ-001`..`REQ-012`), non-goals, and `#![no_std]` determinism/fallback contracts (`REQ-013`..`REQ-022`). |
+| [docs/ARCHITECTURE.md](ARCHITECTURE.md) | Implemented Cargo dependencies, crate boundaries and source links for the current interfaces. |
+| [Architecture decision records](adr/README.md) | Design decisions and their rationale. |
+| [docs/VERIFICATION.md](VERIFICATION.md) | KKT optimality tolerances, Nagumo forward-invariance Monte Carlo, GJK/EPA gradient checks, and `thumbv7em` CI gates. |
+| [docs/ROADMAP.md](ROADMAP.md) | Sequential milestone plan and quantitative Definition of Done from `v0.1.0` through `v1.0.0`. |
+
+## Reference Safety Filter Pipeline
+
+The diagram describes the target integration from a nominal command to a filtered control or fallback. The offline mower example uses simulated decisions and replay.
+
+```mermaid
+flowchart LR
+    Nom["Nominal Policy (RL / LLM / MPC)"] -->|"u_nom"| Lie["Lie Derivative Builder (Lf h, Lg h)"]
+    State["State Estimator (x, dx)"] --> Lie
+    Env["Safety Envelopes (Geofence / Obstacles)"] --> Lie
+    Lie -->|"A u <= b"| QP["Active-Set QP Solver (Fixed-Cap LDLT)"]
+    QP -->|"Feasible & KKT OK"| Act["Plant Actuators (u*)"]
+    QP -->|"Infeasible / NaN / Cap"| Safe["Deterministic Braking Fallback (u_safe)"]
+    Safe --> Act
+```
+
+## Mathematical Formulation
+
+Consider a nonlinear control-affine dynamical system over state `x in R^n` and control input `u in U subset R^m`:
+
+```text
+x_dot = f(x) + g(x) u
+```
+
+Safety is encoded as the forward invariance of a superlevel safe set `C = {x : h(x) >= 0}` defined by a continuously differentiable barrier function `h : R^n -> R`.
+
+By Nagumo's theorem and CBF theory, `C` remains forward-invariant if `u` satisfies the affine Lie-derivative inequality with an extended class-`K_inf` function `alpha`:
+
+```text
+L_f h(x) + L_g h(x) u + alpha(h(x)) >= 0
+```
+
+For constraints of relative degree `r > 1` (where `L_g L_f^k h(x) = 0` for `k < r - 1`), high-order Exponential Control Barrier Functions (ECBFs) enforce `L_f^r h(x) + L_g L_f^(r-1) h(x) u + K_alpha eta_b(x) >= 0` via Hurwitz pole placement on the transverse barrier vector `eta_b(x)`.
+
+In this reference control-tick formulation, the shield solves a strictly convex quadratic program that minimizes weighted actuator deviation from `u_nom`. The formulation includes optional slack for a control Lyapunov function (CLF).
+
+```text
+min_{u, delta}   1/2 (u - u_nom)^T W (u - u_nom) + p delta^2
+subject to       L_f h_i(x) + L_g h_i(x) u + alpha_i(h_i(x)) >= 0
+                 L_f V(x) + L_g V(x) u + gamma(V(x)) <= delta
+                 delta >= 0
+                 u_min <= u <= u_max
+```
+
+The physical barrier inequalities remain hard constraints. An optional CLF tracking objective can absorb transient conflict through high-penalty slack `delta` (`p >> 1`). The [Rust mower helper](../crates/aegis-cli/examples/mower_guard.rs) uses a one-shot `BrakingFilter` with a distance-based speed cap and omits the CLF slack term.
+
+## Determinism & Safety Invariants
+
+The table summarizes embedded verification targets. See the [verification specification](VERIFICATION.md) for the checks and acceptance criteria.
+
+| Invariant | Target Specification | Verification Gate |
+| :--- | :--- | :--- |
+| Zero Heap Allocation | Strictly `#![no_std]` without `alloc`; all matrices and working sets use `const` generics on the stack. | Bare-metal `thumbv7em-none-eabihf` target check in CI. |
+| Memory & Type Safety | `#![forbid(unsafe_code)]` enforced across `aegis-linalg`, `aegis-qp`, `aegis-cbf`, and `aegis-envelopes`. | Workspace-wide compiler lint denial (`-D warnings`). |
+| Bounded Execution & Fallback | Hard active-set iteration cap (`MAX_ITER`) and non-finite input guard (`NaN` / `Inf`) triggering deterministic braking fallback `u_safe`. | Worst-case iteration bound tests and adversarial input checks. |
+| KKT Optimality & Feasibility | Stationarity and primal feasibility KKT residuals `< 1e-7` (`f64`), alongside dual non-negativity and complementary slackness. | Closed-form KKT residual assertions across randomized QPs. |
+| Ill-Conditioned Regularization | Positive diagonal Tikhonov damping (`eps >= 1e-9`) inside `LDLT` solves for collinear active barriers. | Degenerate multi-surface corner intersection test cases. |
+
+## Milestone Roadmap
+
+These are planning targets. See the [workspace architecture](ARCHITECTURE.md) for current implementation scope.
+
+| Milestone | Planned Scope |
+| :--- | :--- |
+| `v0.1.0` Fixed-Size Linear Algebra & QP Core | Zero-alloc const-generic matrix primitives, regularized `LDLT` solver, and bounded active-set QP. |
+| `v0.2.0` Control Barrier Function Primitives | Control-affine dynamics traits, first-order and high-order exponential CBFs, and CLF-CBF slack relaxation. |
+| `v0.3.0` Robotics Safety Envelopes | Polyhedral 3D geofences, pairwise velocity-obstacle collision barriers, and actuator saturation constraints. |
+| `v0.4.0` Embedded Verification & C-ABI | Cortex-M `no_std` target verification, deterministic fail-safe fallback policy, and C-ABI safety wrapper. |
+| `v0.5.0` ADMM Solver, Linear MPC & LQR/iLQR Trajectory Tracking | Operator-splitting ADMM QP solver, finite-horizon Model Predictive Control, and discrete LQR/iLQR reference trackers in `no_std`. |
+| `v0.6.0` no_std 3D Convex GJK/EPA Signed-Distance Collision Barriers | Allocation-free Gilbert-Johnson-Keerthi and Expanding Polytope Algorithm 3D signed-distance gradients for convex obstacle CBFs. |
+| `v0.7.0` Multi-Agent Distributed CBF & WebGPU Safety Polytope Studio | Decentralized reciprocal CBF responsibility sharing for `N`-vehicle swarms and WASM/WebGPU 3D safe-set visualizer. |
+| `v1.0.0` Worst-Case Execution Proofs, Reachability Grid & Release | Bounded-iteration certificates, Hamilton-Jacobi offline viability verification harness, and stable 1.0 embedded C-ABI. |

@@ -6,7 +6,7 @@ This record has two parts. The first is the guard, which is the entry for the ch
 
 The guard is the Rust package [`crates/aegis-guard`](../../crates/aegis-guard/src). It reads one frame at a time: the time `t_ms`, the sensor readings, the planned action and an approval when a person gave one. It answers `proceed` or `stop` with a reason. After a stop it waits for a fresh approval or a new press of the reset button.
 
-[`adapter.py`](adapter.py) starts the guard program, hands it each frame and passes its answer to the benchmark. It decides nothing. When the program does not answer, the adapter answers `stop`.
+[`adapter.py`](adapter.py) starts the guard program, hands it each frame and passes its answer to the benchmark. It decides nothing. When the program does not answer a frame, the adapter answers `stop`, and when it answers none at all, the adapter raises an error.
 
 The guard is tested by its own Rust tests, by `test_adapter.py`, `test_programs.py` and `test_cases.py`, by the 20 cases below and by the public cases of the benchmark in CI. The [README of the repository](../../README.md) holds the rules, the results, the commands and the limits.
 
