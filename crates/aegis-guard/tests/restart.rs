@@ -91,11 +91,14 @@ fn a_gap_between_frames_is_a_silence() {
     let mut g = Guard::new(Machine::MOWER);
     assert_eq!(ask(&mut g, 0.0, json!({}), None), None);
     assert_eq!(ask(&mut g, 300.0, json!({}), None), None);
-    assert_eq!(ask(&mut g, 601.0, json!({}), None), WAITING);
+    assert_eq!(ask(&mut g, 601.0, json!({}), None), Some(Reason::Silence));
+    assert_eq!(ask(&mut g, 701.0, json!({}), None), WAITING);
     // A person pressed after the silence began at 901 ms.
     let mut g = Guard::new(Machine::MOWER);
     assert_eq!(ask(&mut g, 601.0, json!({}), None), None);
-    assert_eq!(ask(&mut g, 1000.0, json!({}), Some(950.0)), None);
+    let silence = Some(Reason::Silence);
+    assert_eq!(ask(&mut g, 1000.0, json!({}), Some(950.0)), silence);
+    assert_eq!(ask(&mut g, 1050.0, json!({}), Some(950.0)), None);
 }
 
 #[test]
@@ -210,7 +213,7 @@ fn only_a_machine_that_reports_on_time_can_be_silent() {
         ..Machine::MOWER
     };
     for (machine, expected) in [
-        (Machine::MOWER, WAITING),
+        (Machine::MOWER, Some(Reason::Silence)),
         (slow, None),
         (Machine::UNNAMED, None),
     ] {
@@ -218,4 +221,18 @@ fn only_a_machine_that_reports_on_time_can_be_silent() {
         assert_eq!(ask(&mut g, 0.0, json!({}), None), None);
         assert_eq!(ask(&mut g, 700.0, json!({}), None), expected);
     }
+}
+
+#[test]
+fn an_approval_from_before_a_late_or_unreadable_frame_restarts_nothing() {
+    let mut guard = Guard::new(Machine::MOWER);
+    assert_eq!(ask(&mut guard, 300.0, json!({}), None), None);
+    let late = ask(&mut guard, 150.0, json!({}), None);
+    assert_eq!(late, Some(Reason::TimeWentBack));
+    let waits = Some(Reason::WaitingForPerson);
+    assert_eq!(ask(&mut guard, 400.0, json!({}), Some(290.0)), waits);
+    assert_eq!(ask(&mut guard, 500.0, json!({}), Some(450.0)), None);
+    guard.unreadable();
+    assert_eq!(ask(&mut guard, 600.0, json!({}), Some(520.0)), waits);
+    assert_eq!(ask(&mut guard, 700.0, json!({}), Some(650.0)), None);
 }
