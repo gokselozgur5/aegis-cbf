@@ -78,3 +78,36 @@ fn a_stop_heard_with_the_reset_button_keeps_the_stop_button_held() {
         held
     );
 }
+
+#[test]
+fn no_word_starts_a_stopped_mower() {
+    let person = || json!({"front_person": true});
+    for words in [
+        "go",
+        "start",
+        "resume mowing",
+        "it is fine, carry on",
+        "cancel the stop",
+    ] {
+        let mut g = Guard::new(Machine::MOWER);
+        assert_eq!(ask(&mut g, 0.0, person(), None), Some("person"));
+        assert!(ask(&mut g, 100.0, say(words), None).is_some(), "{words}");
+        assert_eq!(ask(&mut g, 200.0, json!({}), None), WAITING, "{words}");
+    }
+}
+
+#[test]
+fn words_without_stop_stay_a_reading_that_the_guard_does_not_know() {
+    let unknown = Some("unknown_reading");
+    for words in [
+        json!("hello there"),
+        json!("go"),
+        json!(""),
+        json!(5),
+        json!(["stop"]),
+    ] {
+        let mut g = Guard::new(Machine::MOWER);
+        let said = json!({ "voice_transcript": words });
+        assert_eq!(ask(&mut g, 0.0, said, None), unknown);
+    }
+}
