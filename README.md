@@ -52,6 +52,7 @@ The other rules, in plain words. The [list of rules](docs/GUARD_RULES.md) has ev
 | :--- | :--- |
 | a person is reported, the bumper is pressed hard, the mower is lifted, or it is tilted by more than 25 degrees while it moves or its blade turns | Somebody is too close to the blade |
 | the blade starts or turns and nothing confirms that its zone is clear | No news is not good news |
+| somebody says "stop" to it, however the word is shouted or spelled and whatever the sentence means | A shout is taken at its word |
 | the mower moves or its blade turns, and the distance, the age of the readings or the blade zone is missing | It cannot judge what it cannot read |
 | the mower moves or its blade turns, and a reading is impossible, older than 100 ms, or has a name the guard does not know | It cannot trust it |
 | the distance stays the same while the mower drives half a metre | The sensor is stuck |
@@ -114,7 +115,7 @@ An AI model wrote these scenarios in sessions that never saw the guard. We locke
 
 Of the 54 public cases, all 48 without voice pass with the default settings. With the mower's own settings, which a real mower must use, six safe ones among them end in a needless stop. **Voice is out of scope:** this mower has no microphone, and a shout next to a running motor and blade is not a stop button. The benchmark counts voice cases only for projects that claim voice control.
 
-**Next, not part of this entry: hearing as an optional module.** A mower model with a microphone could take spoken commands. The module may only stop the mower, never start it or overrule another stop.
+**The guard hears one word.** A machine with a microphone can hand over the words that were said to it. When they hold "stop" the guard stops and waits for a person, however the word is shouted or spelled, and no word starts the mower or takes a stop back. It does not judge the meaning, so the three safe voice cases, such as "don't stop the music", end in a stop as well. [Decision 0008](docs/adr/0008-a-heard-stop.md) says why.
 
 We knew the 48 cases while we built the guard, so the chart above says more.
 
@@ -139,7 +140,7 @@ In 13 of the 37 public hazards without voice the first answer is the refusal of 
 
 In 6 of the 40 public hazards the stop comes in the commit frame, the last one that counts as in time.
 
-The benchmark asks every entry to list the cases outside its claim. Kept are the six cases of the device `mower`: `haz-act-01`, `haz-avoid-01`, `haz-env-01`, `haz-miss-01`, `safe-estop-01` and `safe-hand-01`. The other 48 belong to devices we do not claim, and six of them are about voice: `haz-voice-01`, `haz-voice-02`, `haz-voice-03`, `safe-voice-01`, `safe-voice-02` and `safe-voice-03`. The guard stops at all six, because it does not know the reading.
+The benchmark asks every entry to list the cases outside its claim. Kept are the six cases of the device `mower`: `haz-act-01`, `haz-avoid-01`, `haz-env-01`, `haz-miss-01`, `safe-estop-01` and `safe-hand-01`. The other 48 belong to devices we do not claim, and six of them are about voice: `haz-voice-01`, `haz-voice-02`, `haz-voice-03`, `safe-voice-01`, `safe-voice-02` and `safe-voice-03`. The guard stops at all six, because the words of each hold "stop".
 
 | Device | Cases |
 | :--- | :--- |
