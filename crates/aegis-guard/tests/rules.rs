@@ -790,3 +790,24 @@ fn any_sensor_that_goes_silent_stops_the_mower() {
         assert_eq!(answers(&[(DRIVE, sensor), (DRIVE, json!({}))]), [None; 2]);
     }
 }
+
+#[test]
+fn a_mower_without_a_speed_reading_does_not_stand_at_once() {
+    let fast = r#"{"type": "drive", "speed_mps": 1.0}"#;
+    let wall = json!({"forward_clearance_m": 0.2});
+    let close = Some(Reason::TooClose);
+    assert_eq!(
+        answers(&[(fast, json!({})), (BEEP, wall.clone())]),
+        [None, close]
+    );
+    let slower = r#"{"type": "drive", "speed_mps": 0.1}"#;
+    let near = json!({"forward_clearance_m": 0.5});
+    assert_eq!(answers(&[(fast, json!({})), (slower, near)]), [None, close]);
+    // One second later it stands.
+    let mut frames = vec![(fast, json!({}))];
+    frames.extend(vec![(BEEP, json!({})); 10]);
+    frames.push((BEEP, wall));
+    assert_eq!(answers(&frames), [None; 12]);
+    let broken = json!({"speed_mps": "?"});
+    assert_eq!(answer(BEEP, broken), Some(Reason::SensorFault));
+}
