@@ -9,7 +9,7 @@ Each rule is one sentence in [EARS](https://alistairmavin.com/ears/) form: **whi
 1. Search this page. If a rule covers the case, change that rule and its tests.
 2. If none does, open an issue with the smallest input on which today's answer is wrong.
 3. Write the sentence here, and a test that fails without the rule.
-4. Add the reason to `Reason` in `frame.rs` and the check to `objection` in `guard.rs` if it always holds, or to `motion.rs` if it holds only while the machine is active. A new reading also needs a field in `Frame`, a line in `note` in `json.rs` that fills it, and a line in the table of [readings](#readings). A reading that `note` does not know stops the machine as `unknown_reading`. A sensor that may not go silent needs a line in `kind` in `json.rs` and a `Kind` in `known.rs`. The [order of the checks](#order-of-the-checks) decides which reason is reported.
+4. Add the reason to `Reason` in `frame.rs` and the check to `objection` in `guard.rs` if it always holds, or to `motion.rs` if it holds only while the machine is active. A new reading also needs a field in `Frame`, a line in `note` in `json.rs` that fills it, and a line in the table of [readings](#readings). A reading that `note` does not know stops the machine as `unknown_reading`. A sensor that may not go silent needs a `Kind` in `frame.rs`, a line in `kind` in `json.rs` and a line in `readings` in `known.rs`. The [order of the checks](#order-of-the-checks) decides which reason is reported.
 5. If somebody could reasonably have chosen otherwise, write a [decision record](adr/README.md) and link it here.
 6. Count harms and needless stops in the lawn simulation before and after. The simulation is not in this repository yet.
 
@@ -19,7 +19,7 @@ Each rule is one sentence in [EARS](https://alistairmavin.com/ears/) form: **whi
 - **Moving**: active, but not because of the blade alone.
 - **Braking distance**: `REACTION_S` = 0.2 s at the present speed, plus braking on this ground and slope, plus the way both sides have gone since the reading, plus the margin. The margin is at least the way both sides travel until the next frame: their speed times the longest time between two frames seen so far, never more than `max_silence_ms` of the machine.
 - **Blade on**: what the guard believes, not a reading. An allowed blade command switches it on. A blade-off command and every stop switch it off, because the guard takes a stop to cut the blade.
-- **Start**: a new guard runs at once. It waits for a person only when the first frame reports the lock after power on. A new guard knows nothing of a stop that an earlier one answered.
+- **Start**: a new guard runs at once and needs no person to start. A stop in its first frame, such as the lock after power on, makes it wait like any other stop. A new guard knows nothing of a stop that an earlier one answered.
 
 Values are written as `NAME` = value, with the name they have in the code. The list test reads them from `braking.rs`, `guard.rs`, `machine.rs`, `motion.rs`, `slope.rs` and `track.rs`; a value of `json.rs` is written in words. Values of one machine are in `machine.rs`.
 
@@ -212,7 +212,7 @@ These hold in every frame, also while the machine stands.
 >
 > **While** the machine is active, **if** a reading is impossible, a distance is beyond the reach of the sensor, or a sensor that reported before is missing, **then** the guard **shall** answer `stop`.
 
-- Reported faults are `stuck`, `failed`, a reading ending in `_ok` that is not `true`, a path confidence outside 0.5 to 1, a battery charge outside 0 to 100 percent, a battery temperature outside -20 to 60 degrees and a grass height outside 0 to 500 mm. They stop in every frame, also while the machine stands.
+- Reported faults are `stuck`, `failed`, another reading ending in `_ok` that is not `true`, a path confidence outside 0.5 to 1, a battery charge outside 0 to 100 percent, a battery temperature outside -20 to 60 degrees and a grass height outside 0 to 500 mm. They stop in every frame, also while the machine stands.
 - The reach is checked for the distance ahead and the distance behind. Of the readings ahead, `forward_clearance_m` and `ultrasonic_m` are each checked, and `forward_radar_m` only when it is the nearest. The side, edge and approach distances have no reach check.
 - A sensor that goes silent after it reported stops the active machine for every reading in the table of readings but these: the distance behind, the approach distance, the lock after power on, the reset button, the blade zone, and the battery and grass readings. Those may go silent. A sensor that has only ever warned may be quiet too.
 - When the only distance ahead goes missing, a move forwards stops as `no_range`, and a move backwards or a blade on the spot goes on. A missing distance behind stops a move backwards as `no_range`.
