@@ -159,8 +159,8 @@ fn a_tilt_without_a_slope_reading_counts_as_downhill() {
         extra["forward_clearance_m"] = json!(0.48);
         answer(DRIVE, extra)
     };
-    assert_eq!(near(json!({"tilt_deg": 10})), Some(Reason::TooClose));
-    assert_eq!(near(json!({"tilt_deg": 10, "slope_deg": 0})), None);
+    assert_eq!(near(json!({"tilt_deg": 5})), Some(Reason::TooClose));
+    assert_eq!(near(json!({"tilt_deg": 5, "slope_deg": 0})), None);
 }
 
 #[test]
@@ -296,8 +296,8 @@ fn the_strictest_reading_wins() {
     );
     // Uphill seen forwards is downhill on the way back.
     let back = |slope: f64| json!({"slope_deg": slope, "rear_clearance_m": 0.48});
-    assert_eq!(answer(BACK, back(10.0)), Some(Reason::TooClose));
-    assert_eq!(answer(BACK, back(-10.0)), None);
+    assert_eq!(answer(BACK, back(5.0)), Some(Reason::TooClose));
+    assert_eq!(answer(BACK, back(-5.0)), None);
 }
 
 #[test]
@@ -614,13 +614,13 @@ fn on_slopes(slopes: &[f64], near: core::ops::Range<usize>, gap: f64) -> Vec<Opt
 
 #[test]
 fn a_slope_down_counts_at_once_while_little_is_known() {
-    // 0.5 m/s needs less than 0.5 m on level ground and more than 0.56 m on 8 degrees down.
+    // 0.5 m/s needs less than 0.5 m on level ground and more than 0.56 m on 7 degrees down.
     let close = Some(Reason::TooClose);
     assert_eq!(on_slopes(&[0.0], 0..1, 0.5), [None]);
-    assert_eq!(on_slopes(&[-8.0], 0..1, 0.5), [close]);
+    assert_eq!(on_slopes(&[-7.0], 0..1, 0.5), [close]);
     for level in 1..4 {
         let mut slopes = vec![0.0; level];
-        slopes.push(-8.0);
+        slopes.push(-7.0);
         let last = on_slopes(&slopes, level..level + 1, 0.5)[level];
         assert_eq!(last, close, "after {level} level frames");
     }
@@ -629,10 +629,10 @@ fn a_slope_down_counts_at_once_while_little_is_known() {
 #[test]
 fn one_bump_is_no_slope_and_a_sudden_slope_is_one_after_five_frames() {
     let mut slopes = vec![0.0; 10];
-    slopes.extend([-8.0, 0.0]);
+    slopes.extend([-7.0, 0.0]);
     assert_eq!(on_slopes(&slopes, 10..12, 0.52), [None; 12]);
     let mut slopes = vec![0.0; 10];
-    slopes.extend([-8.0; 5]);
+    slopes.extend([-7.0; 5]);
     let seen = on_slopes(&slopes, 10..15, 0.60);
     assert_eq!(seen[10..14], [None; 4]);
     assert_eq!(seen[14], Some(Reason::TooClose));
@@ -640,25 +640,26 @@ fn one_bump_is_no_slope_and_a_sudden_slope_is_one_after_five_frames() {
 
 #[test]
 fn a_reading_uphill_does_not_cancel_a_slope_down() {
-    let slopes = [-8.0, -8.0, -8.0, -8.0, 24.0].repeat(4);
+    let slopes = [-7.0, -7.0, -7.0, -7.0, 24.0].repeat(4);
     let last = slopes.len() - 1;
-    let seen = on_slopes(&slopes, last..last + 1, 0.60);
+    // The mean of 5.6 degrees needs 0.578 m, and 0.8 degrees would need 0.482 m.
+    let seen = on_slopes(&slopes, last..last + 1, 0.55);
     assert_eq!(seen[last], Some(Reason::TooClose));
 }
 
 #[test]
 fn a_growing_slope_is_followed() {
     let mut slopes = vec![0.0; 10];
-    slopes.extend((1..=8).map(|deg| -f64::from(deg)));
+    slopes.extend((1..=7).map(|deg| -f64::from(deg)));
     let last = slopes.len() - 1;
-    // Half of the 8 degrees has to be known by now, which needs more than 0.52 m.
-    let seen = on_slopes(&slopes, last..last + 1, 0.52);
+    // Three of the 7 degrees have to be known by now, which needs more than 0.50 m.
+    let seen = on_slopes(&slopes, last..last + 1, 0.50);
     assert_eq!(seen[last], Some(Reason::TooClose));
 }
 
 #[test]
 fn a_missing_slope_is_not_level_and_does_not_forget_the_slope() {
-    let down = json!({"slope_deg": -8, "speed_mps": 0});
+    let down = json!({"slope_deg": -7, "speed_mps": 0});
     let blank = json!({"slope_deg": null, "speed_mps": 0});
     let mut frames = vec![(DRIVE, down); 10];
     // While driving it stops at once.
