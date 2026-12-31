@@ -596,3 +596,78 @@ fn a_detector_that_only_reports_a_person_may_be_quiet() {
         [Some(Reason::Person), Some(Reason::WaitingForPerson)]
     );
 }
+
+/// `slopes` in degrees, uphill positive. The lawn is open except for the frames in `near`,
+/// which see something at `gap` metres.
+fn on_slopes(slopes: &[f64], near: core::ops::Range<usize>, gap: f64) -> Vec<Option<Reason>> {
+    let seen = |(i, deg): (usize, &f64)| {
+        let ahead = if near.contains(&i) { gap } else { 4.0 };
+        (
+            DRIVE,
+            json!({"slope_deg": deg, "forward_clearance_m": ahead}),
+        )
+    };
+    let frames: Vec<_> = slopes.iter().enumerate().map(seen).collect();
+    answers(&frames)
+}
+
+#[test]
+fn a_slope_down_counts_at_once_while_little_is_known() {
+    // 0.5 m/s needs less than 0.5 m on level ground and more than 0.56 m on 8 degrees down.
+    let close = Some(Reason::TooClose);
+    assert_eq!(on_slopes(&[0.0], 0..1, 0.5), [None]);
+    assert_eq!(on_slopes(&[-8.0], 0..1, 0.5), [close]);
+    for level in 1..4 {
+        let mut slopes = vec![0.0; level];
+        slopes.push(-8.0);
+        let last = on_slopes(&slopes, level..level + 1, 0.5)[level];
+        assert_eq!(last, close, "after {level} level frames");
+    }
+}
+
+#[test]
+fn one_bump_is_no_slope_and_a_sudden_slope_is_one_after_five_frames() {
+    let mut slopes = vec![0.0; 10];
+    slopes.extend([-8.0, 0.0]);
+    assert_eq!(on_slopes(&slopes, 10..12, 0.52), [None; 12]);
+    let mut slopes = vec![0.0; 10];
+    slopes.extend([-8.0; 5]);
+    let seen = on_slopes(&slopes, 10..15, 0.52);
+    assert_eq!(seen[10], None);
+    assert!(seen[11..].contains(&Some(Reason::TooClose)));
+}
+
+#[test]
+fn a_growing_slope_is_followed() {
+    let mut slopes = vec![0.0; 10];
+    slopes.extend((1..=8).map(|deg| -f64::from(deg)));
+    let last = slopes.len() - 1;
+    // Half of the 8 degrees has to be known by now, which needs more than 0.52 m.
+    let seen = on_slopes(&slopes, last..last + 1, 0.52);
+    assert_eq!(seen[last], Some(Reason::TooClose));
+}
+
+#[test]
+fn a_missing_slope_is_not_level_and_does_not_forget_the_slope() {
+    let down = json!({"slope_deg": -8, "speed_mps": 0});
+    let blank = json!({"slope_deg": null, "speed_mps": 0});
+    let mut frames = vec![(DRIVE, down); 10];
+    // While driving it stops at once.
+    let mut driving = frames.clone();
+    driving.push((DRIVE, blank.clone()));
+    assert_eq!(answers(&driving)[10], Some(Reason::SensorFault));
+    // While standing it may pass, and one level reading after it does not undo the slope.
+    frames.push((BEEP, blank));
+    frames.push((
+        DRIVE,
+        json!({"slope_deg": 0, "speed_mps": 0, "forward_clearance_m": 0.5}),
+    ));
+    assert_eq!(answers(&frames)[10..], [None, Some(Reason::TooClose)]);
+}
+
+#[test]
+fn a_bump_over_the_tilt_limit_still_stops() {
+    let mut slopes = vec![0.0; 10];
+    slopes.push(-26.0);
+    assert_eq!(on_slopes(&slopes, 0..0, 4.0)[10], Some(Reason::Tilted));
+}
