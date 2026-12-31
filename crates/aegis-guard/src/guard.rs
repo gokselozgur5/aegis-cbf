@@ -339,7 +339,7 @@ impl Guard {
         // While slowing down we are still faster than the plan says.
         let rolling = match f.speed_mps {
             Sensed::Good(m) => m,
-            _ => own,
+            _ => driven,
         };
         // Between two frames we were as fast as in the first one, if we are braking.
         let before = core::mem::replace(&mut self.last_rolling, rolling);
@@ -354,7 +354,7 @@ impl Guard {
         let (forwards, backwards) = if matches!(f.speed_mps, Sensed::Good(_)) {
             (rolling.max(before), -signed(rolling).min(signed(before)))
         } else {
-            (own.max(before), -own.min(before))
+            (driven.max(before), -driven.min(before))
         };
         Closing {
             ahead: self.ahead.closing(f.range_m, forwards, dt),
