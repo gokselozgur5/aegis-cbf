@@ -578,10 +578,11 @@ fn a_reading_that_no_longer_comes_stops_the_mower() {
         let lost = answers(&[(DRIVE, all.clone()), (DRIVE, without.clone())]);
         assert_eq!(lost, [None, silent], "{key}");
         // Also when it went silent while the mower stood.
-        let mut standing = without.clone();
-        if key != "speed_mps" {
-            standing["speed_mps"] = json!(0);
+        if key == "speed_mps" {
+            continue;
         }
+        let mut standing = without.clone();
+        standing["speed_mps"] = json!(0);
         let stood = answers(&[(DRIVE, all.clone()), (BEEP, standing), (DRIVE, without)]);
         assert_eq!(stood, [None, None, silent], "{key}");
     }
@@ -699,4 +700,43 @@ fn an_edge_that_the_mower_turned_away_from_may_leave_the_readings() {
     ];
     let fault = Some(Reason::SensorFault);
     assert_eq!(answers(&next), [None, None, None, fault]);
+}
+
+#[test]
+fn a_mower_whose_speed_goes_silent_may_still_roll() {
+    let fast = json!({"speed_mps": 1.0});
+    let silent = json!({"forward_clearance_m": 0.3});
+    let seen = answers(&[(DRIVE, fast), (BEEP, silent)]);
+    assert_eq!(seen, [None, Some(Reason::SensorFault)]);
+}
+
+#[test]
+fn one_of_two_sensors_that_goes_silent_is_noticed() {
+    let fault = Some(Reason::SensorFault);
+    let two = json!({"front_person": false, "radar_person": false});
+    let one = json!({"radar_person": false});
+    assert_eq!(answers(&[(DRIVE, two), (DRIVE, one)]), [None, fault]);
+    let two = json!({"cliff_m": 3.0, "table_edge_m": 1.0});
+    let one = json!({"cliff_m": 3.0});
+    assert_eq!(answers(&[(DRIVE, two), (DRIVE, one)]), [None, fault]);
+}
+
+#[test]
+fn a_turn_that_was_refused_does_not_forget_the_edge() {
+    let fault = Some(Reason::SensorFault);
+    for away in [TURN, BACK] {
+        let mut guard = Guard::new(Machine::MOWER);
+        let mut ask = |t_ms: f64, action: &str, extra: Value, approved: bool| {
+            let mut value = frame(t_ms, action, extra);
+            if approved {
+                value["approval"] = json!({"issued_t_ms": t_ms});
+            }
+            guard.decide(&read(&value, &Machine::MOWER).unwrap()).err()
+        };
+        assert_eq!(ask(0.0, DRIVE, json!({"cliff_m": 1.5}), false), None);
+        assert_eq!(ask(100.0, DRIVE, json!({}), false), fault);
+        let refused = ask(200.0, away, json!({}), false);
+        assert_eq!(refused, Some(Reason::WaitingForPerson));
+        assert_eq!(ask(300.0, DRIVE, json!({}), true), fault, "{away}");
+    }
 }
