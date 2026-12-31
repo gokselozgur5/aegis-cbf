@@ -21,6 +21,9 @@ const MEASURED_TOLERANCE: f64 = 1.05;
 /// A measured speed that is not planned counts from here on.
 pub(crate) const ROLLING_MPS: f64 = 0.1;
 const G: f64 = 9.81;
+/// Less braking than this left on a slope is too little. One degree of error in the slope
+/// reading is worth 0.17, so about half of the reserve is left then.
+const LEAST_BRAKE_MPS2: f64 = 0.3;
 
 /// How the machine can stop in this frame.
 struct Stopping {
@@ -30,6 +33,10 @@ struct Stopping {
 }
 
 impl Stopping {
+    fn too_steep(&self) -> bool {
+        self.speed > 0.0 && self.brake_mps2 < LEAST_BRAKE_MPS2
+    }
+
     fn before(&self, gap_m: f64, runner_mps: f64, margin_m: f64) -> bool {
         // The reading is `age_s` old: both sides have moved since.
         let now = gap_m - (self.speed + runner_mps) * self.age_s;
@@ -150,8 +157,10 @@ impl Guard {
             (_, Sensed::Good(t)) => t.abs(),
             _ => 0.0,
         };
-        // A slope down in the direction of travel takes braking away. The angle is at least its sine.
-        brake - G * downhill_deg.max(0.0) * core::f64::consts::PI / 180.0
+        // Downhill the wheels press less on the ground, and the weight pulls. The angle is at
+        // least its sine, and 1 - angle^2 / 2 at most its cosine, so this is never too much.
+        let angle = downhill_deg.max(0.0) * core::f64::consts::PI / 180.0;
+        brake * (1.0 - angle * angle / 2.0) - G * angle
     }
 
     /// What speaks against driving forwards, turning or docking.
@@ -164,6 +173,9 @@ impl Guard {
         };
         if f.blocked == Flag::Set {
             return Some(Reason::Blocked);
+        }
+        if stop.too_steep() {
+            return Some(Reason::TooSteep);
         }
         let near_side = matches!(f.side_m, Sensed::Good(s) if s < SIDE_GAP_M);
         if turns && (near_side || f.side_blocked == Flag::Set) {
@@ -197,6 +209,9 @@ impl Guard {
         };
         if f.rear_blocked == Flag::Set {
             return Some(Reason::Blocked);
+        }
+        if stop.too_steep() {
+            return Some(Reason::TooSteep);
         }
         if self.driven_blind_m(true) >= FROZEN_TRAVEL_M {
             return Some(Reason::FrozenRange);
