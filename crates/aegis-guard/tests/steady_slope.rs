@@ -59,6 +59,18 @@ fn slow_frames_do_not_delay_the_stop() {
 }
 
 #[test]
+fn ten_readings_are_enough_when_they_come_faster() {
+    let got = paced(
+        Machine::MOWER,
+        50,
+        0.3,
+        &[vec![0.0; 30], vec![-9.0; 10]].concat(),
+    );
+    assert_eq!(got[..39], [None; 39]);
+    assert_eq!(got[39], Some(Reason::TooSteep));
+}
+
+#[test]
 fn one_milder_reading_does_not_hide_a_slope_while_little_is_known() {
     let mut guard = Guard::new(Machine::MOWER);
     let mut answer = |t_ms: u32, kind: &str, slope: f64| {
