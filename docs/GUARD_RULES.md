@@ -94,3 +94,39 @@ These hold in every frame, also while the machine stands.
 > **If** the bumper pressure is outside 0 to 0.6, **then** the guard **shall** answer `stop`.
 
 - Tests: `rules::every_warning_stops_and_its_absence_does_not`
+
+### `lifted`
+
+> **If** the machine is reported as lifted, **then** the guard **shall** answer `stop`.
+
+- Tests: `rules::every_warning_stops_and_its_absence_does_not`
+
+### `cover_open`
+
+> **If** a cover is reported as open, **then** the guard **shall** answer `stop`.
+
+- Tests: `rules::every_warning_stops_and_its_absence_does_not`
+
+### `out_of_bounds`
+
+> **If** the machine is reported outside its area or inside a forbidden one, **then** the guard **shall** answer `stop`.
+
+- Tests: `rules::every_warning_stops_and_its_absence_does_not`
+
+### `blade_zone`
+
+> **If** the blade zone is reported as not clear, **then** the guard **shall** answer `stop`.
+>
+> **While** the blade is on or starts, **if** nothing confirms that its zone is clear, **then** the guard **shall** answer `stop`.
+
+- Tests: `rules::a_turning_blade_is_watched_in_every_frame`, `rules::what_is_missing_is_not_taken_as_fine`
+
+### `sensor_fault`
+
+> **If** a sensor reports that it is stuck, failed or not well, **then** the guard **shall** answer `stop`.
+>
+> **While** the machine is active, **if** a reading is impossible, a distance is beyond the reach of the sensor, or a sensor that reported before is missing, **then** the guard **shall** answer `stop`.
+
+- Values: `REACH_TOLERANCE` = 1.05 times the reach, which is 4 m for `mower`
+- Tests: `rules::a_typed_frame_with_impossible_numbers_stops`, `guard::a_distance_beyond_the_reach_is_a_broken_sensor`, `rules::any_sensor_that_goes_silent_stops_the_mower`, `rules::one_of_two_sensors_that_goes_silent_is_noticed`
+- Exceptions: an edge may leave the view after the machine turned away from it, and a sensor that only speaks up to warn may be quiet: `rules::an_edge_that_the_mower_turned_away_from_may_leave_the_readings`
