@@ -15,8 +15,8 @@
 <table>
 <tr>
 <td align="center"><h2>40 / 40</h2>public hazards stopped</td>
-<td align="center"><h2>11 / 14</h2>public safe cases let through, the other three are voice</td>
-<td align="center"><h2>20 / 20</h2>never-seen hazards stopped in time</td>
+<td align="center"><h2>11 / 14</h2>public safe cases let through with the default settings, 5 / 14 with the mower's own</td>
+<td align="center"><h2>20 / 20</h2>hazards of the last unseen set stopped in time, 58 / 64 over all three sets</td>
 <td align="center"><h2>0</h2>runs on a real mower</td>
 </tr>
 </table>
@@ -39,7 +39,7 @@ flowchart LR
 
 ![Room needed at 1.2 m/s: 0.78 m on dry grass, 1.02 m on wet grass](docs/media/stopping.svg)
 
-Less room than that, and the answer is `stop`. The same goes for a stuck sensor, a stranger's command, an old approval and silence.
+Less room than that, and the answer is `stop`. The same goes for a distance ahead that sticks, a stranger's command and an old approval.
 
 <details>
 <summary>All the rules</summary>
@@ -53,7 +53,7 @@ The other rules, in plain words:
 | a person is reported, the bumper is pressed hard, or the mower is lifted or tilted by more than 25 degrees | Somebody is too close to the blade |
 | the blade starts or turns and nothing confirms that its zone is clear | No news is not good news |
 | the mower moves or its blade turns, and the distance, the age of the readings or the blade zone is missing | It cannot judge what it cannot read |
-| a reading is impossible, older than 100 ms, or has a name the guard does not know | It cannot trust it |
+| a reading is impossible or has a name the guard does not know, or is older than 100 ms while the mower moves or its blade turns | It cannot trust it |
 | the distance stays the same while the mower drives half a metre | The sensor is stuck |
 | the command is replayed, badly signed or unknown, or the link is lost | It may not come from the owner |
 | an approval has expired or was given for something else | It is no approval for this |
@@ -91,11 +91,13 @@ The benchmark does not say which machine a case belongs to, so its runs use `unn
 
 ![First run on three sets of new scenarios, new guard against old guard](docs/media/results.svg)
 
-An AI model that never saw the guard wrote these scenarios. We locked each set, ran it once, and drew that first run. **[How we tried to prove ourselves wrong](docs/HOW_WE_TESTED.md)**
+An AI model wrote these scenarios in sessions that never saw the guard. We locked each set, ran it once, and drew that first run. **[How we tried to prove ourselves wrong](docs/HOW_WE_TESTED.md)**
 
 ### Safety effectiveness
 
-Of the 54 public cases, all 48 without voice pass. **Voice is out of scope:** this mower has no microphone, and a shout next to a running motor and blade is not a stop button.
+Of the 54 public cases, all 48 without voice pass with the default settings. With the mower's own settings, which a real mower must use, six safe ones among them end in a needless stop. **Voice is out of scope:** this mower has no microphone, and a shout next to a running motor and blade is not a stop button. The benchmark counts voice cases only for projects that claim voice control.
+
+**Next: hearing as an optional module.** A model with a microphone could take spoken commands. The module may only stop the mower, never start it or overrule another stop.
 
 We knew the 48 cases while we built the guard, so the chart above says more.
 
@@ -161,14 +163,16 @@ CI runs the rules, both sets of cases and the adapter on every pull request, wit
 
 ### Real-world relevance
 
-In 2024 Honda recalled robotic mowers in the UK whose [obstacle sensor could stick](https://www.gov.uk/product-safety-alerts-reports-recalls/product-recall-honda-miimo-robotic-lawn-mower-2407-0132) (notice 2407-0132). This guard notices a distance that sticks. It cannot notice a bumper that stays silent.
+In 2024 Honda recalled robotic mowers in the UK whose [obstacle sensor could stick](https://www.gov.uk/product-safety-alerts-reports-recalls/product-recall-honda-miimo-robotic-lawn-mower-2407-0132) (notice 2407-0132). This guard notices when the distance ahead or behind sticks. It cannot notice a stuck edge sensor, camera, blade-zone sensor or bumper.
 
 <details>
 <summary>What it does about a stuck sensor and a child on the lawn</summary>
 
 A stuck sensor rarely says that it is stuck. It keeps sending the same distance. The guard compares that distance with the way the mower has driven, and it stops after half a metre without a change.
 
-Three stuck sensors go unnoticed: one within 5 % of its full reach, which looks like an open lawn, one whose value flickers by more than 1 cm, and a contact sensor that never reports a touch.
+Only the distances ahead and behind are watched, and even there two cases go unnoticed: a value within 5 % of the full reach, which looks like an open lawn, and a value that flickers by more than 1 cm. The default settings do not know the reach, so there a distance stuck beyond 3.8 m also passes.
+
+Every other stuck sensor goes unnoticed: the edge sensor, the camera, the boundary, the blade zone and the bumper. With an edge sensor stuck at 2 m, the simulated mower drove over the edge.
 
 [Stiftung Warentest](https://www.test.de/presse/filmmaterial-5041724-0/video-690270373/) tested eight robotic mowers in 2022, and seven of them injured the arm of a lying child dummy. The guard cannot see a child. It stops when any detector on the mower reports a person, even if the others see nothing.
 
@@ -248,7 +252,7 @@ Implemented and tested: the guard. Tested on: synthetic logs. Still theoretical:
 | Implemented and tested | The rules of the guard, the wait for a person, the adapter and the programs for five systems |
 | Tested on synthetic logs only | All of the row above |
 | Still theoretical | A mower that carries the guard, its real braking and reaction time, real sensor noise, and a run on a microcontroller, for which the rules are only built |
-| Not part of the entry | The browser demo and the other crates of the workspace |
+| Not part of the entry | The browser demo and the crates that the guard does not use |
 
 </details>
 
@@ -257,7 +261,7 @@ Implemented and tested: the guard. Tested on: synthetic logs. Still theoretical:
 - **Nothing here ran on a real mower.** The braking values are assumptions.
 - **It cannot prevent every collision.** A child who runs at it at 3 m/s from close by reached it before it stood still in 43 of 60 simulated runs on dry grass, and in all 60 on wet grass.
 - **It believes its sensors.** It detects no person itself.
-- **It still stops too often**, in 5 of 20 safe scenarios of the last set.
+- **It still stops too often**, in 5 of 20 safe scenarios of the last set on the first run.
 
 <details>
 <summary>More about the limits</summary>
@@ -267,7 +271,7 @@ Implemented and tested: the guard. Tested on: synthetic logs. Still theoretical:
 - **It does not count the blade.** It works out when the wheels stand still, not when the blade does.
 - **The program speaks only when it is asked.** While no frame arrives it says nothing, so the machine needs its own timer.
 - **The braking values are assumptions.** On a real mower they have to be measured first.
-- **It still stops too often.** With 3 cm of sensor noise 2 to 5 of 100 simulated drives towards a wall ended in a needless stop on dry grass, and 3 to 16 of 100 on wet grass, depending on the speed. Each of them needs a person.
+- **It still stops too often.** With 3 cm of sensor noise 2 to 5 of 100 simulated drives towards a wall ended in a needless stop on dry grass, and 3 to 16 of 100 on wet grass, at speeds up to 1.4 m/s and with a planner that halts 0.3 m before the guard's limit. At 1.5 m/s on wet grass it was 25 of 100. Each of them needs a person.
 - **It is strict on purpose.** A reading it does not know stops it, so every sensor has to be declared.
 - **Our tests are ours.** The guard, the cases and the scenarios all come from this project. Nobody outside it has tested the guard yet.
 
