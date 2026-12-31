@@ -79,6 +79,26 @@ class PrebuiltPrograms(unittest.TestCase):
         sums = {name: hashlib.sha256((BIN / name).read_bytes()).hexdigest() for name in STARTS}
         self.assertEqual(manifest["programs"], sums)
 
+    def test_a_new_manifest_does_not_hide_a_stale_program(self):
+        """The source changes, nothing is built, and somebody writes a new manifest."""
+        with tempfile.TemporaryDirectory() as folder:
+            copy = Path(folder) / "bin"
+            shutil.copytree(BIN, copy)
+            with mock.patch.object(programs, "BIN", copy), \
+                    mock.patch.object(programs, "source_digest", return_value="changed"):
+                programs.write_manifest()
+            manifest = json.loads((copy / "manifest.json").read_text(encoding="utf-8"))
+        self.assertNotEqual(manifest["source"], "changed")
+
+    def test_a_program_that_its_record_does_not_name_gets_no_manifest(self):
+        with tempfile.TemporaryDirectory() as folder:
+            copy = Path(folder) / "bin"
+            shutil.copytree(BIN, copy)
+            with open(copy / "aegis-guard-linux-x86_64", "ab") as program:
+                program.write(b"other build")
+            with mock.patch.object(programs, "BIN", copy), self.assertRaises(SystemExit):
+                programs.write_manifest()
+
     def test_the_adapter_finds_the_program_of_this_system(self):
         with mock.patch.dict(os.environ):
             os.environ.pop("AEGIS_GUARD", None)
