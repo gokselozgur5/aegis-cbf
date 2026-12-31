@@ -44,7 +44,7 @@ Less room than that, and the answer is `stop`. The same goes for a distance ahea
 <details>
 <summary>All the rules</summary>
 
-The braking rule is written as a control barrier function, and the filter of this workspace solves it. If the filter would slow the planned move down, the answer is `stop`. A slope down and an old reading make the distance longer. For that distance the slope is the mean of the last second, or more when the last five readings are all steeper, so one bump is not a slope. Whether a slope is too steep to drive is judged over three seconds, with a reading every 100 ms, so a few shaken readings do not make a mild one too steep. It is also too steep when the last three readings are all more than 1.5 degrees over the limit, or all readings of the last second are over it. A reading uphill counts as level in both means. The rule also covers an edge, the way back and somebody who runs towards the mower.
+The braking rule is written as a control barrier function, and the filter of this workspace solves it. If the filter would slow the planned move down, the answer is `stop`. A slope down and an old reading make the distance longer. For that distance the slope is the mean of the last second, or more when the last five readings are all steeper, so one bump is not a slope. Whether a slope is too steep to drive is judged over three seconds, with a reading every 100 ms, so a few shaken readings do not make a mild one too steep. It is also too steep when the last three readings are all more than 1.5 degrees over the limit, or all readings of the last second are over it, at most the newest ten. A reading uphill counts as level in both means. The rule also covers an edge, the way back and somebody who runs towards the mower.
 
 The other rules, in plain words:
 
@@ -100,7 +100,7 @@ Check on both that the brakes grip within 0.2 s, because the guard counts on tha
 aegis-guard mower wet_brake=2.5 tested_slope=12
 ```
 
-These numbers only show the form. The guard takes the pull of the slope off the braking by itself, uses the value on dry ground too, and refuses to drive down a slope steeper than the tested one. A slope of more than 1.5 degrees over the limit that starts at once stops the mower at the third reading, and one just over the limit after one second. With fewer than five readings a single one decides, so a mower should stand and report its slope for a second before it drives off. The guard accepts both values or none, and refuses a pair that does not fit together, such as weak braking and a steep tested slope.
+These numbers only show the form. The guard takes the pull of the slope off the braking by itself, uses the value on dry ground too, and refuses to drive down a slope steeper than the tested one. A slope of more than 1.5 degrees over the limit that starts at once stops the mower at the third reading, and a steady one just over the limit within about one second. With fewer than five readings the newest one or their mean is enough, whichever is steeper, so a mower should stand and report its slope for a second before it drives off. The guard accepts both values or none, and refuses a pair that does not fit together, such as weak braking and a steep tested slope.
 
 </details>
 
