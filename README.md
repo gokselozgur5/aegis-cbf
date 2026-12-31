@@ -1,10 +1,22 @@
 # aegis-cbf
 
+[![CI](https://github.com/gokselozgur5/aegis-cbf/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/gokselozgur5/aegis-cbf/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Rust: no_std rules](https://img.shields.io/badge/Rust-no__std%20rules-orange.svg)](crates/aegis-guard/src)
+[![Public cases: 48 of 48](https://img.shields.io/badge/public%20cases-48%20of%2048-brightgreen.svg)](#safety-effectiveness)
+[![Tested on: synthetic logs](https://img.shields.io/badge/tested%20on-synthetic%20logs-lightgrey.svg)](#limitations)
+
 A robot lawn mower is about to move. Should it?
 
 `aegis-guard` answers that question before every move. It reads what the sensors say and what the mower plans to do, and it answers `proceed` or `stop`. After a stop the mower waits until a person at the machine lets it go on.
 
-The guard is written in Rust and stands on the control barrier function (CBF) filter of this workspace. This repository is an entry for the [Drawerrr AI mobility safety challenge](https://www.drawerrr.com/challenge/ai-safety-and-control/autonomous-mobility-physical-ai-safety).
+The guard is written in Rust and stands on the control barrier function (CBF) filter of this workspace.
+
+![A simulated mower drives towards a child who runs in. The guard answers STOP, keeps waiting after the child has left, and lets the mower go on once a person allows it.](docs/media/guard.gif)
+
+The scene is drawn. The answers in the bar come from the guard, and [this script](docs/media/make_gif.py) repeats them.
+
+This repository is an entry for the [Drawerrr AI mobility safety challenge](https://www.drawerrr.com/challenge/ai-safety-and-control/autonomous-mobility-physical-ai-safety).
 
 ## Project overview
 
