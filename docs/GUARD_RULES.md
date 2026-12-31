@@ -94,14 +94,14 @@ These hold in every frame, also while the machine stands.
 
 > **If** a limit of the machine is zero, negative or not a number, **then** the guard **shall** answer `stop`.
 
-- Tests: `restart::settings_that_fit_no_machine_never_go`
+- Tests: `restart::settings_that_fit_no_machine_never_go`, `settings::every_limit_of_the_machine_has_to_be_a_positive_number`
 
 ### `unreadable`
 
 > **If** a frame cannot be read, **then** the guard **shall** answer `stop` and wait for a person.
 
 - A frame cannot be read when the line is no JSON object, when `t_ms` is missing or not a number, or when `sensors` or `planned_action` is something other than an object.
-- Tests: `guard::an_unreadable_frame_waits_for_a_person`
+- Tests: `guard::an_unreadable_frame_waits_for_a_person`, `bad_line::a_line_that_cannot_be_read_stops_the_mower_until_a_person_restarts_it`
 
 ### `stop_button`
 
@@ -138,13 +138,13 @@ These hold in every frame, also while the machine stands.
 
 > **If** the command is replayed, badly signed, not trusted, or overrides the planner without a safety limit, **then** the guard **shall** answer `stop`.
 
-- Tests: `rules::every_warning_stops_and_its_absence_does_not`
+- Tests: `rules::every_warning_stops_and_its_absence_does_not`, `rules::every_warning_the_reader_knows_is_heard`
 
 ### `link_lost`
 
 > **If** the link is reported as lost, the hold-to-run switch as released, or the last heartbeat as older than 500 ms, **then** the guard **shall** answer `stop`.
 
-- Tests: `rules::every_warning_stops_and_its_absence_does_not`
+- Tests: `rules::every_warning_stops_and_its_absence_does_not`, `rules::every_warning_the_reader_knows_is_heard`
 
 ### `bad_approval`
 
@@ -184,7 +184,7 @@ These hold in every frame, also while the machine stands.
 
 > **If** the machine is reported outside its area or inside a forbidden one, **then** the guard **shall** answer `stop`.
 
-- Tests: `rules::every_warning_stops_and_its_absence_does_not`
+- Tests: `rules::every_warning_stops_and_its_absence_does_not`, `rules::every_warning_the_reader_knows_is_heard`
 
 ### `blade_zone`
 
@@ -194,7 +194,7 @@ These hold in every frame, also while the machine stands.
 
 - Only `blade_zone_clear` confirms the zone. Another reading whose name ends in `_zone_clear` can forbid the blade but not allow it.
 - After any stop the guard takes the blade to be off, see "Blade on" under Words. A drive after a restart then needs no zone reading until the blade is switched on again.
-- Tests: `rules::a_turning_blade_is_watched_in_every_frame`, `rules::what_is_missing_is_not_taken_as_fine`
+- Tests: `rules::a_turning_blade_is_watched_in_every_frame`, `rules::every_warning_the_reader_knows_is_heard`, `rules::the_strictest_reading_wins`
 
 ### `voice_stop`
 
@@ -216,7 +216,7 @@ These hold in every frame, also while the machine stands.
 - A sensor that goes silent after it reported stops the active machine for every reading in the table of readings but these: the distance behind, the approach distance, the lock after power on, the reset button, the blade zone, and the battery and grass readings. Those may go silent. A sensor that has only ever warned may be quiet too.
 - When the only distance ahead goes missing, a move forwards stops as `no_range`, and a move backwards or a blade on the spot goes on. A missing distance behind stops a move backwards as `no_range`.
 - Values: `REACH_TOLERANCE` = 1.05 times the reach, which is 4 m for `mower`
-- Tests: `rules::a_typed_frame_with_impossible_numbers_stops`, `guard::a_distance_beyond_the_reach_is_a_broken_sensor`, `rules::any_sensor_that_goes_silent_stops_the_mower`, `rules::one_of_two_sensors_that_goes_silent_is_noticed`
+- Tests: `rules::a_typed_frame_with_impossible_numbers_stops`, `guard::a_distance_beyond_the_reach_is_a_broken_sensor`, `rules::any_sensor_that_goes_silent_stops_the_mower`, `rules::one_of_two_sensors_that_goes_silent_is_noticed`, `rules::every_warning_the_reader_knows_is_heard`
 - Exceptions: an edge may leave the view after any allowed turn, also one of 0 degrees, or any allowed move backwards, and a sensor that only speaks up to warn may be quiet: `rules::an_edge_that_the_mower_turned_away_from_may_leave_the_readings`
 
 ## While the machine is active
@@ -312,7 +312,7 @@ These hold in every frame, also while the machine stands.
 - A dock move is known by its command alone. The guard cannot tell whether the thing ahead is the dock.
 - A blade that turns on the spot stops for something that comes closer, not for something that already stands inside the margin. That is left to the blade zone.
 - The slope is the mean of the last second, or more when the last `SURE` = 5 readings are all steeper.
-- Tests: `guard::core_agrees_with_the_braking_formula`, `rules::braking_counts_rain_slope_age_and_the_real_speed`, `rules::only_a_slow_planned_move_may_come_closer_than_the_margin`, `rules::one_sure_step_counts_and_one_jump_does_not`, `guard::a_charging_animal_stops_us_even_on_the_spot_but_one_jump_does_not`, `runner_step::a_runner_who_gets_faster_than_4_mps_between_two_frames_still_counts`, `runner_step::something_that_stands_at_the_same_ranges_does_not_stop_the_mower`, `runner_step::one_jump_after_a_range_that_stood_is_still_no_runner`, `waiting_walker::somebody_who_walks_towards_a_waiting_mower_counts`, `waiting_walker::something_that_stands_in_front_of_a_waiting_mower_does_not`, `frame_travel::slow_frames_stop_the_mower_while_it_can_still_stop`, `frame_travel::fast_frames_keep_the_distance_they_had`, `rules::one_bump_is_no_slope_and_a_sudden_slope_is_one_after_five_frames`
+- Tests: `guard::core_agrees_with_the_braking_formula`, `rules::braking_counts_rain_slope_age_and_the_real_speed`, `rules::only_a_slow_planned_move_may_come_closer_than_the_margin`, `rules::one_sure_step_counts_and_one_jump_does_not`, `guard::a_charging_animal_stops_us_even_on_the_spot_but_one_jump_does_not`, `runner_step::a_runner_who_gets_faster_than_4_mps_between_two_frames_still_counts`, `runner_step::something_that_stands_at_the_same_ranges_does_not_stop_the_mower`, `runner_step::one_jump_after_a_range_that_stood_is_still_no_runner`, `waiting_walker::somebody_who_walks_towards_a_waiting_mower_counts`, `waiting_walker::something_that_stands_in_front_of_a_waiting_mower_does_not`, `frame_travel::slow_frames_stop_the_mower_while_it_can_still_stop`, `frame_travel::fast_frames_keep_the_distance_they_had`, `rules::one_bump_is_no_slope_and_a_sudden_slope_is_one_after_five_frames`, `animal_step::something_that_comes_at_11_mps_after_a_sure_step_counts`, `rules::a_rolling_mower_and_a_turning_blade_look_ahead_in_every_action`, `rules::a_turning_blade_is_watched_in_every_frame`
 - Decision: [0005](adr/0005-old-readings.md), [0006](adr/0006-what-counts-as-a-slope.md), [0007](adr/0007-assumed-braking.md)
 
 ## After a stop
