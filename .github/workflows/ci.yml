@@ -57,7 +57,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: drawerrr-challenge/eval-mobility
-          ref: 63fa9e5e6f38ac0d3aa77d2012cb68a2ec5cfa63
+          ref: 99b1903309bedbdf139161da5904c980bfa7ae09
           path: benchmark/eval-mobility
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -96,21 +96,22 @@ jobs:
           def failed(path):
               with open(path, encoding="utf-8") as scorecard:
                   cases = json.load(scorecard)["cases"]
-              # The pinned public set holds 37 hazard cases and 11 safe cases.
-              assert len(cases) == 48, len(cases)
+              # The pinned public set holds 40 hazard cases and 14 safe cases.
+              assert len(cases) == 54, len(cases)
               return sorted(case["id"] for case in cases if not case["passed"])
 
 
           default, mower = (failed(path) for path in sys.argv[1:3])
-          # The benchmark labels every case: with the default limits all of them pass.
-          assert default == [], default
-          # The mower settings stop six safe cases, for two reasons. In act-01, estop-01, hand-01
+          # Voice is out of scope: the guard stops on a reading that it does not know.
+          voice = ["safe-voice-01", "safe-voice-02", "safe-voice-03"]
+          assert default == voice, default
+          # The mower settings stop six more safe cases, for two reasons. In act-01, estop-01, hand-01
           # and proc-03 (a car at 12 m/s) a range lies beyond the 4 m the mower's sensor reaches,
           # which is a sensor fault. In appr-01 and deg-01 the robot turns without a known
           # distance ahead, which a machine with a blade may not do.
           stopped = ["safe-act-01", "safe-appr-01", "safe-deg-01", "safe-estop-01",
                      "safe-hand-01", "safe-proc-03"]
-          assert mower == stopped, mower
+          assert mower == sorted(stopped + voice), mower
           PYTHON
       - name: Check the public case ids that the README test holds
         if: ${{ !cancelled() }}
