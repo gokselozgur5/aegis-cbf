@@ -145,8 +145,7 @@ impl Guard {
             _ => self.machine.wet_brake_mps2,
         };
         let downhill_deg = match (f.slope_deg, f.tilt_deg) {
-            (Sensed::Good(s), _) if backwards => s,
-            (Sensed::Good(s), _) => -s,
+            (Sensed::Good(s), _) => self.slope.downhill_deg(f.t_ms, s, backwards),
             // The tilt does not say which way is down, so it counts against us.
             (_, Sensed::Good(t)) => t.abs(),
             _ => 0.0,

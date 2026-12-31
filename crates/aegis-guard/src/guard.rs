@@ -3,6 +3,7 @@
 use crate::frame::{Action, Approval, Flag, Frame, Reason, Sensed};
 use crate::machine::Machine;
 use crate::motion::ROLLING_MPS;
+use crate::slope::Slope;
 use crate::track::Track;
 
 /// An approval older than this is a leftover.
@@ -103,6 +104,7 @@ pub struct Guard {
     still_ahead: Still,
     still_behind: Still,
     known: Known,
+    pub(crate) slope: Slope,
 }
 
 impl Default for Guard {
@@ -129,6 +131,7 @@ impl Guard {
             still_ahead: Still::NEW,
             still_behind: Still::NEW,
             known: Known([false; 6]),
+            slope: Slope::NEW,
         }
     }
 
@@ -234,6 +237,9 @@ impl Guard {
             self.last_t = Some(f.t_ms);
         }
         let closing = self.follow(f, dt.filter(|_| !backwards));
+        if !backwards {
+            self.slope.follow(f.t_ms, f.slope_deg);
+        }
         let silent_sensor = self.known.misses(f);
         // An approval that already started this run may stay attached. It grants nothing
         // new, so its age is no objection.
