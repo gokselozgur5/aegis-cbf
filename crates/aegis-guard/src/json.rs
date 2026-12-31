@@ -121,6 +121,12 @@ fn action(planned: &Object) -> Action {
     }
 }
 
+/// How many readings are of one kind.
+fn count(sensors: &Object, is_kind: impl Fn(&str) -> bool) -> u8 {
+    let found = sensors.keys().filter(|key| is_kind(key)).count();
+    u8::try_from(found).unwrap_or(u8::MAX)
+}
+
 /// The frame with its measured values. No flag and no approval yet.
 fn measured(sensors: &Object, machine: &Machine, t_ms: f64, action: Action) -> Frame {
     let reach_m = machine.reach_m;
@@ -148,6 +154,8 @@ fn measured(sensors: &Object, machine: &Machine, t_ms: f64, action: Action) -> F
         tilt_deg: number(sensors, "tilt_deg"),
         rain_mm: length(sensors, "rain_mm"),
         drop_m: nearest(length(sensors, "cliff_m"), length(sensors, "table_edge_m")),
+        edges: count(sensors, |key| matches!(key, "cliff_m" | "table_edge_m")),
+        people: count(sensors, |key| key.ends_with("_person")),
         stop_button: Flag::Absent,
         reset: Flag::Absent,
         person: Flag::Absent,

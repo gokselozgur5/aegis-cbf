@@ -62,32 +62,46 @@ impl Still {
     }
 }
 
-/// Readings that came before. One that no longer comes is a silent sensor.
+/// How many sensors reported each kind of reading before. One that no longer comes is silent.
 #[derive(Clone, Copy)]
-struct Known([bool; 6]);
+struct Known([u8; 6]);
 
-/// Where the reading of an edge stands in `Known`.
+/// Where the measured speed and the distance to an edge stand in `Known`.
+const SPEED: usize = 0;
 const EDGE: usize = 4;
 
 impl Known {
-    /// Notes what the frame carries. True when something is missing that came before.
-    fn misses(&mut self, f: &Frame) -> bool {
-        let numbers = [f.speed_mps, f.slope_deg, f.tilt_deg, f.rain_mm, f.drop_m];
-        let [speed, slope, tilt, rain, drop] = numbers.map(|r| r != Sensed::Absent);
-        let came = [speed, slope, tilt, rain, drop, f.person != Flag::Absent];
+    /// Notes what the frame carries, and says which kinds miss a sensor that reported before.
+    fn missing(&mut self, f: &Frame) -> [bool; 6] {
+        let came = |reading: Sensed| u8::from(reading != Sensed::Absent);
+        let people = f.people.max(u8::from(f.person != Flag::Absent));
+        let edges = f.edges.max(came(f.drop_m));
+        let [speed, slope, tilt, rain] =
+            [f.speed_mps, f.slope_deg, f.tilt_deg, f.rain_mm].map(came);
+        let mut now = [speed, slope, tilt, rain, edges, people];
+        let mut missing = [false; 6];
+        for ((missing, known), now) in missing.iter_mut().zip(self.0).zip(now) {
+            *missing = now < known;
+        }
         // A detector that only speaks up for a person may be quiet. One that has said that
         // nobody is there reports all the time.
-        let steady = [speed, slope, tilt, rain, drop, f.person == Flag::Clear];
-        // An edge may leave the view when the mower turns or drives back.
-        let turns_away = f.action == Action::Turn || f.action.speed() < 0.0;
-        self.0[EDGE] &= !turns_away;
-        let missing = self.0.iter().zip(came).any(|(known, came)| *known && !came);
-        for (known, steady) in self.0.iter_mut().zip(steady) {
-            *known |= steady;
+        if f.person != Flag::Clear {
+            now[5] = 0;
         }
-        self.0[EDGE] &= !turns_away;
+        // An edge may leave the view when the mower turns or drives back.
+        if turns_away(f.action) {
+            missing[EDGE] = false;
+            now[EDGE] = 0;
+        }
+        for (known, now) in self.0.iter_mut().zip(now) {
+            *known = now.max(*known);
+        }
         missing
     }
+}
+
+fn turns_away(action: Action) -> bool {
+    action == Action::Turn || action.speed() < 0.0
 }
 
 /// The decision and everything it has to remember.
@@ -137,7 +151,7 @@ impl Guard {
             approach: Track::NEW,
             still_ahead: Still::NEW,
             still_behind: Still::NEW,
-            known: Known([false; 6]),
+            known: Known([0; 6]),
             slope: Slope::NEW,
         }
     }
@@ -208,6 +222,10 @@ impl Guard {
             }
         }
         self.state = State::Running;
+        if turns_away(f.action) {
+            // Only a move that was allowed takes the mower away from an edge.
+            self.known.0[EDGE] = 0;
+        }
         if let Some(a) = f.approval {
             self.used_approval = Some(a.issued_ms);
         }
@@ -247,7 +265,7 @@ impl Guard {
         if !backwards {
             self.slope.follow(f.t_ms, f.slope_deg);
         }
-        let silent_sensor = self.known.misses(f);
+        let silent = self.known.missing(f);
         // An approval that already started this run may stay attached. It grants nothing
         // new, so its age is no objection.
         let leftover = (self.state == State::Running || reset_now)
@@ -284,10 +302,11 @@ impl Guard {
             .or_else(|| {
                 let blade =
                     f.action == Action::BladeOn || (self.blade_on && f.action != Action::BladeOff);
-                if !(moves || blade) {
+                // Without its measured speed the mower may still roll.
+                if !(moves || blade || silent[SPEED]) {
                     return None;
                 }
-                if silent_sensor {
+                if silent.contains(&true) {
                     return Some(SensorFault);
                 }
                 self.motion_objection(f, closing, moves, blade)

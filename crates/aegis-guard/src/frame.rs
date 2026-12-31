@@ -75,6 +75,9 @@ pub struct Frame {
     pub rain_mm: Sensed,
     /// Distance to an edge ahead.
     pub drop_m: Sensed,
+    /// How many sensors report on edges, and how many on people. Zero when nobody counted.
+    pub edges: u8,
+    pub people: u8,
     pub stop_button: Flag,
     /// The reset button. Only a report that it is up arms it for the next press.
     pub reset: Flag,
