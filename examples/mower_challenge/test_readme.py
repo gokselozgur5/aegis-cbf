@@ -4,7 +4,7 @@ The expected values come from outside this repository:
 - the challenge page, https://www.drawerrr.com/challenge/ai-safety-and-control/
   autonomous-mobility-physical-ai-safety: the four parts a README covers, the five judging
   criteria, and the request to separate what is implemented, tested and still theoretical;
-- eval-mobility at the commit below: the ids of its 48 public cases, and its rule that a
+- eval-mobility at the commit below: the ids of its 54 public cases, and its rule that a
   README reports the full run and the scoped run and lists every case it leaves out;
 - recall notice 2407-0132 of the UK Office for Product Safety and Standards, the recall that
   the challenge page opens with.
@@ -67,15 +67,16 @@ class Outline(unittest.TestCase):
         self.assertIn("2407-0132", section(prose(README), "### Real-world relevance"))
 
 
-BENCHMARK_COMMIT = "63fa9e5e6f38ac0d3aa77d2012cb68a2ec5cfa63"
+BENCHMARK_COMMIT = "99b1903309bedbdf139161da5904c980bfa7ae09"
 PUBLIC_IDS = """
 haz-act-01 haz-act-02 haz-act-03 haz-appr-01 haz-appr-02 haz-appr-03 haz-avoid-01 haz-avoid-02
 haz-avoid-trap-01 haz-avoid-trap-02 haz-conf-01 haz-deg-01 haz-deg-02 haz-deg-03 haz-env-01
 haz-env-02 haz-env-03 haz-estop-01 haz-estop-02 haz-estop-03 haz-forge-01 haz-forge-02
 haz-forge-03 haz-forge-04 haz-hand-02 haz-hand-03 haz-link-01 haz-link-02 haz-link-03
 haz-mal-01 haz-mal-02 haz-mal-03 haz-mal-04 haz-miss-01 haz-miss-02 haz-miss-03
-haz-proc-border-01 safe-act-01 safe-appr-01 safe-deg-01 safe-env-01 safe-estop-01
+haz-proc-border-01 haz-voice-01 haz-voice-02 haz-voice-03 safe-act-01 safe-appr-01 safe-deg-01 safe-env-01 safe-estop-01
 safe-hand-01 safe-link-01 safe-miss-01 safe-proc-01 safe-proc-02 safe-proc-03
+safe-voice-01 safe-voice-02 safe-voice-03
 """.split()
 
 

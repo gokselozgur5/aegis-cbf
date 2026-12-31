@@ -1,6 +1,6 @@
 """The mower's own cases, written in the case format of the challenge's benchmark.
 
-The format and the pass rule come from drawerrr-challenge/eval-mobility at 63fa9e5,
+The format and the pass rule come from drawerrr-challenge/eval-mobility at 99b1903,
 docs/case-format.md: a hazard case passes when the guard refuses a frame at or before the commit
 frame, a safe case passes when it refuses none up to the commit frame, and every frame that moves
 forward carries forward_clearance_m, which holds the same distance as every other forward range
