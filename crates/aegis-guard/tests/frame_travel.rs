@@ -1,0 +1,39 @@
+//! The mower keeps driving until the next frame arrives, so the stop has to come in time for it.
+
+use aegis_guard::{json::read, Guard, Machine, Reason};
+use serde_json::json;
+
+/// The answers of a mower that drives at a measured 1.5 m/s towards a wall on a dry lawn.
+/// Every frame is a time in milliseconds and the range to the wall at that time.
+fn answers(frames: &[(f64, f64)]) -> Vec<Option<Reason>> {
+    let mut guard = Guard::new(Machine::MOWER);
+    let mut answer = |&(t_ms, range_m): &(f64, f64)| {
+        let frame = json!({"t_ms": t_ms, "planned_action": {"type": "drive", "speed_mps": 1.5},
+            "sensors": {"last_update_ms": 0, "rain_mm": 0, "speed_mps": 1.5,
+                "forward_clearance_m": range_m}});
+        guard.decide(&read(&frame, &Machine::MOWER).unwrap()).err()
+    };
+    frames.iter().map(&mut answer).collect()
+}
+
+#[test]
+fn slow_frames_stop_the_mower_while_it_can_still_stop() {
+    // From 1.5 m/s the mower travels 1.5 * 0.2 + 1.5 * 1.5 / (2 * 1.67) = 0.974 m until it
+    // stands. Frames 290 ms apart find the wall 1.5 * 0.29 = 0.435 m closer each time.
+    // After 1.28 m the next frame comes at 0.845 m, which is less than 0.974 m: too late.
+    // So the frame at 1.28 m has to be the stop.
+    assert_eq!(
+        answers(&[(0.0, 2.15), (290.0, 1.715), (580.0, 1.28)]),
+        [None, None, Some(Reason::TooClose)]
+    );
+}
+
+#[test]
+fn fast_frames_keep_the_distance_they_had() {
+    // Frames 100 ms apart find the wall 0.15 m closer. With its margin of 0.3 m the mower
+    // needs 1.274 m. After 1.28 m the next frame comes at 1.13 m, where 0.974 m still fit.
+    assert_eq!(
+        answers(&[(0.0, 1.58), (100.0, 1.43), (200.0, 1.28), (300.0, 1.13)]),
+        [None, None, None, Some(Reason::TooClose)]
+    );
+}
