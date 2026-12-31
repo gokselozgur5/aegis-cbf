@@ -1,14 +1,16 @@
 # Mower safety challenge submission
 
-This record has two parts. The first is the frame guard, which is the entry for the challenge. The second is the browser demo that the example started with, which is not part of the entry and follows under [Browser demo](#browser-demo).
+This record has two parts. The first is the guard, which is the entry for the challenge. The second is the browser demo that the example started with, which is not part of the entry and follows under [Browser demo](#browser-demo).
 
-## Frame guard
+## Guard
 
-[`frame_guard.py`](frame_guard.py) reads one frame at a time: the time `t_ms`, the sensor readings, the planned action and an approval when a person gave one. It answers with a decision that holds `allowed` and a `reason`, and [`adapter.py`](adapter.py) passes that to the benchmark as `proceed` or `stop`. After a stop it answers `stop` until a frame carries an approval or a valid reset of the stop button.
+The guard is the Rust package [`crates/aegis-guard`](../../crates/aegis-guard/src). It reads one frame at a time: the time `t_ms`, the sensor readings, the planned action and an approval when a person gave one. It answers `proceed` or `stop` with a reason. After a stop it waits for a fresh approval or a new press of the reset button.
 
-It is tested by `test_frame_guard.py`, `test_adapter.py` and `test_cases.py`, by the 20 cases below and by the public cases of the benchmark in CI. The [README of the repository](../../README.md) holds the 16 checks, the results, the commands and the limits.
+[`adapter.py`](adapter.py) starts the guard program, hands it each frame and passes its answer to the benchmark. It decides nothing. When the program does not answer, the adapter answers `stop`.
 
-[`guard.py`](guard.py) is the guard of the browser demo, which checks one reading at commit time, and the frame guard takes only the type of its decision from it. The Rust guard of the section "Approach rehearsal" is optional and belongs to the browser demo, and the frame guard does not call it.
+The guard is tested by its own Rust tests, by `test_adapter.py`, `test_programs.py` and `test_cases.py`, by the 20 cases below and by the public cases of the benchmark in CI. The [README of the repository](../../README.md) holds the rules, the results, the commands and the limits.
+
+[`guard.py`](guard.py) belongs to the browser demo only, and so does the optional Rust helper of the section "Approach rehearsal".
 
 | Case | Expected | Scene | Reason of the first stop |
 | :--- | :--- | :--- | :--- |
