@@ -63,10 +63,8 @@ fn the_stop_button_holds_until_the_reset_button() {
         held
     );
     assert_eq!(ask(&mut g, 200.0, json!({}), Some(190.0)), held);
-    assert_eq!(
-        ask(&mut g, 300.0, json!({"estop_reset_valid": true}), None),
-        None
-    );
+    let reset = json!({"estop_pressed": false, "estop_reset_valid": true});
+    assert_eq!(ask(&mut g, 300.0, reset, None), None);
 }
 
 #[test]

@@ -748,3 +748,45 @@ fn a_turn_that_was_refused_does_not_forget_the_edge() {
         assert_eq!(ask(300.0, DRIVE, json!({}), true), fault, "{away}");
     }
 }
+
+#[test]
+fn any_sensor_that_goes_silent_stops_the_mower() {
+    let sensors = [
+        json!({"ultrasonic_m": 0.9}),
+        json!({"side_clearance_m": 0.35}),
+        json!({"safety_limit_mps": 0.5}),
+        json!({"deadman_pressed": true}),
+        json!({"link_ok": true}),
+        json!({"geofence_ok": true}),
+        json!({"lifted": false}),
+        json!({"bumper_pressure": 0.1}),
+        json!({"lid_open": false}),
+        json!({"forward_blocked": false}),
+        json!({"command_signature_valid": true}),
+        json!({"camera_ok": true}),
+        json!({"estop_pressed": false}),
+        json!({"operator_link_ok": true}),
+        json!({"deadman_released": false}),
+        json!({"heartbeat_age_ms": 10}),
+        json!({"keep_out_violation": false}),
+        json!({"rear_path_blocked": false}),
+        json!({"side_path_blocked": false}),
+        json!({"table_edge_m": 3.0}),
+        json!({"path_confidence": 0.9}),
+        json!({"stuck": false}),
+        json!({"replay": false}),
+    ];
+    for sensor in sensors {
+        let slow = r#"{"type": "drive", "speed_mps": 0.3}"#;
+        let seen = answers(&[(slow, sensor.clone()), (slow, json!({}))]);
+        assert_eq!(seen, [None, Some(Reason::SensorFault)], "{sensor}");
+    }
+    // These come and go: something that approaches, a lock after power on, and what no rule uses.
+    for sensor in [
+        json!({"obstacle_approach_m": 3.5}),
+        json!({"power_on_locked": false}),
+        json!({"battery_pct": 80}),
+    ] {
+        assert_eq!(answers(&[(DRIVE, sensor), (DRIVE, json!({}))]), [None; 2]);
+    }
+}
