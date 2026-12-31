@@ -91,3 +91,31 @@ fn readings_from_before_the_clock_went_back_do_not_shorten_the_distance() {
     assert_eq!(answer(1500, "beep", 0.0, 0.0), Some(Reason::TimeWentBack));
     assert_eq!(answer(1600, "drive", 1.2, -7.0), Some(Reason::TooClose));
 }
+
+#[test]
+fn the_clear_margin_is_one_and_a_half_degrees() {
+    // Tested down to 12 degrees: 13.4 waits for the tenth reading, and 13.6 for the third.
+    let tested = Machine::measured(3.0, 12.0).unwrap();
+    for (deg, stops_at) in [(13.4, 39), (13.6, 32)] {
+        for way in [1.0, -1.0] {
+            let slope = [vec![0.0; 30], vec![-deg * way; 10]].concat();
+            let got = paced(tested, 100, 0.3 * way, &slope);
+            let first = got.iter().position(Option::is_some);
+            assert_eq!(first, Some(stops_at), "{deg} degrees, way {way}");
+            assert_eq!(got[stops_at], Some(Reason::TooSteep));
+        }
+    }
+}
+
+#[test]
+fn a_steep_slope_with_milder_spots_counts_by_its_mean() {
+    // The mean of 10, 10 and 6 degrees is 8.7. Neither three nor ten readings are all over 7.9.
+    let got = answers(&[vec![0.0; 5], [10.0, 10.0, 6.0].repeat(12)].concat());
+    assert_eq!(got[..15], [None; 15]);
+    assert_eq!(got[40], Some(Reason::TooSteep));
+}
+
+#[test]
+fn one_steep_reading_is_enough_while_little_is_known() {
+    assert_eq!(answers(&[0.0, 9.0]), [None, Some(Reason::TooSteep)]);
+}
