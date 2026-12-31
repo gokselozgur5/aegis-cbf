@@ -46,3 +46,48 @@ fn a_slope_just_above_the_limit_counts_after_one_second() {
         assert_eq!(got[39], Some(Reason::TooSteep), "after {before} degrees");
     }
 }
+
+#[test]
+fn slow_frames_do_not_delay_the_stop() {
+    let got = paced(
+        Machine::MOWER,
+        300,
+        0.3,
+        &[vec![0.0; 30], vec![-9.0; 4]].concat(),
+    );
+    assert_eq!(got[33], Some(Reason::TooSteep));
+}
+
+#[test]
+fn one_milder_reading_does_not_hide_a_slope_while_little_is_known() {
+    let mut guard = Guard::new(Machine::MOWER);
+    let mut answer = |t_ms: u32, kind: &str, slope: f64| {
+        let frame = json!({"t_ms": t_ms, "planned_action": {"type": kind, "speed_mps": 0.3},
+            "sensors": {"last_update_ms": 0, "rain_mm": 0, "slope_deg": slope, "speed_mps": 0,
+            "forward_clearance_m": 4.0}});
+        let frame = read(&frame, &Machine::MOWER).unwrap();
+        guard.decide(&frame).err()
+    };
+    for t_ms in [0, 100, 200] {
+        assert_eq!(answer(t_ms, "beep", -10.0), None);
+    }
+    assert_eq!(answer(300, "drive", -2.0), Some(Reason::TooSteep));
+}
+
+#[test]
+fn readings_from_before_the_clock_went_back_do_not_shorten_the_distance() {
+    let mut guard = Guard::new(Machine::MOWER);
+    let mut answer = |t_ms: u32, kind: &str, speed: f64, slope: f64| {
+        let frame = json!({"t_ms": t_ms, "planned_action": {"type": kind, "speed_mps": speed},
+            "sensors": {"last_update_ms": 0, "rain_mm": 0, "slope_deg": slope,
+            "speed_mps": speed, "estop_reset_valid": t_ms == 1600 && speed > 0.0,
+            "forward_clearance_m": 2.0}});
+        let frame = read(&frame, &Machine::MOWER).unwrap();
+        guard.decide(&frame).err()
+    };
+    for i in 0..30 {
+        assert_eq!(answer(i * 100, "beep", 0.0, 0.0), None);
+    }
+    assert_eq!(answer(1500, "beep", 0.0, 0.0), Some(Reason::TimeWentBack));
+    assert_eq!(answer(1600, "drive", 1.2, -7.0), Some(Reason::TooClose));
+}
