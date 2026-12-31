@@ -66,6 +66,9 @@ impl Still {
 #[derive(Clone, Copy)]
 struct Known([bool; 6]);
 
+/// Where the reading of an edge stands in `Known`.
+const EDGE: usize = 4;
+
 impl Known {
     /// Notes what the frame carries. True when something is missing that came before.
     fn misses(&mut self, f: &Frame) -> bool {
@@ -75,10 +78,14 @@ impl Known {
         // A detector that only speaks up for a person may be quiet. One that has said that
         // nobody is there reports all the time.
         let steady = [speed, slope, tilt, rain, drop, f.person == Flag::Clear];
+        // An edge may leave the view when the mower turns or drives back.
+        let turns_away = f.action == Action::Turn || f.action.speed() < 0.0;
+        self.0[EDGE] &= !turns_away;
         let missing = self.0.iter().zip(came).any(|(known, came)| *known && !came);
         for (known, steady) in self.0.iter_mut().zip(steady) {
             *known |= steady;
         }
+        self.0[EDGE] &= !turns_away;
         missing
     }
 }
