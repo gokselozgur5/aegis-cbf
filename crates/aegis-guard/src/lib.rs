@@ -13,6 +13,7 @@ mod frame;
 mod guard;
 #[cfg(feature = "json")]
 pub mod json;
+mod known;
 mod machine;
 mod motion;
 mod slope;
