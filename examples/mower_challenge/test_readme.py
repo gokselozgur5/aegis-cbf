@@ -18,6 +18,7 @@ import unittest
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 README, EXAMPLE_README, SUBMISSION = ROOT / "README.md", HERE / "README.md", HERE / "SUBMISSION.md"
+HOW_WE_TESTED = ROOT / "docs" / "HOW_WE_TESTED.md"
 PARTS = ("Project overview", "Challenge approach", "Supporting evidence", "Limitations")
 CRITERIA = (
     "Safety effectiveness",
@@ -119,7 +120,7 @@ def anchors(path):
 
 class Links(unittest.TestCase):
     def test_relative_links_resolve(self):
-        for path in (README, EXAMPLE_README, SUBMISSION):
+        for path in (README, EXAMPLE_README, SUBMISSION, HOW_WE_TESTED):
             for target in re.findall(r"\]\(([^)\s]+)\)", prose(path)):
                 if "://" in target or target.startswith("mailto:"):
                     continue
@@ -129,9 +130,9 @@ class Links(unittest.TestCase):
                 if anchor and linked.suffix == ".md":
                     self.assertIn(anchor, anchors(linked), f"{path.name}: {target}")
 
-    def test_example_documents_name_the_frame_guard(self):
+    def test_example_documents_name_the_guard(self):
         for path in (EXAMPLE_README, SUBMISSION):
-            self.assertIn("frame_guard.py", text(path), path.name)
+            self.assertIn("crates/aegis-guard", text(path), path.name)
 
 
 if __name__ == "__main__":
