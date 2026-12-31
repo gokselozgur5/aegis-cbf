@@ -130,3 +130,57 @@ These hold in every frame, also while the machine stands.
 - Values: `REACH_TOLERANCE` = 1.05 times the reach, which is 4 m for `mower`
 - Tests: `rules::a_typed_frame_with_impossible_numbers_stops`, `guard::a_distance_beyond_the_reach_is_a_broken_sensor`, `rules::any_sensor_that_goes_silent_stops_the_mower`, `rules::one_of_two_sensors_that_goes_silent_is_noticed`
 - Exceptions: an edge may leave the view after the machine turned away from it, and a sensor that only speaks up to warn may be quiet: `rules::an_edge_that_the_mower_turned_away_from_may_leave_the_readings`
+
+## While the machine is active
+
+### `unknown_reading`
+
+> **While** the machine is active, **if** a frame has a reading no rule knows, **then** the guard **shall** answer `stop`.
+
+- Tests: `rules::every_warning_stops_and_its_absence_does_not`, `guard::a_fast_dock_move_keeps_the_full_margin_and_undeclared_readings_stop`
+
+### `old_reading`
+
+> **While** the machine is active, **if** the age of the readings is missing or above the limit, **then** the guard **shall** answer `stop`.
+
+- Values: `MAX_AGE_MS` = 100
+- Tests: `rules::what_is_missing_is_not_taken_as_fine`, `rules::every_warning_stops_and_its_absence_does_not`
+- Decision: [0005](adr/0005-old-readings.md)
+
+### `tilted`
+
+> **While** the machine is active, **if** its tilt or slope is above the limit in any direction, **then** the guard **shall** answer `stop`.
+
+- Values: `MAX_TILT_DEG` = 25
+- Tests: `rules::a_bump_over_the_tilt_limit_still_stops`, `rules::a_turning_blade_is_watched_in_every_frame`
+
+## While the machine is moving
+
+### `too_fast`
+
+> **While** the machine is moving, **if** the planned speed is above the limit, or the measured speed is above it by more than sensor noise, **then** the guard **shall** answer `stop`.
+
+- Values: 1.5 m/s for `mower` or the lower reported limit, `MEASURED_TOLERANCE` = 1.05
+- Tests: `rules::the_strictest_reading_wins`, `rules::sensor_noise_alone_does_not_stop_the_mower`
+
+### `no_range`
+
+> **While** the machine is moving, **if** the distance in its direction is missing, **then** the guard **shall** answer `stop`.
+
+- Tests: `rules::backwards_is_watched_like_forwards_also_when_it_is_not_planned`, `rules::what_is_missing_is_not_taken_as_fine`
+- Exception: `unnamed` may turn without a distance.
+
+### `blocked`
+
+> **While** the machine is moving, **if** its way is reported as blocked, **then** the guard **shall** answer `stop`.
+
+- Tests: `rules::a_blocked_path_a_steep_slope_and_a_dock_backwards`, `rules::backwards_is_watched_like_forwards_also_when_it_is_not_planned`
+
+### `too_steep`
+
+> **While** a speed is planned or measured, **if** the slope down leaves too little braking or is steeper than the manufacturer tested, **then** the guard **shall** answer `stop`.
+
+- Values: `LEAST_MPS2` = 0.3 of braking left. The slope is the steepest of the mean of three seconds, the weakest of the last ten readings, and the weakest of the last three minus `CLEARLY_DEG` = 1.5. With fewer than `SURE` = 5 readings one decides.
+- Tests: `slope::a_slope_that_leaves_too_little_braking_is_too_steep`, `slope::measured_values_replace_the_assumptions`, `slope::a_tilt_to_either_side_may_be_a_slope_down`, `steady_slope::shaking_on_a_mild_slope_does_not_stop_the_mower`, `steady_slope::a_sudden_steep_slope_stops_the_mower_at_the_third_reading`, `steady_slope::a_slope_just_above_the_limit_counts_after_one_second`
+- Exception: turning on the spot is the way out: `slope::a_mower_that_stands_on_a_steep_slope_may_turn_away`
+- Decision: [0006](adr/0006-what-counts-as-a-slope.md), [0007](adr/0007-assumed-braking.md)
