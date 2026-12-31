@@ -3,13 +3,13 @@
 use crate::braking;
 use crate::frame::{Action, Flag, Frame, Reason, Sensed};
 use crate::guard::{Closing, Guard};
+use crate::machine::MAX_TILT_DEG;
 
 /// Rounding of a sensor at the end of its reach.
 pub(crate) const REACH_TOLERANCE: f64 = 1.05;
 const MAX_AGE_MS: f64 = 100.0;
 /// Driving this far while the range stays still means that the sensor is stuck.
 const FROZEN_TRAVEL_M: f64 = 0.5;
-const MAX_TILT_DEG: f64 = 25.0;
 /// A dock is there to be touched. Slowly, and still able to stop in front of it.
 const DOCK_MARGIN_M: f64 = 0.0;
 /// Above this speed a dock move and a turn keep the normal margin.
@@ -30,11 +30,13 @@ struct Stopping {
     speed: f64,
     age_s: f64,
     brake_mps2: f64,
+    /// Steeper down than anybody has tested.
+    untested: bool,
 }
 
 impl Stopping {
     fn too_steep(&self) -> bool {
-        self.speed > 0.0 && self.brake_mps2 < LEAST_BRAKE_MPS2
+        self.speed > 0.0 && (self.untested || self.brake_mps2 < LEAST_BRAKE_MPS2)
     }
 
     fn before(&self, gap_m: f64, runner_mps: f64, margin_m: f64) -> bool {
@@ -101,6 +103,7 @@ impl Guard {
                 speed: 0.0,
                 age_s,
                 brake_mps2: self.machine.wet_brake_mps2,
+                untested: false,
             };
             let runs_at_us = |reading: Sensed, runner: f64| {
                 matches!(reading, Sensed::Good(gap)
@@ -128,6 +131,7 @@ impl Guard {
             speed,
             age_s,
             brake_mps2: self.braking_mps2(f, backwards),
+            untested: self.downhill_deg(f, backwards) > self.machine.steepest_deg,
         };
         // Without a planned motion the machine still rolls where it was going.
         let drives = matches!(f.action, Action::Drive(_) | Action::Turn | Action::Dock(_));
@@ -151,16 +155,21 @@ impl Guard {
             Sensed::Absent => self.machine.unknown_weather_brake_mps2,
             _ => self.machine.wet_brake_mps2,
         };
-        let downhill_deg = match (f.slope_deg, f.tilt_deg) {
+        let angle = self.downhill_deg(f, backwards) * core::f64::consts::PI / 180.0;
+        // Downhill the wheels press less on the ground, and the weight pulls. The angle is at
+        // least its sine, and 1 - angle^2 / 2 at most its cosine, so this is never too much.
+        brake * (1.0 - angle * angle / 2.0) - G * angle
+    }
+
+    /// Degrees down in the direction of travel, zero uphill.
+    fn downhill_deg(&self, f: &Frame, backwards: bool) -> f64 {
+        let deg = match (f.slope_deg, f.tilt_deg) {
             (Sensed::Good(s), _) => self.slope.downhill_deg(f.t_ms, s, backwards),
             // The tilt does not say which way is down, so it counts against us.
             (_, Sensed::Good(t)) => t.abs(),
             _ => 0.0,
         };
-        // Downhill the wheels press less on the ground, and the weight pulls. The angle is at
-        // least its sine, and 1 - angle^2 / 2 at most its cosine, so this is never too much.
-        let angle = downhill_deg.max(0.0) * core::f64::consts::PI / 180.0;
-        brake * (1.0 - angle * angle / 2.0) - G * angle
+        deg.max(0.0)
     }
 
     /// What speaks against driving forwards, turning or docking.
