@@ -52,6 +52,47 @@ pub struct Approval {
     pub at_machine: bool,
 }
 
+/// What a sensor reports on. One that has reported may not leave the frames again.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Kind {
+    Range,
+    Side,
+    Speed,
+    Limit,
+    Slope,
+    Tilt,
+    Rain,
+    Edge,
+    Person,
+    /// Has to be counted by the caller: its flag may also be set by a lock after power on.
+    StopButton,
+    Lifted,
+    Contact,
+    Cover,
+    Blocked,
+    RearBlocked,
+    SideBlocked,
+    Fault,
+    Command,
+    Link,
+    Place,
+}
+
+pub(crate) const KINDS: usize = Kind::Place as usize + 1;
+
+/// How many sensors of each kind are in a frame. A kind that nobody counted has one sensor
+/// when its value or flag is there.
+#[derive(Clone, Copy, Default)]
+pub struct Sensors(pub(crate) [u8; KINDS]);
+
+impl Sensors {
+    pub fn add(&mut self, kind: Kind) {
+        if let Some(count) = self.0.get_mut(kind as usize) {
+            *count = count.saturating_add(1);
+        }
+    }
+}
+
 /// Everything the guard is told at one instant.
 #[derive(Clone, Copy)]
 pub struct Frame {
@@ -75,9 +116,8 @@ pub struct Frame {
     pub rain_mm: Sensed,
     /// Distance to an edge ahead.
     pub drop_m: Sensed,
-    /// How many sensors report on edges, and how many on people. Zero when nobody counted.
-    pub edges: u8,
-    pub people: u8,
+    /// How many sensors are behind the values and flags of this frame.
+    pub sensors: Sensors,
     pub stop_button: Flag,
     /// The reset button. Only a report that it is up arms it for the next press.
     pub reset: Flag,

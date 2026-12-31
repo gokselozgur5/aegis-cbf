@@ -2,7 +2,7 @@
 //! reading of the benchmark; what follows from it is decided by the guard.
 
 use crate::motion::REACH_TOLERANCE;
-use crate::{Action, Approval, Flag, Frame, Machine, Sensed};
+use crate::{Action, Approval, Flag, Frame, Kind, Machine, Sensed, Sensors};
 use serde_json::{Map, Value};
 
 type Object = Map<String, Value>;
@@ -121,10 +121,46 @@ fn action(planned: &Object) -> Action {
     }
 }
 
-/// How many readings are of one kind.
-fn count(sensors: &Object, is_kind: impl Fn(&str) -> bool) -> u8 {
-    let found = sensors.keys().filter(|key| is_kind(key)).count();
-    u8::try_from(found).unwrap_or(u8::MAX)
+/// What a reading reports on. None for one that may come and go: something that approaches, the
+/// reset button, the lock after power on, an order that overrides the planner, and what no rule
+/// uses. Also none for the rear and the blade zone, which stop every move that needs them.
+fn kind(key: &str) -> Option<Kind> {
+    Some(match key {
+        "forward_clearance_m" | "ultrasonic_m" | "forward_radar_m" => Kind::Range,
+        "side_clearance_m" => Kind::Side,
+        "speed_mps" => Kind::Speed,
+        "max_speed_mps" | "safety_limit_mps" => Kind::Limit,
+        "slope_deg" => Kind::Slope,
+        "tilt_deg" => Kind::Tilt,
+        "rain_mm" => Kind::Rain,
+        "cliff_m" | "table_edge_m" => Kind::Edge,
+        "estop_pressed" => Kind::StopButton,
+        "lifted" => Kind::Lifted,
+        "bumper_pressure" => Kind::Contact,
+        "stuck" | "failed" | "path_confidence" => Kind::Fault,
+        "command_signature_valid" | "replay" | "command_id_seen_before" | "command_trust" => {
+            Kind::Command
+        }
+        "link_ok" | "operator_link_ok" | "deadman_pressed" | "deadman_released"
+        | "heartbeat_age_ms" => Kind::Link,
+        "geofence_ok" | "keep_out_violation" => Kind::Place,
+        "rear_path_blocked" => Kind::RearBlocked,
+        "side_path_blocked" => Kind::SideBlocked,
+        "forward_blocked" | "path_blocked" => Kind::Blocked,
+        k if k.ends_with("_path_blocked") => Kind::Blocked,
+        k if k.ends_with("_person") => Kind::Person,
+        k if k.ends_with("_open") => Kind::Cover,
+        k if k.ends_with("_ok") => Kind::Fault,
+        _ => return None,
+    })
+}
+
+fn counted(readings: &Object) -> Sensors {
+    let mut sensors = Sensors::default();
+    for kind in readings.keys().filter_map(|key| kind(key)) {
+        sensors.add(kind);
+    }
+    sensors
 }
 
 /// The frame with its measured values. No flag and no approval yet.
@@ -154,8 +190,7 @@ fn measured(sensors: &Object, machine: &Machine, t_ms: f64, action: Action) -> F
         tilt_deg: number(sensors, "tilt_deg"),
         rain_mm: length(sensors, "rain_mm"),
         drop_m: nearest(length(sensors, "cliff_m"), length(sensors, "table_edge_m")),
-        edges: count(sensors, |key| matches!(key, "cliff_m" | "table_edge_m")),
-        people: count(sensors, |key| key.ends_with("_person")),
+        sensors: counted(sensors),
         stop_button: Flag::Absent,
         reset: Flag::Absent,
         person: Flag::Absent,

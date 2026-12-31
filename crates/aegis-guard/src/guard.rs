@@ -1,6 +1,6 @@
 //! The state of the guard: running, waiting for a person, or held by the stop button.
 
-use crate::frame::{Action, Approval, Flag, Frame, Reason, Sensed};
+use crate::frame::{Action, Approval, Flag, Frame, Kind, Reason, Sensed};
 use crate::machine::Machine;
 use crate::motion::ROLLING_MPS;
 use crate::slope::Slope;
@@ -74,8 +74,8 @@ impl Known {
     /// Notes what the frame carries, and says which kinds miss a sensor that reported before.
     fn missing(&mut self, f: &Frame) -> [bool; 6] {
         let came = |reading: Sensed| u8::from(reading != Sensed::Absent);
-        let people = f.people.max(u8::from(f.person != Flag::Absent));
-        let edges = f.edges.max(came(f.drop_m));
+        let people = f.sensors.0[Kind::Person as usize].max(u8::from(f.person != Flag::Absent));
+        let edges = f.sensors.0[Kind::Edge as usize].max(came(f.drop_m));
         let [speed, slope, tilt, rain] =
             [f.speed_mps, f.slope_deg, f.tilt_deg, f.rain_mm].map(came);
         let mut now = [speed, slope, tilt, rain, edges, people];
