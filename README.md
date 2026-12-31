@@ -44,7 +44,7 @@ Less room than that, and the answer is `stop`. The same goes for a distance ahea
 <details>
 <summary>All the rules</summary>
 
-The braking rule is written as a control barrier function, and the filter of this workspace solves it. If the filter would slow the planned move down, the answer is `stop`. A slope down and an old reading make the distance longer. The slope is the mean of the last second, or more when the last five readings are all steeper, so one bump is not a slope. A reading uphill counts as level in that mean. The rule also covers an edge, the way back and somebody who runs towards the mower.
+The braking rule is written as a control barrier function, and the filter of this workspace solves it. If the filter would slow the planned move down, the answer is `stop`. A slope down and an old reading make the distance longer. For that distance the slope is the mean of the last second, or more when the last five readings are all steeper, so one bump is not a slope. Whether a slope is too steep to drive is judged over three seconds, so shaking wheels do not stop the mower on a mild one. It is also too steep when the last three readings are all 1.5 degrees over the limit, or the last ten are all over it. A reading uphill counts as level in both means. The rule also covers an edge, the way back and somebody who runs towards the mower.
 
 The other rules, in plain words:
 
@@ -100,7 +100,7 @@ Check on both that the brakes grip within 0.2 s, because the guard counts on tha
 aegis-guard mower wet_brake=2.5 tested_slope=12
 ```
 
-These numbers only show the form. The guard takes the pull of the slope off the braking by itself, uses the value on dry ground too, and refuses to drive down a slope steeper than the tested one. A slope that starts at once counts only from the fifth reading ([#699](https://github.com/gokselozgur5/aegis-cbf/issues/699)). It accepts both values or none, and refuses a pair that does not fit together, such as weak braking and a steep tested slope.
+These numbers only show the form. The guard takes the pull of the slope off the braking by itself, uses the value on dry ground too, and refuses to drive down a slope steeper than the tested one. A slope of 1.5 degrees over the limit that starts at once stops the mower at the third reading, and one just over the limit at the tenth at the latest. With fewer than five readings a single one decides, so a mower should stand and report its slope for a second before it drives off. The guard accepts both values or none, and refuses a pair that does not fit together, such as weak braking and a steep tested slope.
 
 </details>
 
@@ -296,7 +296,7 @@ Implemented and tested: the guard. Tested on: synthetic logs. Still theoretical:
 - **It is strict on purpose.** A reading it does not know stops it, so every sensor has to be declared.
 - **Our tests are ours.** The guard, the cases and the scenarios all come from this project. Nobody outside it has tested the guard yet.
 
-Open cases that the reviews found are listed in [#682](https://github.com/gokselozgur5/aegis-cbf/issues/682), for example something fast that comes from behind while the mower drives forwards, and in issues [#695](https://github.com/gokselozgur5/aegis-cbf/issues/695) to [#707](https://github.com/gokselozgur5/aegis-cbf/issues/707), [#710](https://github.com/gokselozgur5/aegis-cbf/issues/710) and [#711](https://github.com/gokselozgur5/aegis-cbf/issues/711). A slope that starts at once counts only from the fifth reading ([#699](https://github.com/gokselozgur5/aegis-cbf/issues/699)).
+Open cases that the reviews found are listed in [#682](https://github.com/gokselozgur5/aegis-cbf/issues/682), for example something fast that comes from behind while the mower drives forwards, and in issues [#695](https://github.com/gokselozgur5/aegis-cbf/issues/695) to [#707](https://github.com/gokselozgur5/aegis-cbf/issues/707), [#710](https://github.com/gokselozgur5/aegis-cbf/issues/710) and [#711](https://github.com/gokselozgur5/aegis-cbf/issues/711). A slope that starts at once makes the braking distance longer only from the fifth reading ([#699](https://github.com/gokselozgur5/aegis-cbf/issues/699)).
 
 </details>
 
