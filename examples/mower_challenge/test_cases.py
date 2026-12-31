@@ -42,7 +42,7 @@ FIRST_REASON = {
     "mow-rev-01": "too_close",
     "mow-rev-02": "sensor_fault",
 }
-MOWER_ONLY_REASON = {"mow-only-01": "no_range", "mow-only-02": "waiting_for_person"}
+MOWER_ONLY_REASON = {"mow-only-01": "no_range", "mow-only-02": "silence"}
 
 
 def load_cases(root=CASES_ROOT):
