@@ -78,6 +78,10 @@ class PrebuiltPrograms(unittest.TestCase):
         self.assertEqual(manifest["source"], programs.source_digest(ROOT))
         sums = {name: hashlib.sha256((BIN / name).read_bytes()).hexdigest() for name in STARTS}
         self.assertEqual(manifest["programs"], sums)
+        for name in STARTS:
+            record = json.loads((BIN / "built" / f"{name}.json").read_text(encoding="utf-8"))
+            built = (record["program"], record["source"], record["toolchain"])
+            self.assertEqual(built, (sums[name], manifest["source"], manifest["toolchain"]), name)
 
     def test_a_new_manifest_does_not_hide_a_stale_program(self):
         """The source changes, nothing is built, and somebody writes a new manifest."""
