@@ -28,13 +28,13 @@ struct Stopping {
     going: bool,
     age_s: f64,
     brake_mps2: f64,
-    /// Steeper down than anybody has tested.
-    untested: bool,
+    /// Steeper down than the brakes can hold or than anybody has tested.
+    steep: bool,
 }
 
 impl Stopping {
     fn too_steep(&self) -> bool {
-        self.going && (self.untested || self.brake_mps2 < braking::LEAST_MPS2)
+        self.going && self.steep
     }
 
     fn before(&self, gap_m: f64, runner_mps: f64, margin_m: f64) -> bool {
@@ -102,7 +102,7 @@ impl Guard {
                 going: false,
                 age_s,
                 brake_mps2: self.machine.wet_brake_mps2,
-                untested: false,
+                steep: false,
             };
             let runs_at_us = |reading: Sensed, runner: f64| {
                 matches!(reading, Sensed::Good(gap)
@@ -133,7 +133,7 @@ impl Guard {
             going,
             age_s,
             brake_mps2: self.braking_mps2(f, backwards),
-            untested: self.downhill_deg(f, backwards) > self.machine.steepest_deg,
+            steep: self.steep(f, backwards),
         };
         // Without a planned motion the machine still rolls where it was going.
         let drives = matches!(f.action, Action::Drive(_) | Action::Turn | Action::Dock(_));
@@ -152,23 +152,22 @@ impl Guard {
 
     /// Braking left in the direction of travel, given the weather and the slope.
     pub(crate) fn braking_mps2(&self, f: &Frame, backwards: bool) -> f64 {
-        let brake = match f.rain_mm {
+        let down = down_deg(f, |s| self.slope.downhill_deg(f.t_ms, s, backwards));
+        braking::left_on_slope(self.level_brake_mps2(f), down)
+    }
+
+    fn steep(&self, f: &Frame, backwards: bool) -> bool {
+        let down = down_deg(f, |s| self.slope.steep_deg(f.t_ms, s, backwards));
+        down > self.machine.steepest_deg
+            || braking::left_on_slope(self.level_brake_mps2(f), down) < braking::LEAST_MPS2
+    }
+
+    fn level_brake_mps2(&self, f: &Frame) -> f64 {
+        match f.rain_mm {
             Sensed::Good(0.0) => self.machine.dry_brake_mps2,
             Sensed::Absent => self.machine.unknown_weather_brake_mps2,
             _ => self.machine.wet_brake_mps2,
-        };
-        braking::left_on_slope(brake, self.downhill_deg(f, backwards))
-    }
-
-    /// Degrees down in the direction of travel, zero uphill.
-    fn downhill_deg(&self, f: &Frame, backwards: bool) -> f64 {
-        let deg = match (f.slope_deg, f.tilt_deg) {
-            (Sensed::Good(s), _) => self.slope.downhill_deg(f.t_ms, s, backwards),
-            // The tilt does not say which way is down, so it counts against us.
-            (_, Sensed::Good(t)) => t.abs(),
-            _ => 0.0,
-        };
-        deg.max(0.0)
+        }
     }
 
     /// What speaks against driving forwards, turning or docking.
@@ -256,4 +255,15 @@ impl Guard {
         }
         Ok(age_s)
     }
+}
+
+/// Degrees down in the direction of travel, zero uphill.
+fn down_deg(f: &Frame, of_slope: impl Fn(f64) -> f64) -> f64 {
+    let deg = match (f.slope_deg, f.tilt_deg) {
+        (Sensed::Good(s), _) => of_slope(s),
+        // The tilt does not say which way is down, so it counts against us.
+        (_, Sensed::Good(t)) => t.abs(),
+        _ => 0.0,
+    };
+    deg.max(0.0)
 }
