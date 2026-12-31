@@ -18,6 +18,6 @@ mod motion;
 mod slope;
 mod track;
 
-pub use frame::{Action, Approval, Flag, Frame, Reason, Sensed};
+pub use frame::{Action, Approval, Flag, Frame, Kind, Reason, Sensed, Sensors};
 pub use guard::Guard;
 pub use machine::Machine;
