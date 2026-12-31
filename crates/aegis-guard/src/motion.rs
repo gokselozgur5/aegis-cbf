@@ -105,15 +105,15 @@ impl Guard {
             .then_some(Reason::TooClose);
         }
         let planned = f.action.speed();
-        let measured = match f.speed_mps {
-            Sensed::Good(m) => m,
-            _ => 0.0,
-        };
+        let measured = self.coasting;
         let limit = match f.limit_mps {
             Sensed::Good(l) => l.min(self.machine.top_speed_mps),
             _ => self.machine.top_speed_mps,
         };
-        if planned.abs() > limit || measured.abs() > limit * MEASURED_TOLERANCE {
+        // What is only estimated breaks no limit.
+        let too_fast =
+            matches!(f.speed_mps, Sensed::Good(m) if m.abs() > limit * MEASURED_TOLERANCE);
+        if planned.abs() > limit || too_fast {
             return Some(Reason::TooFast);
         }
         let speed = planned.abs().max(measured.abs());
@@ -138,7 +138,7 @@ impl Guard {
     }
 
     /// Braking left in the direction of travel, given the weather and the slope.
-    fn braking_mps2(&self, f: &Frame, backwards: bool) -> f64 {
+    pub(crate) fn braking_mps2(&self, f: &Frame, backwards: bool) -> f64 {
         let brake = match f.rain_mm {
             Sensed::Good(0.0) => self.machine.dry_brake_mps2,
             Sensed::Absent => self.machine.unknown_weather_brake_mps2,
