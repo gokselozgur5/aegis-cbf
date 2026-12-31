@@ -61,6 +61,27 @@ impl Still {
     }
 }
 
+/// Readings that came before. One that no longer comes is a silent sensor.
+#[derive(Clone, Copy)]
+struct Known([bool; 6]);
+
+impl Known {
+    /// Notes what the frame carries. True when something is missing that came before.
+    fn misses(&mut self, f: &Frame) -> bool {
+        let numbers = [f.speed_mps, f.slope_deg, f.tilt_deg, f.rain_mm, f.drop_m];
+        let [speed, slope, tilt, rain, drop] = numbers.map(|r| r != Sensed::Absent);
+        let came = [speed, slope, tilt, rain, drop, f.person != Flag::Absent];
+        // A detector that only speaks up for a person may be quiet. One that has said that
+        // nobody is there reports all the time.
+        let steady = [speed, slope, tilt, rain, drop, f.person == Flag::Clear];
+        let missing = self.0.iter().zip(came).any(|(known, came)| *known && !came);
+        for (known, steady) in self.0.iter_mut().zip(steady) {
+            *known |= steady;
+        }
+        missing
+    }
+}
+
 /// The decision and everything it has to remember.
 pub struct Guard {
     pub(crate) machine: Machine,
@@ -81,6 +102,7 @@ pub struct Guard {
     approach: Track,
     still_ahead: Still,
     still_behind: Still,
+    known: Known,
 }
 
 impl Default for Guard {
@@ -106,6 +128,7 @@ impl Guard {
             approach: Track::NEW,
             still_ahead: Still::NEW,
             still_behind: Still::NEW,
+            known: Known([false; 6]),
         }
     }
 
@@ -211,6 +234,7 @@ impl Guard {
             self.last_t = Some(f.t_ms);
         }
         let closing = self.follow(f, dt.filter(|_| !backwards));
+        let silent_sensor = self.known.misses(f);
         // An approval that already started this run may stay attached. It grants nothing
         // new, so its age is no objection.
         let leftover = (self.state == State::Running || reset_now)
@@ -247,9 +271,13 @@ impl Guard {
             .or_else(|| {
                 let blade =
                     f.action == Action::BladeOn || (self.blade_on && f.action != Action::BladeOff);
-                (moves || blade)
-                    .then(|| self.motion_objection(f, closing, moves, blade))
-                    .flatten()
+                if !(moves || blade) {
+                    return None;
+                }
+                if silent_sensor {
+                    return Some(SensorFault);
+                }
+                self.motion_objection(f, closing, moves, blade)
             })
     }
 
