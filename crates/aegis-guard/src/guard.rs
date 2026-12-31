@@ -25,6 +25,11 @@ enum State {
     StopButton,
 }
 
+/// A stop whose own time cannot be trusted. The next readable frame dates it.
+const UNDATED: State = State::Waiting {
+    since_ms: f64::INFINITY,
+};
+
 /// Speeds at which things come closer by their own motion.
 #[derive(Clone, Copy)]
 pub(crate) struct Closing {
@@ -126,7 +131,7 @@ impl Guard {
     /// Stops for a frame that could not be read.
     pub fn unreadable(&mut self) -> Reason {
         self.silence_noticed = false;
-        self.stop(self.last_t.unwrap_or(f64::NEG_INFINITY));
+        self.stop(f64::INFINITY);
         if self.state == State::StopButton {
             return Reason::StopButton;
         }
@@ -153,10 +158,15 @@ impl Guard {
     /// A gap between two frames is a silence, also when no timer noticed it.
     pub fn decide(&mut self, f: &Frame) -> Result<(), Reason> {
         self.silence_noticed = false;
+        let mut gap = false;
         if let (State::Running, Some(last)) = (self.state, self.last_t) {
-            if f.t_ms - last > self.machine.max_silence_ms {
+            gap = f.t_ms - last > self.machine.max_silence_ms;
+            if gap {
                 self.stop(last + self.machine.max_silence_ms);
             }
+        }
+        if self.state == UNDATED && self.last_t.is_none_or(|last| f.t_ms > last) {
+            self.state = State::Waiting { since_ms: f.t_ms };
         }
         let pressed = f.stop_button == Flag::Set;
         let reset_now = f.reset == Flag::Set && !self.reset_was_set && !pressed;
@@ -177,8 +187,16 @@ impl Guard {
             return Err(Reason::StopButton);
         }
         if let Some(reason) = objection {
-            self.stop(f.t_ms);
+            self.stop(if reason == Reason::TimeWentBack {
+                f64::INFINITY
+            } else {
+                f.t_ms
+            });
             return Err(reason);
+        }
+        if gap {
+            // The planner has to hear of it, also when an approval came with this frame.
+            return Err(Reason::Silence);
         }
         if let State::Waiting { since_ms } = self.state {
             let approved = f
