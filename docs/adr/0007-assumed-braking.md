@@ -18,7 +18,7 @@ The settings `mower` assume 1.67 m/s² when the rain sensor says dry, from the l
 
 ## Consequences
 
-Until it is measured, a mower drives down no slope steeper than 7.9 degrees when dry and 6.9 degrees in rain.
+Until it is measured, a mower that reports its slope or tilt drives down no slope steeper than 7.9 degrees when dry and 6.9 degrees in rain. A mower that reports neither counts as standing on level ground, so for it the guard sets no slope limit.
 
 ## Rules
 

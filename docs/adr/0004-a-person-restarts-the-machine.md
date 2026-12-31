@@ -19,6 +19,8 @@ After any stop the machine waits. A fresh approval given at the machine, or a ne
 
 A needless stop costs a walk across the lawn, so needless stops are counted and reduced. The limits are not loosened for that.
 
+A new guard runs at once and waits only when the first frame reports the lock after power on. The program counts an approval without a `source` as given at the machine, because the benchmark frames carry none. A real machine has to state the source, or an approval from a phone passes.
+
 ## Rules
 
 `waiting_for_person`, `stop_button` and `bad_approval` in the [list of rules](../GUARD_RULES.md).
