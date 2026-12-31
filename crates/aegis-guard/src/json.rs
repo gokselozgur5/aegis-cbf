@@ -275,7 +275,12 @@ fn note(f: &mut Frame, sensors: &Object, key: &str, value: &Value) {
         }
         k if k.ends_with("_ok") => raise(&mut f.sensor_fault, off),
         k => match INFORMATION.iter().find(|i| i.0 == k) {
-            Some(&(_, lo, hi)) => raise(&mut f.sensor_fault, !within(lo, hi)),
+            // It can report a fault, but not that the sensors are well.
+            Some(&(_, lo, hi)) => {
+                if !within(lo, hi) {
+                    f.sensor_fault = Flag::Set
+                }
+            }
             None => f.unknown_reading = Flag::Set,
         },
     }

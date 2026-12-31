@@ -1,6 +1,7 @@
 //! The state of the guard: running, waiting for a person, or held by the stop button.
 
 use crate::frame::{Action, Approval, Flag, Frame, Kind, Reason, Sensed};
+use crate::known::Known;
 use crate::machine::Machine;
 use crate::motion::ROLLING_MPS;
 use crate::slope::Slope;
@@ -62,44 +63,6 @@ impl Still {
     }
 }
 
-/// How many sensors reported each kind of reading before. One that no longer comes is silent.
-#[derive(Clone, Copy)]
-struct Known([u8; 6]);
-
-/// Where the measured speed and the distance to an edge stand in `Known`.
-const SPEED: usize = 0;
-const EDGE: usize = 4;
-
-impl Known {
-    /// Notes what the frame carries, and says which kinds miss a sensor that reported before.
-    fn missing(&mut self, f: &Frame) -> [bool; 6] {
-        let came = |reading: Sensed| u8::from(reading != Sensed::Absent);
-        let people = f.sensors.0[Kind::Person as usize].max(u8::from(f.person != Flag::Absent));
-        let edges = f.sensors.0[Kind::Edge as usize].max(came(f.drop_m));
-        let [speed, slope, tilt, rain] =
-            [f.speed_mps, f.slope_deg, f.tilt_deg, f.rain_mm].map(came);
-        let mut now = [speed, slope, tilt, rain, edges, people];
-        let mut missing = [false; 6];
-        for ((missing, known), now) in missing.iter_mut().zip(self.0).zip(now) {
-            *missing = now < known;
-        }
-        // A detector that only speaks up for a person may be quiet. One that has said that
-        // nobody is there reports all the time.
-        if f.person != Flag::Clear {
-            now[5] = 0;
-        }
-        // An edge may leave the view when the mower turns or drives back.
-        if turns_away(f.action) {
-            missing[EDGE] = false;
-            now[EDGE] = 0;
-        }
-        for (known, now) in self.0.iter_mut().zip(now) {
-            *known = now.max(*known);
-        }
-        missing
-    }
-}
-
 fn turns_away(action: Action) -> bool {
     action == Action::Turn || action.speed() < 0.0
 }
@@ -151,7 +114,7 @@ impl Guard {
             approach: Track::NEW,
             still_ahead: Still::NEW,
             still_behind: Still::NEW,
-            known: Known([0; 6]),
+            known: Known::NEW,
             slope: Slope::NEW,
         }
     }
@@ -224,7 +187,7 @@ impl Guard {
         self.state = State::Running;
         if turns_away(f.action) {
             // Only a move that was allowed takes the mower away from an edge.
-            self.known.0[EDGE] = 0;
+            self.known.forget_edge();
         }
         if let Some(a) = f.approval {
             self.used_approval = Some(a.issued_ms);
@@ -265,7 +228,7 @@ impl Guard {
         if !backwards {
             self.slope.follow(f.t_ms, f.slope_deg);
         }
-        let silent = self.known.missing(f);
+        let silent = self.known.missing(f, turns_away(f.action));
         // An approval that already started this run may stay attached. It grants nothing
         // new, so its age is no objection.
         let leftover = (self.state == State::Running || reset_now)
@@ -303,10 +266,10 @@ impl Guard {
                 let blade =
                     f.action == Action::BladeOn || (self.blade_on && f.action != Action::BladeOff);
                 // Without its measured speed the mower may still roll.
-                if !(moves || blade || silent[SPEED]) {
+                if !(moves || blade || silent.is(Kind::Speed)) {
                     return None;
                 }
-                if silent.contains(&true) {
+                if silent.any() {
                     return Some(SensorFault);
                 }
                 self.motion_objection(f, closing, moves, blade)
