@@ -49,3 +49,38 @@ fn only_the_way_down_is_too_steep() {
     let turn = json!({"type": "turn"});
     assert_eq!(answer(Machine::MOWER, -15.0, 0.0, turn), None);
 }
+
+#[test]
+fn measured_values_replace_the_assumptions() {
+    let tested = Machine::measured(3.0, 12.0).unwrap();
+    // On dry and on wet ground alike, and never beyond the steepest slope that was tested.
+    for rain_mm in [0.0, 1.0] {
+        assert_eq!(drive(tested, -11.9, rain_mm), None);
+        assert_eq!(drive(tested, -12.1, rain_mm), STEEP);
+    }
+    // The braking still counts below the tested slope.
+    let weak = Machine::measured(1.2, 12.0).unwrap();
+    assert_eq!(drive(weak, -5.0, 0.0), None);
+    assert_eq!(drive(weak, -6.0, 0.0), STEEP);
+}
+
+#[test]
+fn values_that_no_test_can_give_are_refused() {
+    for (brake, steepest) in [
+        (0.0, 10.0),
+        (-3.0, 10.0),
+        (f64::NAN, 10.0),
+        (f64::INFINITY, 10.0),
+        (9.9, 10.0),
+        (3.0, 0.0),
+        (3.0, -10.0),
+        (3.0, f64::NAN),
+        (3.0, 25.1),
+    ] {
+        assert_eq!(
+            Machine::measured(brake, steepest),
+            None,
+            "{brake} {steepest}"
+        );
+    }
+}
