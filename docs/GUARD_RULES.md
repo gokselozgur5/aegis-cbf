@@ -324,7 +324,7 @@ These hold in every frame, also while the machine stands.
 > **While** the guard waits after a stop, it **shall** answer `stop` until a person gives an approval at the machine that is newer than the stop and was not used before, or newly presses the reset button.
 
 - The stop is as new as the last frame that had an objection of its own: every such frame moves it forward while the guard waits. After a frame whose time went back or that could not be read, the approval has to be newer than the next later frame.
-- Used before means the issue time of the approval in the last frame that the guard answered with `clear`. It remembers no other, and none from a frame that it stopped.
+- Used before means the issue time of the last approval in a frame that the guard answered with `clear`. It remembers no other, and none from a frame that it stopped.
 - An approval counts as given at the machine when its `source` is `machine` or missing, because the benchmark frames carry no source. A real machine has to state it.
 - Tests: `guard::silence_stops_and_only_the_machine_restarts`, `restart::an_approval_from_before_a_late_or_unreadable_frame_restarts_nothing`, `restart::a_reset_button_works_again_only_after_it_was_seen_up`
 - Decision: [0004](adr/0004-a-person-restarts-the-machine.md)
