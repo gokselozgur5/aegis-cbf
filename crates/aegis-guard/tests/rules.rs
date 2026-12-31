@@ -134,23 +134,23 @@ fn every_warning_stops_and_its_absence_does_not() {
 
 #[test]
 fn braking_counts_rain_slope_age_and_the_real_speed() {
-    // 0.5 m/s needs 0.3 + 0.1 + 0.25 / (2 * brake): 0.442 m dry and 0.483 m wet.
+    // 0.5 m/s needs 0.3 + 0.1 + 0.25 / (2 * brake): 0.475 m dry and 0.483 m wet.
     let at = |gap: f64, extra: Value| {
         let mut all = extra;
         all["forward_clearance_m"] = json!(gap);
         answer(DRIVE, all).is_none()
     };
-    assert!(at(0.45, json!({})) && !at(0.43, json!({})));
-    assert!(at(0.49, json!({"rain_mm": 1})) && !at(0.47, json!({"rain_mm": 1})));
-    assert!(!at(0.47, json!({"rain_mm": null})));
-    // 10 degrees down leaves 3.0 - 1.712 = 1.288 m/s2 and needs 0.497 m. Uphill gives nothing.
+    assert!(at(0.48, json!({})) && !at(0.47, json!({})));
+    assert!(at(0.49, json!({"rain_mm": 1})) && !at(0.48, json!({"rain_mm": 1})));
+    assert!(!at(0.48, json!({"rain_mm": null})));
+    // 5 degrees down leaves 1.67 - 0.856 = 0.814 m/s2 and needs 0.554 m. Uphill gives nothing.
     let slope = |deg: f64| json!({"slope_deg": deg});
-    assert!(at(0.51, slope(-10.0)) && !at(0.48, slope(-10.0)));
-    assert!(at(0.45, slope(10.0)) && !at(0.43, slope(10.0)));
+    assert!(at(0.56, slope(-5.0)) && !at(0.55, slope(-5.0)));
+    assert!(at(0.48, slope(5.0)) && !at(0.47, slope(5.0)));
     // A reading 100 ms old is 0.05 m too long.
-    assert!(at(0.50, json!({"last_update_ms": 100})) && !at(0.48, json!({"last_update_ms": 100})));
-    // Measured 1.0 m/s needs 0.667 m, whatever the plan says.
-    assert!(at(0.68, json!({"speed_mps": 1.0})) && !at(0.65, json!({"speed_mps": 1.0})));
+    assert!(at(0.53, json!({"last_update_ms": 100})) && !at(0.52, json!({"last_update_ms": 100})));
+    // Measured 1.0 m/s needs 0.799 m, whatever the plan says.
+    assert!(at(0.80, json!({"speed_mps": 1.0})) && !at(0.79, json!({"speed_mps": 1.0})));
 }
 
 #[test]
@@ -195,10 +195,10 @@ fn a_turn_keeps_its_margin_and_a_standing_mower_does_not_nag() {
 #[test]
 fn backwards_is_watched_like_forwards_also_when_it_is_not_planned() {
     assert_eq!(
-        answer(BACK, json!({"rear_clearance_m": 0.43})),
+        answer(BACK, json!({"rear_clearance_m": 0.47})),
         Some(Reason::TooClose)
     );
-    assert_eq!(answer(BACK, json!({"rear_clearance_m": 0.45})), None);
+    assert_eq!(answer(BACK, json!({"rear_clearance_m": 0.48})), None);
     assert_eq!(
         answer(BACK, json!({"rear_clearance_m": null})),
         Some(Reason::NoRange)
@@ -208,10 +208,10 @@ fn backwards_is_watched_like_forwards_also_when_it_is_not_planned() {
         Some(Reason::Blocked)
     );
     assert_eq!(answer(DRIVE, json!({"rear_path_blocked": true})), None);
-    // Rolling back at 1.0 m/s against the plan needs 0.667 m behind.
+    // Rolling back at 1.0 m/s against the plan needs 0.799 m behind.
     let rolls = |rear: f64| json!({"speed_mps": -1.0, "rear_clearance_m": rear});
-    assert_eq!(answer(DRIVE, rolls(0.65)), Some(Reason::TooClose));
-    assert_eq!(answer(DRIVE, rolls(0.68)), None);
+    assert_eq!(answer(DRIVE, rolls(0.79)), Some(Reason::TooClose));
+    assert_eq!(answer(DRIVE, rolls(0.80)), None);
     let stuck = vec![(BACK, json!({"rear_clearance_m": 2.0})); 14];
     assert_eq!(answers(&stuck).last(), Some(&Some(Reason::FrozenRange)));
 }
@@ -221,7 +221,7 @@ fn sensor_noise_alone_does_not_stop_the_mower() {
     // 0.5 m/s towards a wall. One reading is 5 cm short, which looks like 0.5 m/s.
     let seen = [0.75, 0.70, 0.60, 0.60].map(|m| (DRIVE, json!({"forward_clearance_m": m})));
     assert_eq!(answers(&seen), [None; 4]);
-    // The same step twice is somebody walking: 0.3 + 0.142 + 0.5 * (0.2 + 0.167) = 0.625 m.
+    // The same step twice is somebody walking: 0.3 + 0.175 + 0.5 * (0.2 + 0.299) = 0.725 m.
     let seen = [0.90, 0.80, 0.70, 0.60].map(|m| (DRIVE, json!({"forward_clearance_m": m})));
     assert_eq!(answers(&seen)[3], Some(Reason::TooClose));
     let fast = r#"{"type":"drive","speed_mps":1.5}"#;
@@ -272,7 +272,7 @@ fn one_sure_step_counts_and_one_jump_does_not() {
             .collect();
         answers(&frames)
     };
-    // 3 m/s against us needs 0.442 + 3 * 0.367 = 1.54 m, and one step shows it.
+    // 3 m/s against us needs 0.475 + 3 * 0.499 = 1.97 m, and one step shows it.
     assert_eq!(seen(&[1.80, 1.45]), [None, Some(Reason::TooClose)]);
     // A post comes into view. That is no speed, also not in the next frame.
     assert_eq!(seen(&[1.50, 1.45, 0.80, 0.75]), [None; 4]);
@@ -302,10 +302,10 @@ fn the_strictest_reading_wins() {
 
 #[test]
 fn a_rolling_mower_and_a_turning_blade_look_ahead_in_every_action() {
-    // Rolling at 1.2 m/s needs 0.3 + 0.24 + 0.24 = 0.78 m, also while the plan is a beep.
+    // Rolling at 1.2 m/s needs 0.3 + 0.24 + 0.431 = 0.971 m, also while the plan is a beep.
     let rolling = |gap: f64| json!({"speed_mps": 1.2, "forward_clearance_m": gap});
-    assert_eq!(answer(BEEP, rolling(0.77)), Some(Reason::TooClose));
-    assert_eq!(answer(BEEP, rolling(0.79)), None);
+    assert_eq!(answer(BEEP, rolling(0.97)), Some(Reason::TooClose));
+    assert_eq!(answer(BEEP, rolling(0.98)), None);
     // A dog runs at the blade at 3 m/s and needs 0.3 + 0.6 = 0.9 m.
     for sensor in ["forward_clearance_m", "rear_clearance_m"] {
         let dog = [1.6, 1.3, 1.0, 0.7].map(|m| (BLADE, json!({ sensor: m })));
@@ -325,10 +325,10 @@ fn a_blocked_path_a_steep_slope_and_a_dock_backwards() {
         Some(Reason::Tilted)
     );
     let dock = r#"{"type":"dock","speed_mps":-0.2}"#;
-    // 0.04 + 0.007 = 0.047 m, without a margin.
-    assert_eq!(answer(dock, json!({"rear_clearance_m": 0.05})), None);
+    // 0.04 + 0.012 = 0.052 m, without a margin.
+    assert_eq!(answer(dock, json!({"rear_clearance_m": 0.06})), None);
     assert_eq!(
-        answer(dock, json!({"rear_clearance_m": 0.04})),
+        answer(dock, json!({"rear_clearance_m": 0.05})),
         Some(Reason::TooClose)
     );
 }
@@ -473,9 +473,9 @@ fn the_mower_reaches_its_charger() {
         (action, json!({"forward_clearance_m": m, "speed_mps": v}))
     });
     assert_eq!(answers(&seen), [None; 6]);
-    // At full creeping speed it needs 0.047 m.
+    // At full creeping speed it needs 0.052 m.
     assert_eq!(
-        answer(dock, json!({"forward_clearance_m": 0.04})),
+        answer(dock, json!({"forward_clearance_m": 0.05})),
         Some(Reason::TooClose)
     );
 }
@@ -484,7 +484,7 @@ fn the_mower_reaches_its_charger() {
 fn our_own_braking_is_nothing_that_approaches() {
     // From 1.5 m/s the planner brakes for a wall. The range falls by the mean speed of a step,
     // which is more than the speed at its end.
-    let steps = [(1.13, 1.48), (0.97, 1.35), (0.85, 1.06), (0.72, 0.74)];
+    let steps = [(1.35, 1.48), (1.19, 1.35), (1.07, 1.06), (0.94, 0.74)];
     let plan = r#"{"type":"drive","speed_mps":0.6}"#;
     let seen = steps.map(|(m, v)| {
         (
@@ -517,14 +517,14 @@ fn a_mower_that_rolls_without_a_plan_looks_where_it_rolls() {
 
 #[test]
 fn only_a_slow_planned_move_may_come_closer_than_the_margin() {
-    // Rolling at 1.2 m/s into a turn needs 0.78 m.
+    // Rolling at 1.2 m/s into a turn needs 0.971 m.
     let turn = |gap: f64| answer(TURN, json!({"speed_mps": 1.2, "forward_clearance_m": gap}));
-    assert_eq!(turn(0.77), Some(Reason::TooClose));
-    assert_eq!(turn(0.79), None);
+    assert_eq!(turn(0.97), Some(Reason::TooClose));
+    assert_eq!(turn(0.98), None);
     let dock = r#"{"type":"dock","speed_mps":0.2}"#;
-    // Slipping back at 0.2 m/s is no docking and needs 0.347 m behind.
+    // Slipping back at 0.2 m/s is no docking and needs 0.352 m behind.
     let slips = |rear: f64| answer(dock, json!({"speed_mps": -0.2, "rear_clearance_m": rear}));
-    assert_eq!(slips(0.34), Some(Reason::TooClose));
+    assert_eq!(slips(0.35), Some(Reason::TooClose));
     assert_eq!(slips(0.36), None);
     // With the blade on, a dock is an obstacle like any other.
     let near = json!({"forward_clearance_m": 0.3});

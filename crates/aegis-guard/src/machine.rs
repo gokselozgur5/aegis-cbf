@@ -26,7 +26,8 @@ impl Machine {
     pub const MOWER: Self = Self {
         top_speed_mps: 1.5,
         reach_m: 4.0,
-        dry_brake_mps2: 3.0,
+        // The lowest friction we found for wet grass, 0.17. A rain sensor does not see dew.
+        dry_brake_mps2: 1.67,
         wet_brake_mps2: 1.5,
         unknown_weather_brake_mps2: 1.5,
         max_silence_ms: 300.0,
