@@ -45,3 +45,36 @@ fn a_heard_stop_holds_the_mower_until_a_person_restarts_it() {
         assert_eq!(ask(&mut g, 300.0, json!({}), Some(250.0)), None, "{words}");
     }
 }
+
+#[test]
+fn a_stop_said_to_a_standing_mower_keeps_it_from_driving_off() {
+    let mut g = Guard::new(Machine::MOWER);
+    let said = json!({"stands": true, "voice_transcript": "Stop!"});
+    assert_eq!(ask(&mut g, 0.0, said, None), HEARD);
+    assert_eq!(ask(&mut g, 100.0, json!({}), None), WAITING);
+}
+
+#[test]
+fn a_stop_heard_together_with_an_approval_wins() {
+    let mut g = Guard::new(Machine::MOWER);
+    let person = json!({"front_person": true});
+    assert_eq!(ask(&mut g, 0.0, person, None), Some("person"));
+    assert_eq!(ask(&mut g, 100.0, say("no, stop"), Some(50.0)), HEARD);
+    // That approval is now older than the last stop.
+    assert_eq!(ask(&mut g, 200.0, json!({}), Some(50.0)), WAITING);
+    assert_eq!(ask(&mut g, 300.0, json!({}), Some(250.0)), None);
+}
+
+#[test]
+fn a_stop_heard_with_the_reset_button_keeps_the_stop_button_held() {
+    let mut g = Guard::new(Machine::MOWER);
+    let held = Some("stop_button");
+    assert_eq!(ask(&mut g, 0.0, json!({"estop_pressed": true}), None), held);
+    let reset = json!({"stands": true, "estop_pressed": false, "estop_reset_valid": true,
+        "voice_transcript": "stop"});
+    assert_eq!(ask(&mut g, 100.0, reset, None), held);
+    assert_eq!(
+        ask(&mut g, 200.0, json!({"estop_pressed": false}), None),
+        held
+    );
+}
