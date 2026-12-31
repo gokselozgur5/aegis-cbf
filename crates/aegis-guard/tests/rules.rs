@@ -633,9 +633,17 @@ fn one_bump_is_no_slope_and_a_sudden_slope_is_one_after_five_frames() {
     assert_eq!(on_slopes(&slopes, 10..12, 0.52), [None; 12]);
     let mut slopes = vec![0.0; 10];
     slopes.extend([-8.0; 5]);
-    let seen = on_slopes(&slopes, 10..15, 0.52);
-    assert_eq!(seen[10], None);
-    assert!(seen[11..].contains(&Some(Reason::TooClose)));
+    let seen = on_slopes(&slopes, 10..15, 0.60);
+    assert_eq!(seen[10..14], [None; 4]);
+    assert_eq!(seen[14], Some(Reason::TooClose));
+}
+
+#[test]
+fn a_reading_uphill_does_not_cancel_a_slope_down() {
+    let slopes = [-8.0, -8.0, -8.0, -8.0, 24.0].repeat(4);
+    let last = slopes.len() - 1;
+    let seen = on_slopes(&slopes, last..last + 1, 0.60);
+    assert_eq!(seen[last], Some(Reason::TooClose));
 }
 
 #[test]
