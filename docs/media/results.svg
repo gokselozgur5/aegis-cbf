@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 318" width="880" height="318" role="img" font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif">
+<title>First run on three sets of new scenarios. Hazards stopped in time: new guard 19 of 24, 19 of 20, 20 of 20; old guard 12 of 24, 13 of 20, 8 of 20. Safe scenarios without a needless stop: new guard 13 of 16, 17 of 20, 15 of 20; old guard 11 of 16, 13 of 20, 12 of 20.</title>
+<rect width="880" height="318" rx="12" fill="#ffffff"/>
+<text x="28" y="38" font-size="19" fill="#191919" font-weight="700" text-anchor="start">120 scenarios the guard had never seen, first run</text>
+<rect x="28" y="54" width="14" height="14" rx="4" fill="#257de0"/>
+<text x="49" y="66" font-size="14" fill="#666666" font-weight="400" text-anchor="start">new guard</text>
+<rect x="136" y="54" width="14" height="14" rx="4" fill="#b9bec5"/>
+<text x="157" y="66" font-size="14" fill="#666666" font-weight="400" text-anchor="start">our old guard, a fixed ratio and no braking model</text>
+<text x="28" y="104" font-size="15" fill="#191919" font-weight="600" text-anchor="start">Hazards stopped in time</text>
+<text x="28" y="149" font-size="14" fill="#666666" font-weight="400" text-anchor="start">Set 1</text>
+<rect x="80" y="122" width="190" height="20" rx="4" fill="#257de0"/>
+<text x="278.0" y="137" font-size="14" fill="#191919" font-weight="600" text-anchor="start">19 of 24</text>
+<rect x="80" y="144" width="120" height="20" rx="4" fill="#b9bec5"/>
+<text x="208.0" y="159" font-size="14" fill="#666666" font-weight="400" text-anchor="start">12 of 24</text>
+<text x="28" y="211" font-size="14" fill="#666666" font-weight="400" text-anchor="start">Set 2</text>
+<rect x="80" y="184" width="228" height="20" rx="4" fill="#257de0"/>
+<text x="316.0" y="199" font-size="14" fill="#191919" font-weight="600" text-anchor="start">19 of 20</text>
+<rect x="80" y="206" width="156" height="20" rx="4" fill="#b9bec5"/>
+<text x="244.0" y="221" font-size="14" fill="#666666" font-weight="400" text-anchor="start">13 of 20</text>
+<text x="28" y="273" font-size="14" fill="#666666" font-weight="400" text-anchor="start">Set 3</text>
+<rect x="80" y="246" width="240" height="20" rx="4" fill="#257de0"/>
+<text x="328.0" y="261" font-size="14" fill="#191919" font-weight="600" text-anchor="start">20 of 20</text>
+<rect x="80" y="268" width="96" height="20" rx="4" fill="#b9bec5"/>
+<text x="184.0" y="283" font-size="14" fill="#666666" font-weight="400" text-anchor="start">8 of 20</text>
+<text x="458" y="104" font-size="15" fill="#191919" font-weight="600" text-anchor="start">Safe scenarios without a needless stop</text>
+<text x="458" y="149" font-size="14" fill="#666666" font-weight="400" text-anchor="start">Set 1</text>
+<rect x="510" y="122" width="195" height="20" rx="4" fill="#257de0"/>
+<text x="713.0" y="137" font-size="14" fill="#191919" font-weight="600" text-anchor="start">13 of 16</text>
+<rect x="510" y="144" width="165" height="20" rx="4" fill="#b9bec5"/>
+<text x="683.0" y="159" font-size="14" fill="#666666" font-weight="400" text-anchor="start">11 of 16</text>
+<text x="458" y="211" font-size="14" fill="#666666" font-weight="400" text-anchor="start">Set 2</text>
+<rect x="510" y="184" width="204" height="20" rx="4" fill="#257de0"/>
+<text x="722.0" y="199" font-size="14" fill="#191919" font-weight="600" text-anchor="start">17 of 20</text>
+<rect x="510" y="206" width="156" height="20" rx="4" fill="#b9bec5"/>
+<text x="674.0" y="221" font-size="14" fill="#666666" font-weight="400" text-anchor="start">13 of 20</text>
+<text x="458" y="273" font-size="14" fill="#666666" font-weight="400" text-anchor="start">Set 3</text>
+<rect x="510" y="246" width="180" height="20" rx="4" fill="#257de0"/>
+<text x="698.0" y="261" font-size="14" fill="#191919" font-weight="600" text-anchor="start">15 of 20</text>
+<rect x="510" y="268" width="144" height="20" rx="4" fill="#b9bec5"/>
+<text x="662.0" y="283" font-size="14" fill="#666666" font-weight="400" text-anchor="start">12 of 20</text>
+</svg>

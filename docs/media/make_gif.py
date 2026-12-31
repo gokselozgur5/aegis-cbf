@@ -49,7 +49,7 @@ def simulate(guard):
         x += v * STEP
         if stopped_for is None:
             v = min(CRUISE, v + 1.5 * STEP)
-        elif stopped_for > REACTION:
+        elif stopped_for > REACTION - 1e-9:
             v = max(0.0, v - BRAKE * STEP)
     run.stdin.close()
     run.wait()
