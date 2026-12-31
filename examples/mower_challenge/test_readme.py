@@ -19,6 +19,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 README, EXAMPLE_README, SUBMISSION = ROOT / "README.md", HERE / "README.md", HERE / "SUBMISSION.md"
 HOW_WE_TESTED = ROOT / "docs" / "HOW_WE_TESTED.md"
+WORKSPACE = ROOT / "docs" / "WORKSPACE.md"
 PARTS = ("Project overview", "Challenge approach", "Supporting evidence", "Limitations")
 CRITERIA = (
     "Safety effectiveness",
@@ -121,7 +122,7 @@ def anchors(path):
 
 class Links(unittest.TestCase):
     def test_relative_links_resolve(self):
-        for path in (README, EXAMPLE_README, SUBMISSION, HOW_WE_TESTED):
+        for path in (README, EXAMPLE_README, SUBMISSION, HOW_WE_TESTED, WORKSPACE):
             for target in re.findall(r"\]\(([^)\s]+)\)", prose(path)):
                 if "://" in target or target.startswith("mailto:"):
                     continue
