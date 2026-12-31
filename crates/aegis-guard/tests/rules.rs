@@ -671,3 +671,32 @@ fn a_bump_over_the_tilt_limit_still_stops() {
     slopes.push(-26.0);
     assert_eq!(on_slopes(&slopes, 0..0, 4.0)[10], Some(Reason::Tilted));
 }
+
+#[test]
+fn an_edge_that_the_mower_turned_away_from_may_leave_the_readings() {
+    let edge = |m: f64| json!({ "cliff_m": m });
+    let gone = || json!({});
+    for away in [TURN, BACK] {
+        let left = [
+            (DRIVE, edge(1.5)),
+            (away, edge(2.4)),
+            (DRIVE, gone()),
+            (DRIVE, gone()),
+        ];
+        assert_eq!(answers(&left), [None; 4], "{away}");
+        let left = [(DRIVE, edge(1.5)), (away, gone()), (DRIVE, gone())];
+        assert_eq!(answers(&left), [None; 3], "{away}");
+    }
+    // Straight on, the edge is still there and only the sensor is gone.
+    let lost = [(DRIVE, edge(1.5)), (DRIVE, gone())];
+    assert_eq!(answers(&lost), [None, Some(Reason::SensorFault)]);
+    // An edge that comes into view after the turn counts again.
+    let next = [
+        (TURN, edge(1.5)),
+        (DRIVE, gone()),
+        (DRIVE, edge(1.5)),
+        (DRIVE, gone()),
+    ];
+    let fault = Some(Reason::SensorFault);
+    assert_eq!(answers(&next), [None, None, None, fault]);
+}
