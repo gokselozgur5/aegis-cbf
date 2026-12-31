@@ -84,4 +84,4 @@ The review of the adapter found that a late answer could be read as the answer t
 - Three of the 120 scenarios still end in a needless stop. We left them as they are.
 - The scenarios are simulated and written by a model. No real garden, sensor or mower was involved.
 - The expected answers rest on the same assumed braking and reaction time as the guard.
-- We fixed most of what we found. The rest is open in [#682](https://github.com/gokselozgur5/aegis-cbf/issues/682). We do not know what we did not find.
+- We fixed most of what we found. The rest is open in [#682](https://github.com/gokselozgur5/aegis-cbf/issues/682), [#686](https://github.com/gokselozgur5/aegis-cbf/issues/686) and [#689](https://github.com/gokselozgur5/aegis-cbf/issues/689). We do not know what we did not find.
