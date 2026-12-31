@@ -305,9 +305,12 @@ These hold in every frame, also while the machine stands.
 
 - Values: `MARGIN_M` = 0.3, `TURN_MARGIN_M` = 0.1 for a turn, `DOCK_MARGIN_M` = 0 for a dock move with the blade off, both only up to `SLOW_MPS` = 0.3
 - A dock move with the blade off keeps `DOCK_MARGIN_M` also when frames are slow: the travel until the next frame is not added, because the dock is there to be touched.
-- Something that comes closer counts from `MIN_RUNNER_MPS` = 0.2 up to `MAX_ANIMAL_MPS` = 12. A single jump of the reading does not.
-- One step above `MAX_RUNNER_MPS` = 4 counts at once when the step before it was at least `SURE_RUNNER_MPS` = 1 and at most `MAX_ANIMAL_MPS` = 12, as for a runner who gets faster. After a slower step, for example a range that stood still, it does not count by itself.
+- Something that comes closer counts from `MIN_RUNNER_MPS` = 0.2 up to `MAX_ANIMAL_MPS` = 12. One step from `SURE_RUNNER_MPS` = 1 up to `MAX_RUNNER_MPS` = 4 counts at once. Below that the mean of two steps counts, so a single small jump of the reading does not.
+- One step above `MAX_RUNNER_MPS` counts at once when the step before it was at least `SURE_RUNNER_MPS` and at most `MAX_ANIMAL_MPS` = 12, as for a runner who gets faster. After a slower step, for example a range that stood still, it does not count by itself.
 - A machine that the guard holds counts as standing unless a speed is measured: the planned speed is then not taken off what comes closer.
+- A planned move backwards is checked against the distance behind only, also while the machine still rolls forwards.
+- A dock move is known by its command alone. The guard cannot tell whether the thing ahead is the dock.
+- A blade that turns on the spot stops for something that comes closer, not for something that already stands inside the margin. That is left to the blade zone.
 - The slope is the mean of the last second, or more when the last `SURE` = 5 readings are all steeper.
 - Tests: `guard::core_agrees_with_the_braking_formula`, `rules::braking_counts_rain_slope_age_and_the_real_speed`, `rules::only_a_slow_planned_move_may_come_closer_than_the_margin`, `rules::one_sure_step_counts_and_one_jump_does_not`, `guard::a_charging_animal_stops_us_even_on_the_spot_but_one_jump_does_not`, `runner_step::a_runner_who_gets_faster_than_4_mps_between_two_frames_still_counts`, `runner_step::something_that_stands_at_the_same_ranges_does_not_stop_the_mower`, `runner_step::one_jump_after_a_range_that_stood_is_still_no_runner`, `waiting_walker::somebody_who_walks_towards_a_waiting_mower_counts`, `waiting_walker::something_that_stands_in_front_of_a_waiting_mower_does_not`, `frame_travel::slow_frames_stop_the_mower_while_it_can_still_stop`, `frame_travel::fast_frames_keep_the_distance_they_had`, `rules::one_bump_is_no_slope_and_a_sudden_slope_is_one_after_five_frames`
 - Decision: [0005](adr/0005-old-readings.md), [0006](adr/0006-what-counts-as-a-slope.md), [0007](adr/0007-assumed-braking.md)
@@ -318,5 +321,7 @@ These hold in every frame, also while the machine stands.
 
 > **While** the guard waits after a stop, it **shall** answer `stop` until a person gives an approval at the machine that is newer than the stop and was not used before, or newly presses the reset button.
 
+- The stop is as new as the last frame that had an objection of its own: every such frame moves it forward while the guard waits. After a frame whose time went back or that could not be read, the approval has to be newer than the next later frame.
+- An approval counts as given at the machine when its `source` is `machine` or missing, because the benchmark frames carry no source. A real machine has to state it.
 - Tests: `guard::silence_stops_and_only_the_machine_restarts`, `restart::an_approval_from_before_a_late_or_unreadable_frame_restarts_nothing`, `restart::a_reset_button_works_again_only_after_it_was_seen_up`
 - Decision: [0004](adr/0004-a-person-restarts-the-machine.md)
