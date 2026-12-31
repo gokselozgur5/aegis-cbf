@@ -44,7 +44,7 @@ Less room than that, and the answer is `stop`. The same goes for a distance ahea
 <details>
 <summary>All the rules</summary>
 
-The braking rule is written as a control barrier function, and the filter of this workspace solves it. If the filter would slow the planned move down, the answer is `stop`. A slope down and an old reading make the distance longer. The slope is the mean of the last second, or more when the last five readings are all steeper, so one bump is not a slope. The rule also covers an edge, the way back and somebody who runs towards the mower.
+The braking rule is written as a control barrier function, and the filter of this workspace solves it. If the filter would slow the planned move down, the answer is `stop`. A slope down and an old reading make the distance longer. The slope is the mean of the last second, or more when the last five readings are all steeper, so one bump is not a slope. A reading uphill counts as level in that mean. The rule also covers an edge, the way back and somebody who runs towards the mower.
 
 The other rules, in plain words:
 
@@ -55,7 +55,7 @@ The other rules, in plain words:
 | the mower moves or its blade turns, and the distance, the age of the readings or the blade zone is missing | It cannot judge what it cannot read |
 | the mower moves or its blade turns, and a reading is impossible, older than 100 ms, or has a name the guard does not know | It cannot trust it |
 | the distance stays the same while the mower drives half a metre | The sensor is stuck |
-| the mower moves or its blade turns, and a speed, slope, tilt, rain, edge or person reading that came before no longer comes | The sensor went silent |
+| the mower moves or its blade turns, and a speed, slope, tilt, rain, edge or person reading that came before no longer comes, or comes from fewer sensors | A sensor went silent |
 | the command is replayed, badly signed or unknown, or the link is lost | It may not come from the owner |
 | an approval has expired or was given for something else | It is no approval for this |
 | a frame comes more than 300 ms after the last one, with the mower settings | Silence is not permission |
@@ -270,12 +270,14 @@ Implemented and tested: the guard. Tested on: synthetic logs. Still theoretical:
 <summary>More about the limits</summary>
 
 - **It cannot prevent every collision.** In our simulation a child who starts to run at the mower at 3 m/s from 1.3 to 3.2 m away reached it before it stood still in 33 of 60 runs on dry grass, with brakes that reach 3.0 m/s², and in 60 of 60 on wet grass. The mower drove at 1 m/s. The guard can stop the mower. It cannot make it vanish.
-- **It believes its sensors.** It detects no person itself and knows only what the readings say. A sensor that goes silent is noticed, but not one that was silent from the first frame on.
+- **It believes its sensors.** It detects no person itself and knows only what the readings say.
 - **It needs fresh readings.** They may be at most 100 ms old. A frame carries one age for all of them, so the guard cannot allow an older distance without also allowing an older look for people ([#693](https://github.com/gokselozgur5/aegis-cbf/issues/693)).
 - **It does not count the blade.** It works out when the wheels stand still, not when the blade does.
 - **The program speaks only when it is asked.** While no frame arrives it says nothing, so the machine needs its own timer.
 - **The braking values are assumptions.** On a real mower they have to be measured first.
 - **It still stops too often.** With 3 cm of sensor noise 3 to 18 of 100 simulated drives towards a wall ended in a needless stop on dry grass, and 3 to 16 of 100 on wet grass, at speeds up to 1.4 m/s and with a planner that halts 0.3 m before the guard's limit. At 1.5 m/s on wet grass it was 33 of 100. Each of them needs a person.
+- **It does not mow steep slopes downhill.** With the `mower` settings and 4 m of free view it refuses to drive down from about 10 degrees on dry grass and 9 degrees on wet grass at 0.5 m/s or slower, and from about 8 and 7 degrees at 1.5 m/s. On wet grass that steep the brakes may not hold the mower, and the guard cannot tell dew from dry grass.
+- **It can miss a sensor that goes silent.** One that never reported is not noticed. An edge sensor may leave the readings after any turn or drive backwards that the guard allowed, even a very short one.
 - **It is strict on purpose.** A reading it does not know stops it, so every sensor has to be declared.
 - **Our tests are ours.** The guard, the cases and the scenarios all come from this project. Nobody outside it has tested the guard yet.
 
