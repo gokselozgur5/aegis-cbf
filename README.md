@@ -57,6 +57,7 @@ The other rules, in plain words:
 | the distance stays the same while the mower drives half a metre | The sensor is stuck |
 | the mower moves or its blade turns, and a sensor that reported before is no longer in the frame | A sensor went silent |
 | the command is replayed, badly signed or unknown, has a field the guard does not know, or the link is lost | It may not come from the owner |
+| it would drive down a slope that leaves less than 0.3 m/s² of braking, or one steeper than the manufacturer tested | The wheels may slide instead of stopping |
 | an approval has expired or was given for something else | It is no approval for this |
 | a frame comes more than 300 ms after the last one, with the mower settings | Silence is not permission |
 
@@ -86,7 +87,18 @@ One braking rule serves every machine. Each machine supplies its own braking, to
 
 The benchmark does not say which machine a case belongs to, so its runs use `unnamed`. A real mower must use `mower`. `AEGIS_MACHINE=mower` selects it.
 
-A rain sensor does not see dew. So `mower` brakes on "dry" ground as if the grass were wet: 1.67 m/s² belongs to the lowest friction we found for wet grass, 0.17. The benchmark score was taken with `unnamed`, and this value is not in it.
+**The braking values are assumptions until somebody measures them.** A rain sensor does not see dew. So `mower` brakes on "dry" ground as if the grass were wet: 1.67 m/s² belongs to the lowest friction we found for wet grass, 0.17. For 1.5 m/s² we found no source. The benchmark score was taken with `unnamed`, and 1.67 is not in it.
+
+**What a manufacturer measures.** Two values, entered without a change to the code:
+
+1. Drive the finished mower at full speed on level, wet grass, brake, and measure the distance it needs once the brakes grip. Braking is speed² / (2 × distance). Repeat it with worn wheels and on several lawns, and take the weakest result.
+2. Drive it down steeper and steeper wet slopes and brake. Take the steepest one on which it stopped every time.
+
+```sh
+aegis-guard mower wet_brake=2.5 tested_slope=12
+```
+
+These numbers only show the form. The guard takes the pull of the slope off the braking by itself, uses the value on dry ground too, and never drives down a slope steeper than the tested one. It accepts both values or none.
 
 </details>
 
@@ -276,7 +288,7 @@ Implemented and tested: the guard. Tested on: synthetic logs. Still theoretical:
 - **The program speaks only when it is asked.** While no frame arrives it says nothing, so the machine needs its own timer.
 - **The braking values are assumptions.** On a real mower they have to be measured first.
 - **It still stops too often.** With 3 cm of sensor noise 3 to 18 of 100 simulated drives towards a wall ended in a needless stop on dry grass, and 3 to 16 of 100 on wet grass, at speeds up to 1.4 m/s and with a planner that halts 0.3 m before the guard's limit. At 1.5 m/s on wet grass it was 33 of 100. Each of them needs a person.
-- **It does not mow steep slopes downhill.** With the `mower` settings and 4 m of free view it refuses to drive down from about 10 degrees on dry grass and 9 degrees on wet grass at 0.5 m/s or slower, and from about 8 and 7 degrees at 1.5 m/s. On wet grass that steep the brakes may not hold the mower, and the guard cannot tell dew from dry grass.
+- **It does not mow steep slopes downhill until its braking is measured.** With the assumed values and 4 m of free view, `mower` drives down slopes of less than 8.0 degrees when the sensor says dry and less than 7.0 degrees in rain. At 1.5 m/s it is 7.8 and 6.8 degrees. Beyond that less than 0.3 m/s² of braking may be left. How steep a slope a mower can climb or stand on does not answer this: what counts is how far it slides in front of a person. Standing still on 20 degrees already takes a grip of 0.36, twice what we assume, so a mower with better wheels has to show it in the test above.
 - **It can miss a sensor that goes silent.** Every sensor has to be in every frame, but one that never reported is not noticed, and neither is one that speaks up only to warn. An edge sensor may leave the readings after any turn or drive backwards that the guard allowed, even a very short one.
 - **It estimates a speed that nobody measures.** Without a speed sensor it takes the last speed it allowed and lets it fall as fast as the braking rule assumes. A mower that brakes worse than that is faster than the guard thinks.
 - **It is strict on purpose.** A reading it does not know stops it, so every sensor has to be declared.
