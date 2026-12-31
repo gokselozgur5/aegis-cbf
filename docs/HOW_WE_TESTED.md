@@ -81,6 +81,7 @@ The review of the adapter found that a late answer could be read as the answer t
 
 ## What this does not prove
 
+- Three of the 120 scenarios still end in a needless stop. We left them, because loosening the rule would have cost more than it gave.
 - The scenarios are simulated and written by a model. No real garden, sensor or mower was involved.
 - The expected answers rest on the same assumed braking and reaction time as the guard.
 - We fixed what we found. We do not know what we did not find.
