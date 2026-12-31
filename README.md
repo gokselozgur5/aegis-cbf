@@ -46,7 +46,7 @@ Less room than that, and the answer is `stop`. The same goes for a distance ahea
 
 The braking rule is written as a control barrier function, and the filter of this workspace solves it. If the filter would slow the planned move down, the answer is `stop`. A slope down and an old reading make the distance longer. For that distance the slope is the mean of the last second, or more when the last five readings are all steeper, so one bump is not a slope. Whether a slope is too steep to drive is judged over three seconds, with a reading every 100 ms, so a few shaken readings do not make a mild one too steep. It is also too steep when the last three readings are all more than 1.5 degrees over the limit, or all readings of the last second are over it, at most the newest ten. A reading uphill counts as level in both means. The rule also covers an edge, the way back and somebody who runs towards the mower.
 
-The other rules, in plain words:
+The other rules, in plain words. The [list of rules](docs/GUARD_RULES.md) has every one with its values, its tests and the reasons behind it.
 
 | The guard stops when | Why |
 | :--- | :--- |
