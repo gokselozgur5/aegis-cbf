@@ -46,7 +46,8 @@ impl Track {
             return 0.0;
         };
         let animal = |x: f64| x > MAX_RUNNER_MPS && x <= MAX_ANIMAL_MPS;
-        if animal(speed) && animal(earlier) {
+        // A runner who was surely running a step ago may pass the limit of a person.
+        if animal(speed) && (SURE_RUNNER_MPS..=MAX_ANIMAL_MPS).contains(&earlier) {
             return speed;
         }
         let mean = 0.5 * (speed + earlier);
