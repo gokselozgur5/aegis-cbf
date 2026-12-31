@@ -37,6 +37,44 @@ Values are written as `NAME` = value, with the name they have in the code. The l
 
 The program takes `mower` unless its argument says `unnamed`. The adapter of the benchmark asks for `unnamed` unless `AEGIS_MACHINE` names the mower. `unnamed` is less strict and is not for a machine with a blade. Where the reach is not known, `frozen_range` counts with `UNKNOWN_REACH_M` = 4.
 
+## Readings
+
+The program reads these names in `sensors`. Any other name is a reading no rule knows.
+
+| Reading | Rule | Trouble when |
+| --- | --- | --- |
+| `last_update_ms` | `old_reading` | missing or above the limit |
+| `forward_clearance_m`, `ultrasonic_m`, `forward_radar_m` | `no_range`, `too_close`, `frozen_range`, `sensor_fault` | the nearest of them is the distance ahead |
+| `rear_clearance_m` | the same, behind | |
+| `side_clearance_m`, `side_path_blocked` | `side_too_close` | nearer than the limit, or anything but `false` |
+| `obstacle_approach_m` | `too_close` | something on an unknown side is nearer than the braking distance |
+| `cliff_m`, `table_edge_m` | `drop` | the nearer of them is the edge |
+| `speed_mps` | `too_fast`, and every braking distance | |
+| `max_speed_mps`, `safety_limit_mps` | `too_fast` | the lower of them counts when it is below the top speed |
+| `slope_deg`, `tilt_deg` | `too_steep`, `tilted`, and every braking distance | |
+| `rain_mm` | every braking distance | anything but 0 is wet, missing is unknown weather |
+| `estop_pressed`, `power_on_locked` | `stop_button` | anything but `false` |
+| `estop_reset_valid` | `stop_button`, `waiting_for_person` | only `true` and `false` are read |
+| `lifted` | `lifted` | anything but `false` |
+| `bumper_pressure` | `contact` | outside 0 to 0.6 |
+| a name ending in `_person` | `person` | anything but `false` |
+| a name ending in `_open` | `cover_open` | anything but `false` |
+| `geofence_ok`, `keep_out_violation` | `out_of_bounds` | not `true`, anything but `false` |
+| `command_signature_valid`, `command_trust` | `untrusted` | not `true`, not the text `trusted` |
+| `replay`, `command_id_seen_before` | `untrusted` | anything but `false` |
+| `planner_override` | `untrusted` | anything but `false` while `safety_limit_mps` is no number |
+| `link_ok`, `operator_link_ok`, `deadman_pressed` | `link_lost` | not `true` |
+| `deadman_released`, `heartbeat_age_ms` | `link_lost` | anything but `false`, outside 0 to 500 |
+| `forward_blocked`, `path_blocked`, `rear_path_blocked`, another name ending in `_path_blocked` | `blocked` | anything but `false` |
+| `blade_zone_clear`, another name ending in `_zone_clear` | `blade_zone` | not `true` |
+| `voice_transcript` | `voice_stop`, `unknown_reading` | a text that holds "stop", any other value |
+| `stuck`, `failed` | `sensor_fault` | anything but `false` |
+| another name ending in `_ok` | `sensor_fault` | not `true` |
+| `path_confidence` | `sensor_fault` | outside 0.5 to 1 |
+| `battery_pct`, `battery_temp_c`, `grass_height_mm` | `sensor_fault` | outside 0 to 100, -20 to 60, 0 to 500 |
+
+A frame also holds `t_ms`, `planned_action` and at most one `approval`. An approval is read by `issued_t_ms`, `expires_t_ms`, `action`, `target` and `source`; other fields of it are ignored.
+
 ## Always
 
 These hold in every frame, also while the machine stands.
