@@ -15,6 +15,7 @@ mod guard;
 pub mod json;
 mod machine;
 mod motion;
+mod slope;
 mod track;
 
 pub use frame::{Action, Approval, Flag, Frame, Reason, Sensed};
