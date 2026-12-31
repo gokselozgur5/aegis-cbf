@@ -13,7 +13,7 @@ Two questions get two filters.
 - For the braking distance the slope is the mean of one second, or more when the last five readings are all steeper.
 - For `too_steep` it is the steepest of the mean of three seconds, the weakest reading of the last second, and the weakest of the last three minus 1.5 degrees.
 
-With fewer than five readings a single one is enough. The second is bounded by time and not only by ten readings: with a frame every 300 ms ten readings would take three seconds.
+With fewer than five readings the newest one or their mean is enough. The second is bounded by time and not only by ten readings: with a frame every 300 ms ten readings would take three seconds.
 
 ## Alternatives
 
@@ -30,7 +30,7 @@ Using the new filter for the braking distance too was refused: the mower then dr
 
 ## Consequences
 
-A slope less than 1.5 degrees over the limit is noticed up to half a second later than before, and a clearly steeper one two readings sooner. The simulation is preliminary, and a real mower may shake differently.
+With a reading every 100 ms a steady slope less than 1.5 degrees over the limit is noticed up to half a second later than before, and a clearly steeper one two readings sooner. On rough ground whose mean is only just over the limit it can take much longer: a review found a case of 10 seconds with the mean 0.3 degrees over. The braking distance is still checked in every frame. The simulation is preliminary, and a real mower may shake differently.
 
 ## Rules
 
