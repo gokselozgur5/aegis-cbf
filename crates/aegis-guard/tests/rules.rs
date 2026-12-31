@@ -833,3 +833,9 @@ fn somebody_who_follows_a_mower_that_drives_back_counts() {
     let seen = answers(&frames);
     assert!(seen[1..].contains(&Some(Reason::TooClose)), "{seen:?}");
 }
+
+#[test]
+fn a_plan_with_a_field_nobody_knows_is_no_plan() {
+    let odd = r#"{"type": "drive", "speed_mps": 0.5, "direction": "reverse"}"#;
+    assert_eq!(answer(odd, json!({})), Some(Reason::UnknownCommand));
+}
