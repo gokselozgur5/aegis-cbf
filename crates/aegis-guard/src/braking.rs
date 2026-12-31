@@ -91,3 +91,16 @@ pub fn permits(speed: f64, gap_m: f64, closing_mps: f64, brake_mps2: f64, margin
     let tolerance = 1e-9 * if speed > 1.0 { speed } else { 1.0 };
     filtered(speed, gap_m - margin_m, bound).is_some_and(|v| (v - speed).abs() <= tolerance)
 }
+
+const G: f64 = 9.81;
+/// Less braking than this left on a slope is too little. One degree of error in the slope
+/// reading is worth 0.17, so about half of the reserve is left then.
+pub(crate) const LEAST_MPS2: f64 = 0.3;
+
+/// What a slope down leaves of the braking on level ground.
+pub(crate) fn left_on_slope(level_mps2: f64, downhill_deg: f64) -> f64 {
+    let angle = downhill_deg * core::f64::consts::PI / 180.0;
+    // Downhill the wheels press less on the ground, and the weight pulls. The angle is at
+    // least its sine, and 1 - angle^2 / 2 at most its cosine, so this is never too much.
+    level_mps2 * (1.0 - angle * angle / 2.0) - G * angle
+}

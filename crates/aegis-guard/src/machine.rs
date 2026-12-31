@@ -1,5 +1,7 @@
 //! What the guard is told about the machine it sits on. The rules are the same for all.
 
+use crate::braking;
+
 /// Tilted more than this, no machine drives.
 pub(crate) const MAX_TILT_DEG: f64 = 25.0;
 
@@ -65,7 +67,9 @@ impl Machine {
         let possible = positive(wet_brake_mps2)
             && wet_brake_mps2 <= 9.81
             && positive(steepest_deg)
-            && steepest_deg <= MAX_TILT_DEG;
+            && steepest_deg <= MAX_TILT_DEG
+            // It cannot have stopped there with less.
+            && braking::left_on_slope(wet_brake_mps2, steepest_deg) >= braking::LEAST_MPS2;
         possible.then_some(Self {
             dry_brake_mps2: wet_brake_mps2,
             wet_brake_mps2,

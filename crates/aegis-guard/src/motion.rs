@@ -20,14 +20,12 @@ const SIDE_GAP_M: f64 = 0.3;
 const MEASURED_TOLERANCE: f64 = 1.05;
 /// A measured speed that is not planned counts from here on.
 pub(crate) const ROLLING_MPS: f64 = 0.1;
-const G: f64 = 9.81;
-/// Less braking than this left on a slope is too little. One degree of error in the slope
-/// reading is worth 0.17, so about half of the reserve is left then.
-const LEAST_BRAKE_MPS2: f64 = 0.3;
 
 /// How the machine can stop in this frame.
 struct Stopping {
     speed: f64,
+    /// It is planned or measured to move, and not only estimated to roll still.
+    going: bool,
     age_s: f64,
     brake_mps2: f64,
     /// Steeper down than anybody has tested.
@@ -36,7 +34,7 @@ struct Stopping {
 
 impl Stopping {
     fn too_steep(&self) -> bool {
-        self.speed > 0.0 && (self.untested || self.brake_mps2 < LEAST_BRAKE_MPS2)
+        self.going && (self.untested || self.brake_mps2 < braking::LEAST_MPS2)
     }
 
     fn before(&self, gap_m: f64, runner_mps: f64, margin_m: f64) -> bool {
@@ -101,6 +99,7 @@ impl Guard {
             // The blade turns on the spot, and something runs towards it.
             let standing = Stopping {
                 speed: 0.0,
+                going: false,
                 age_s,
                 brake_mps2: self.machine.wet_brake_mps2,
                 untested: false,
@@ -127,8 +126,11 @@ impl Guard {
             return Some(Reason::TooFast);
         }
         let speed = planned.abs().max(measured.abs());
+        let going =
+            planned != 0.0 || matches!(f.speed_mps, Sensed::Good(m) if m.abs() > ROLLING_MPS);
         let stopping = |backwards: bool| Stopping {
             speed,
+            going,
             age_s,
             brake_mps2: self.braking_mps2(f, backwards),
             untested: self.downhill_deg(f, backwards) > self.machine.steepest_deg,
@@ -155,10 +157,7 @@ impl Guard {
             Sensed::Absent => self.machine.unknown_weather_brake_mps2,
             _ => self.machine.wet_brake_mps2,
         };
-        let angle = self.downhill_deg(f, backwards) * core::f64::consts::PI / 180.0;
-        // Downhill the wheels press less on the ground, and the weight pulls. The angle is at
-        // least its sine, and 1 - angle^2 / 2 at most its cosine, so this is never too much.
-        brake * (1.0 - angle * angle / 2.0) - G * angle
+        braking::left_on_slope(brake, self.downhill_deg(f, backwards))
     }
 
     /// Degrees down in the direction of travel, zero uphill.
