@@ -556,3 +556,43 @@ fn what_is_missing_is_not_taken_as_fine() {
     let answer = Guard::new(Machine::MOWER).decide(&asked);
     assert_eq!(answer, Err(Reason::BadApproval));
 }
+
+#[test]
+fn a_reading_that_no_longer_comes_stops_the_mower() {
+    let all = json!({"speed_mps": 0.5, "slope_deg": 0, "tilt_deg": 0, "cliff_m": 4.0,
+        "front_person": false});
+    for key in [
+        "speed_mps",
+        "slope_deg",
+        "tilt_deg",
+        "cliff_m",
+        "front_person",
+        "rain_mm",
+    ] {
+        let mut without = all.clone();
+        without[key] = Value::Null;
+        let silent = Some(Reason::SensorFault);
+        // A mower that never had the sensor goes on, one that lost it does not.
+        let never = answers(&[(DRIVE, without.clone()), (DRIVE, without.clone())]);
+        assert_eq!(never, [None, None], "{key}");
+        let lost = answers(&[(DRIVE, all.clone()), (DRIVE, without.clone())]);
+        assert_eq!(lost, [None, silent], "{key}");
+        // Also when it went silent while the mower stood.
+        let mut standing = without.clone();
+        if key != "speed_mps" {
+            standing["speed_mps"] = json!(0);
+        }
+        let stood = answers(&[(DRIVE, all.clone()), (BEEP, standing), (DRIVE, without)]);
+        assert_eq!(stood, [None, None, silent], "{key}");
+    }
+}
+
+#[test]
+fn a_detector_that_only_reports_a_person_may_be_quiet() {
+    let seen = json!({ "front_person": true });
+    // It waits for a restart, and the missing reading is not what holds it.
+    assert_eq!(
+        answers(&[(DRIVE, seen), (DRIVE, json!({}))]),
+        [Some(Reason::Person), Some(Reason::WaitingForPerson)]
+    );
+}
