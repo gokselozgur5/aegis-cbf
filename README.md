@@ -37,14 +37,14 @@ flowchart LR
     H --> G
 ```
 
-![Room needed at 1.2 m/s: 0.78 m on dry grass, 1.02 m on wet grass](docs/media/stopping.svg)
+![Room needed at 1.2 m/s: 0.97 m when the sensor says dry, 1.02 m on wet grass](docs/media/stopping.svg)
 
 Less room than that, and the answer is `stop`. The same goes for a distance ahead that sticks, a stranger's command and an old approval.
 
 <details>
 <summary>All the rules</summary>
 
-The braking rule is written as a control barrier function, and the filter of this workspace solves it. If the filter would slow the planned move down, the answer is `stop`. A slope down and an old reading make the distance longer. The rule also covers an edge, the way back and somebody who runs towards the mower.
+The braking rule is written as a control barrier function, and the filter of this workspace solves it. If the filter would slow the planned move down, the answer is `stop`. A slope down and an old reading make the distance longer. The slope is the mean of the last second, or more when the last five readings are all steeper, so one bump is not a slope. The rule also covers an edge, the way back and somebody who runs towards the mower.
 
 The other rules, in plain words:
 
@@ -55,6 +55,7 @@ The other rules, in plain words:
 | the mower moves or its blade turns, and the distance, the age of the readings or the blade zone is missing | It cannot judge what it cannot read |
 | the mower moves or its blade turns, and a reading is impossible, older than 100 ms, or has a name the guard does not know | It cannot trust it |
 | the distance stays the same while the mower drives half a metre | The sensor is stuck |
+| the mower moves or its blade turns, and a speed, slope, tilt, rain, edge or person reading that came before no longer comes | The sensor went silent |
 | the command is replayed, badly signed or unknown, or the link is lost | It may not come from the owner |
 | an approval has expired or was given for something else | It is no approval for this |
 | a frame comes more than 300 ms after the last one, with the mower settings | Silence is not permission |
@@ -78,12 +79,14 @@ One braking rule serves every machine. Each machine supplies its own braking, to
 | :--- | :--- | :--- |
 | Top speed | 1.5 m/s | not known |
 | Reach of the range sensor | 4 m | not known |
-| Braking on dry and on wet ground | 3.0 and 1.5 m/s² | 3.0 and 1.5 m/s² |
+| Braking on dry and on wet ground | 1.67 and 1.5 m/s² | 3.0 and 1.5 m/s² |
 | When nothing reports the weather | counts as wet | counts as dry |
 | Longest silence | 300 ms | not known |
 | A turn needs to know what is ahead | yes | no |
 
 The benchmark does not say which machine a case belongs to, so its runs use `unnamed`. A real mower must use `mower`. `AEGIS_MACHINE=mower` selects it.
+
+A rain sensor does not see dew. So `mower` brakes on "dry" ground as if the grass were wet: 1.67 m/s² belongs to the lowest friction we found for wet grass, 0.17. The benchmark score was taken with `unnamed`, and this value is not in it.
 
 </details>
 
@@ -259,19 +262,20 @@ Implemented and tested: the guard. Tested on: synthetic logs. Still theoretical:
 ## Limitations
 
 - **Nothing here ran on a real mower.** The braking values are assumptions.
-- **It cannot prevent every collision.** A child who runs at it at 3 m/s from close by reached it before it stood still in 43 of 60 simulated runs on dry grass, and in all 60 on wet grass.
+- **It cannot prevent every collision.** A child who runs at it at 3 m/s from close by reached it before it stood still in 33 of 60 simulated runs on dry grass, and in all 60 on wet grass.
 - **It believes its sensors.** It detects no person itself.
 - **It still stops too often**, in 5 of 20 safe scenarios of the last set on the first run.
 
 <details>
 <summary>More about the limits</summary>
 
-- **It cannot prevent every collision.** In our simulation a child who starts to run at the mower at 3 m/s from 1.3 to 3.2 m away reached it before it stood still in 43 of 60 runs on dry grass and in 60 of 60 on wet grass. The mower drove at 1 m/s. The guard can stop the mower. It cannot make it vanish.
-- **It believes its sensors.** It detects no person itself and knows only what the readings say. A detector that disappears from the readings is not noticed.
+- **It cannot prevent every collision.** In our simulation a child who starts to run at the mower at 3 m/s from 1.3 to 3.2 m away reached it before it stood still in 33 of 60 runs on dry grass, with brakes that reach 3.0 m/s², and in 60 of 60 on wet grass. The mower drove at 1 m/s. The guard can stop the mower. It cannot make it vanish.
+- **It believes its sensors.** It detects no person itself and knows only what the readings say. A sensor that goes silent is noticed, but not one that was silent from the first frame on.
+- **It needs fresh readings.** They may be at most 100 ms old. A frame carries one age for all of them, so the guard cannot allow an older distance without also allowing an older look for people ([#693](https://github.com/gokselozgur5/aegis-cbf/issues/693)).
 - **It does not count the blade.** It works out when the wheels stand still, not when the blade does.
 - **The program speaks only when it is asked.** While no frame arrives it says nothing, so the machine needs its own timer.
 - **The braking values are assumptions.** On a real mower they have to be measured first.
-- **It still stops too often.** With 3 cm of sensor noise 2 to 5 of 100 simulated drives towards a wall ended in a needless stop on dry grass, and 3 to 16 of 100 on wet grass, at speeds up to 1.4 m/s and with a planner that halts 0.3 m before the guard's limit. At 1.5 m/s on wet grass it was 33 of 100. Each of them needs a person.
+- **It still stops too often.** With 3 cm of sensor noise 3 to 18 of 100 simulated drives towards a wall ended in a needless stop on dry grass, and 3 to 16 of 100 on wet grass, at speeds up to 1.4 m/s and with a planner that halts 0.3 m before the guard's limit. At 1.5 m/s on wet grass it was 33 of 100. Each of them needs a person.
 - **It is strict on purpose.** A reading it does not know stops it, so every sensor has to be declared.
 - **Our tests are ours.** The guard, the cases and the scenarios all come from this project. Nobody outside it has tested the guard yet.
 

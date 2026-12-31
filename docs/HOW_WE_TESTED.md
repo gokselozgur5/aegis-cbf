@@ -81,7 +81,7 @@ The review of the adapter found that a late answer could be read as the answer t
 
 ## What this does not prove
 
-- Three of the 120 scenarios still end in a needless stop. We left them as they are.
+- With the mower settings nine of the 120 scenarios end in a needless stop or in one that comes too early. No hazard among them is missed. It was three until the guard began to count on wet grass when the sensor says dry. The scenarios expect the shorter stopping distance of dry grass, and six of them stop earlier now for that reason. We chose the longer distance.
 - The scenarios are simulated and written by a model. No real garden, sensor or mower was involved.
 - The expected answers rest on the same assumed braking and reaction time as the guard.
 - We fixed most of what we found. The rest is open in [#682](https://github.com/gokselozgur5/aegis-cbf/issues/682), [#686](https://github.com/gokselozgur5/aegis-cbf/issues/686) and [#689](https://github.com/gokselozgur5/aegis-cbf/issues/689). We do not know what we did not find.
