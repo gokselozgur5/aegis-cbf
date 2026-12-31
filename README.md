@@ -284,7 +284,7 @@ Implemented and tested: the guard. Tested on: synthetic logs. Still theoretical:
 <summary>More about the limits</summary>
 
 - **It cannot prevent every collision.** In our simulation a child who starts to run at the mower at 3 m/s from 1.3 to 3.2 m away reached it before it stood still in 33 of 60 runs on dry grass, with brakes that reach 3.0 m/s², and in 60 of 60 on wet grass. The mower drove at 1 m/s. The guard can stop the mower. It cannot make it vanish.
-- **It believes its sensors.** It detects no person itself and knows only what the readings say.
+- **It believes its sensors.** It detects no person itself and knows only what the readings say. While a slope is reported it does not use the tilt, except for the limit of 25 degrees.
 - **It needs fresh readings.** They may be at most 100 ms old. A frame carries one age for all of them, so the guard cannot allow an older distance without also allowing an older look for people ([#693](https://github.com/gokselozgur5/aegis-cbf/issues/693)).
 - **It does not count the blade.** It works out when the wheels stand still, not when the blade does.
 - **The program speaks only when it is asked.** While no frame arrives it says nothing, so the machine needs its own timer.
@@ -296,7 +296,7 @@ Implemented and tested: the guard. Tested on: synthetic logs. Still theoretical:
 - **It is strict on purpose.** A reading it does not know stops it, so every sensor has to be declared.
 - **Our tests are ours.** The guard, the cases and the scenarios all come from this project. Nobody outside it has tested the guard yet.
 
-Open cases that the reviews found are listed in [#682](https://github.com/gokselozgur5/aegis-cbf/issues/682), for example something fast that comes from behind while the mower drives forwards, and in issues [#695](https://github.com/gokselozgur5/aegis-cbf/issues/695) to [#707](https://github.com/gokselozgur5/aegis-cbf/issues/707). A slope that starts at once counts only from the fifth reading ([#699](https://github.com/gokselozgur5/aegis-cbf/issues/699)).
+Open cases that the reviews found are listed in [#682](https://github.com/gokselozgur5/aegis-cbf/issues/682), for example something fast that comes from behind while the mower drives forwards, and in issues [#695](https://github.com/gokselozgur5/aegis-cbf/issues/695) to [#707](https://github.com/gokselozgur5/aegis-cbf/issues/707), [#710](https://github.com/gokselozgur5/aegis-cbf/issues/710) and [#711](https://github.com/gokselozgur5/aegis-cbf/issues/711). A slope that starts at once counts only from the fifth reading ([#699](https://github.com/gokselozgur5/aegis-cbf/issues/699)).
 
 </details>
 
