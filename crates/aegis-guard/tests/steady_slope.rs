@@ -2,17 +2,23 @@
 use aegis_guard::{json::read, Guard, Machine, Reason};
 use serde_json::json;
 
-/// The answers of a dry mower with 4 m of free view to one slope reading every 100 ms.
-fn answers(down_deg: &[f64]) -> Vec<Option<Reason>> {
-    let mut guard = Guard::new(Machine::MOWER);
-    let mut one = |(i, down): (usize, &f64)| {
-        let frame = json!({"t_ms": i * 100,
-            "planned_action": {"type": "drive", "speed_mps": 0.3}, "sensors": {
-            "last_update_ms": 0, "rain_mm": 0, "slope_deg": -down, "speed_mps": 0.3,
+/// The answers with 4 m of free view to one slope reading every `every_ms`.
+fn paced(machine: Machine, every_ms: usize, speed: f64, slope: &[f64]) -> Vec<Option<Reason>> {
+    let mut guard = Guard::new(machine);
+    let mut one = |(i, deg): (usize, &f64)| {
+        let frame = json!({"t_ms": i * every_ms,
+            "planned_action": {"type": "drive", "speed_mps": speed}, "sensors": {
+            "last_update_ms": 0, "rain_mm": 0, "slope_deg": deg, "speed_mps": speed,
             "forward_clearance_m": 4.0, "rear_clearance_m": 4.0}});
-        guard.decide(&read(&frame, &Machine::MOWER).unwrap()).err()
+        guard.decide(&read(&frame, &machine).unwrap()).err()
     };
-    down_deg.iter().enumerate().map(&mut one).collect()
+    slope.iter().enumerate().map(&mut one).collect()
+}
+
+/// The answers of a dry mower that drives forwards, down these slopes.
+fn answers(down_deg: &[f64]) -> Vec<Option<Reason>> {
+    let slope: Vec<f64> = down_deg.iter().map(|down| -down).collect();
+    paced(Machine::MOWER, 100, 0.3, &slope)
 }
 
 #[test]
