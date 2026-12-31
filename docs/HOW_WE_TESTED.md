@@ -79,9 +79,18 @@ The last point hurt most. We wrote a test for every rule, then broke the rules o
 
 The review of the adapter found that a late answer could be read as the answer to the next frame. An old "proceed" could have covered a new obstacle. The adapter now ends a guard that does not answer its frame.
 
+A second reviewer that had seen none of this work got the source of a later version and the same task. It found four more ways past the guard that a real mower could meet:
+
+- Only six kinds of sensor were watched for silence. A second distance sensor could vanish while something stood in front of it.
+- Without a speed sensor, a mower that had just been driving counted as standing as soon as the plan was a beep.
+- Somebody who walked towards a mower that was slower than its plan was taken for something that stands still.
+- After a long gap, an approval in the first new frame hid the gap.
+
+Each of them is a test now. What it found and we did not change is listed below as open.
+
 ## What this does not prove
 
 - With the mower settings nine of the 120 scenarios end in a needless stop or in one that comes too early. No hazard among them is missed. It was three until the guard began to count on wet grass when the sensor says dry. The scenarios expect the shorter stopping distance of dry grass, and six of them stop earlier now for that reason. We chose the longer distance.
 - The scenarios are simulated and written by a model. No real garden, sensor or mower was involved.
 - The expected answers rest on the same assumed braking and reaction time as the guard.
-- We fixed most of what we found. The rest is open in [#682](https://github.com/gokselozgur5/aegis-cbf/issues/682), [#686](https://github.com/gokselozgur5/aegis-cbf/issues/686) and [#689](https://github.com/gokselozgur5/aegis-cbf/issues/689). We do not know what we did not find.
+- We fixed most of what we found. The rest is open in [#682](https://github.com/gokselozgur5/aegis-cbf/issues/682), [#686](https://github.com/gokselozgur5/aegis-cbf/issues/686), [#689](https://github.com/gokselozgur5/aegis-cbf/issues/689) and [#695](https://github.com/gokselozgur5/aegis-cbf/issues/695) to [#707](https://github.com/gokselozgur5/aegis-cbf/issues/707). We do not know what we did not find.
