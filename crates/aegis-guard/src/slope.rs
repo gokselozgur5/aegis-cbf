@@ -38,7 +38,8 @@ impl Slope {
                 least = least.min(down(*deg));
             }
             count += 1;
-            sum += down(*deg);
+            // A reading uphill counts as level, so that it does not cancel a slope down.
+            sum += down(*deg).max(0.0);
         }
         if count < SURE {
             least = down(deg);
