@@ -31,7 +31,6 @@ fn a_manufacturer_enters_two_measured_values() {
         (&["mower", "wet_brake=2.5", "tested_slope=12"], go),
         (&["mower", "tested_slope=12", "wet_brake=2.5"], go),
         (&["mower", "wet_brake=2.5", "tested_slope=9"], stop),
-        (&["mower", "wet_brake=1.7", "tested_slope=12"], stop),
     ] {
         assert_eq!(
             run(arguments),
@@ -39,6 +38,17 @@ fn a_manufacturer_enters_two_measured_values() {
             "{arguments:?}"
         );
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn an_argument_that_is_no_text_stops_the_program() {
+    use std::os::unix::ffi::OsStrExt;
+    let odd = std::ffi::OsStr::from_bytes(b"mower\xff");
+    let done = Command::new(env!("CARGO_BIN_EXE_aegis-guard"))
+        .arg(odd)
+        .output();
+    assert_eq!(done.unwrap().status.code(), Some(2));
 }
 
 #[test]
@@ -55,6 +65,7 @@ fn a_value_that_is_missing_or_not_understood_stops_the_program() {
             "tested_slope=12",
             "tested_slope=20",
         ],
+        &["mower", "wet_brake=1.7", "tested_slope=12"],
         &["unnamed", "wet_brake=2.5", "tested_slope=12"],
         &["tractor"],
     ] {

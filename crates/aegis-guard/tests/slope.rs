@@ -58,10 +58,10 @@ fn measured_values_replace_the_assumptions() {
         assert_eq!(drive(tested, -11.9, rain_mm), None);
         assert_eq!(drive(tested, -12.1, rain_mm), STEEP);
     }
-    // The braking still counts below the tested slope.
-    let weak = Machine::measured(1.2, 12.0).unwrap();
-    assert_eq!(drive(weak, -5.0, 0.0), None);
-    assert_eq!(drive(weak, -6.0, 0.0), STEEP);
+    // Backwards the slope that counts is the one behind.
+    let back = json!({"type": "drive", "speed_mps": -0.3});
+    assert_eq!(answer(tested, 11.9, 0.0, back.clone()), None);
+    assert_eq!(answer(tested, 12.1, 0.0, back), STEEP);
 }
 
 #[test]
@@ -76,11 +76,63 @@ fn values_that_no_test_can_give_are_refused() {
         (3.0, -10.0),
         (3.0, f64::NAN),
         (3.0, 25.1),
+        // Nothing that brakes so little on level ground stops on 12 or on 1 degree.
+        (1.7, 12.0),
+        (0.29, 1.0),
     ] {
         assert_eq!(
             Machine::measured(brake, steepest),
             None,
             "{brake} {steepest}"
+        );
+    }
+}
+
+/// The answers to `count` equal frames, each with a fresh approval, after `before`.
+fn after(guard: &mut Guard, start: usize, count: usize, frame: &Value) -> Vec<Option<Reason>> {
+    let one = |i: usize| {
+        let t_ms = i * 100;
+        let mut value = frame.clone();
+        value["t_ms"] = json!(t_ms);
+        value["sensors"]["last_update_ms"] = json!(0);
+        value["approval"] = json!({"issued_t_ms": t_ms});
+        guard.decide(&read(&value, &Machine::MOWER).unwrap()).err()
+    };
+    (start..start + count).map(one).collect()
+}
+
+#[test]
+fn a_mower_that_stands_on_a_steep_slope_may_turn_away() {
+    // With a speed sensor that is not quite still, and without one while the brakes hold.
+    for (slope_deg, sensed) in [(-8.5, json!(0.01)), (-8.5, Value::Null)] {
+        let frame = |action: Value, slope: f64, speed: Value| {
+            let mut frame = json!({"planned_action": action, "sensors": {
+                "rain_mm": 0, "slope_deg": slope,
+                "forward_clearance_m": 4.0, "rear_clearance_m": 4.0}});
+            if !sensed.is_null() {
+                frame["sensors"]["speed_mps"] = speed;
+            }
+            frame
+        };
+        let mut guard = Guard::new(Machine::MOWER);
+        let drive = json!({"type": "drive", "speed_mps": 0.3});
+        let level = frame(drive.clone(), 0.0, json!(0.3));
+        let down = frame(drive, slope_deg, json!(0.3));
+        let turn = frame(json!({"type": "turn"}), slope_deg, sensed.clone());
+        assert_eq!(after(&mut guard, 0, 10, &level), [None; 10]);
+        assert_eq!(after(&mut guard, 10, 15, &down)[14], STEEP);
+        assert_eq!(after(&mut guard, 25, 60, &turn)[59], None, "speed {sensed}");
+    }
+}
+
+#[test]
+fn a_tilt_to_either_side_may_be_a_slope_down() {
+    for tilt_deg in [-10.0, 10.0] {
+        let frame = json!({"planned_action": {"type": "drive", "speed_mps": 0.3}, "sensors": {
+            "rain_mm": 0, "tilt_deg": tilt_deg, "forward_clearance_m": 4.0}});
+        assert_eq!(
+            after(&mut Guard::new(Machine::MOWER), 0, 1, &frame),
+            [STEEP]
         );
     }
 }
