@@ -122,6 +122,8 @@ The benchmark asks every entry to list the cases outside its claim. Kept are the
 
 After each run we fixed what it showed, so today's guard does better on these sets. Those later figures prove little, and we do not count them. The third set found that the mower stopped 10 cm short of its charger and would never have charged. No case we wrote ourselves had shown that.
 
+We also ran our old Python guard and an exact copy of it in Rust on the same sets. The two gave the same results, and both stopped only 8 of the 20 hazards of the third set. The language made nothing safer. The new rules did.
+
 [How we tested](docs/HOW_WE_TESTED.md) tells the whole story: what broke, who wrote what, and what a green test does not prove.
 
 The 20 own cases cover what the challenge names, and each hazard has to stop for the reason of its scene.

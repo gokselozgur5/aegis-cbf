@@ -38,14 +38,33 @@ So the model that wrote the scenarios had also led the work on our earlier guard
 
 The guard changed between the sets, so the rows show three versions and not one trend.
 
-Our first guard was written in Python. It tied the speed to the distance by a fixed ratio and knew nothing about braking. On the third set it stopped 8 of 20 hazards in time and let 12 of 20 safe scenarios proceed. We replaced it.
-
 What the sets taught us:
 
 - **First set.** The guard was late at an edge and for somebody who ran in from the side.
 - **Third set, the charger.** The mower kept a small margin to its charging dock, so it would have stopped 10 cm before it every evening.
 - **Third set, our own brakes.** While the mower slowed down, a wall seemed to come closer by itself, and the guard stopped for it.
 - **Third set, an old approval.** The guard refused a run that had never been interrupted, because the approval that had started it was old.
+
+## Was it Python, or was it the rules?
+
+Our first guard was written in Python. It tied the speed to the distance by a fixed ratio and knew nothing about braking. Before we replaced it, we wanted to know what a change of language alone would bring.
+
+So we built three guards and gave them the same scenarios: the Python guard, a line by line copy of it in Rust, and the new guard in Rust. The copy gave the same answer and the same reason as the Python guard on 337 frames from the cases and on 300,000 random frames.
+
+| Set | | Python guard | The same rules in Rust | New rules in Rust, first run |
+| :--- | :--- | :--- | :--- | :--- |
+| First | Hazards stopped in time | 12 of 24 | 12 of 24 | 19 of 24 |
+| | Safe scenarios without a needless stop | 11 of 16 | 11 of 16 | 13 of 16 |
+| Second | Hazards stopped in time | 13 of 20 | 13 of 20 | 19 of 20 |
+| | Safe scenarios without a needless stop | 13 of 20 | 13 of 20 | 17 of 20 |
+| Third | Hazards stopped in time | 8 of 20 | 8 of 20 | 20 of 20 |
+| | Safe scenarios without a needless stop | 12 of 20 | 12 of 20 | 15 of 20 |
+
+Rust made nothing safer by itself. The rules did.
+
+The copy in Rust was faster, 0.85 microseconds per decision against 5.5 on one laptop, without starting the program or reading the frame. For a decision every 100 ms both are fast enough.
+
+We chose Rust for other reasons. The guard can use the filter of this workspace, its rules build for a microcontroller without an operating system, and the compiler makes us handle a missing reading.
 
 ## What the review showed
 
