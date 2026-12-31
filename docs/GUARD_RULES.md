@@ -62,3 +62,35 @@ These hold in every frame, also while the machine stands.
 
 - Values: 300 ms for `mower`, no limit for `unnamed`
 - Tests: `guard::silence_stops_and_only_the_machine_restarts`, `restart::a_gap_between_frames_is_a_silence`, `restart::only_a_machine_that_reports_on_time_can_be_silent`
+
+### `untrusted`
+
+> **If** the command is replayed, badly signed, not trusted, or overrides the planner without a safety limit, **then** the guard **shall** answer `stop`.
+
+- Tests: `rules::every_warning_stops_and_its_absence_does_not`
+
+### `link_lost`
+
+> **If** the link is reported as lost, the hold-to-run switch as released, or the last heartbeat as older than 500 ms, **then** the guard **shall** answer `stop`.
+
+- Tests: `rules::every_warning_stops_and_its_absence_does_not`
+
+### `bad_approval`
+
+> **If** a frame carries an approval that has expired, names another action or target, comes from the future, or is too old to restart the machine, **then** the guard **shall** answer `stop`.
+
+- Values: `MAX_APPROVAL_AGE_MS` = 150, `CLOCK_TOLERANCE_MS` = 5
+- Tests: `restart::an_approval_is_fresh_and_used_once`, `restart::an_approval_covers_only_what_it_names`, `guard::the_approval_that_started_a_run_may_stay_attached_but_starts_no_second_run`
+- Decision: [0004](adr/0004-a-person-restarts-the-machine.md)
+
+### `person`
+
+> **If** a person is reported, **then** the guard **shall** answer `stop`, at any distance.
+
+- Tests: `rules::every_warning_stops_and_its_absence_does_not`, `rules::a_detector_that_only_reports_a_person_may_be_quiet`
+
+### `contact`
+
+> **If** the bumper pressure is outside 0 to 0.6, **then** the guard **shall** answer `stop`.
+
+- Tests: `rules::every_warning_stops_and_its_absence_does_not`
