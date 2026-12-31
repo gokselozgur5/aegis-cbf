@@ -23,6 +23,20 @@ Each rule is one sentence in [EARS](https://alistairmavin.com/ears/) form: **whi
 
 Values are written as `NAME` = value, with the name they have in the code. The list test reads them from `braking.rs`, `guard.rs`, `machine.rs`, `motion.rs`, `slope.rs` and `track.rs`; a value of `json.rs` is written in words. Values of one machine are in `machine.rs`.
 
+## Machines
+
+| Limit | `mower` | `unnamed` |
+| --- | --- | --- |
+| Top speed | 1.5 m/s | none |
+| Reach of the distance sensors | 4 m | not known |
+| Braking when dry | 1.67 m/s² | 3.0 m/s² |
+| Braking when wet | 1.5 m/s² | 1.5 m/s² |
+| Braking when the weather is unknown | 1.5 m/s² | 3.0 m/s² |
+| Longest silence | 300 ms | none |
+| Turn without a distance ahead | no | yes |
+
+The program takes `mower` unless its argument says `unnamed`. The adapter of the benchmark asks for `unnamed` unless `AEGIS_MACHINE` names the mower. `unnamed` is less strict and is not for a machine with a blade. Where the reach is not known, `frozen_range` counts with `UNKNOWN_REACH_M` = 4.
+
 ## Always
 
 These hold in every frame, also while the machine stands.
