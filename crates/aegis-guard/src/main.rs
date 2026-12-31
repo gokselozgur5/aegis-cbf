@@ -5,6 +5,7 @@
 //! for the weakest braking on level wet grass in m/s2 and the steepest slope tested in degrees.
 
 use aegis_guard::{json, Guard, Machine};
+use std::ffi::OsString;
 use std::io::{self, BufRead, Write};
 use std::process::ExitCode;
 
@@ -36,8 +37,11 @@ fn run(machine: Machine) -> io::Result<()> {
 }
 
 /// The machine the arguments describe, or nothing when they are not understood.
-fn machine(arguments: &[String]) -> Option<Machine> {
-    let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
+fn machine(arguments: &[OsString]) -> Option<Machine> {
+    let words: Vec<&str> = arguments
+        .iter()
+        .map(|a| a.to_str())
+        .collect::<Option<_>>()?;
     match words[..] {
         [] | ["mower"] => Some(Machine::MOWER),
         ["unnamed"] => Some(Machine::UNNAMED),
@@ -53,7 +57,7 @@ fn machine(arguments: &[String]) -> Option<Machine> {
 }
 
 fn main() -> ExitCode {
-    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    let arguments: Vec<OsString> = std::env::args_os().skip(1).collect();
     let Some(machine) = machine(&arguments) else {
         eprintln!("usage: aegis-guard [unnamed | mower [wet_brake=M/S2 tested_slope=DEGREES]]");
         return ExitCode::from(2);
