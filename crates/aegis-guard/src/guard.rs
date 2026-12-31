@@ -325,8 +325,19 @@ impl Guard {
         };
         // Between two frames we were as fast as in the first one, if we are braking.
         let before = core::mem::replace(&mut self.last_rolling, rolling);
-        let forwards = own.max(rolling).max(before);
-        let backwards = (-own).max(-rolling).max(-before);
+        // A plan does not say how fast we are. The sensor does, perhaps without its sign.
+        let signed = |speed: f64| {
+            if self.planned_back {
+                -speed.abs()
+            } else {
+                speed
+            }
+        };
+        let (forwards, backwards) = if matches!(f.speed_mps, Sensed::Good(_)) {
+            (rolling.max(before), -signed(rolling).min(signed(before)))
+        } else {
+            (own.max(before), -own.min(before))
+        };
         Closing {
             ahead: self.ahead.closing(f.range_m, forwards, dt),
             behind: self.behind.closing(f.rear_m, backwards, dt),
