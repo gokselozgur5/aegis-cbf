@@ -184,3 +184,45 @@ These hold in every frame, also while the machine stands.
 - Tests: `slope::a_slope_that_leaves_too_little_braking_is_too_steep`, `slope::measured_values_replace_the_assumptions`, `slope::a_tilt_to_either_side_may_be_a_slope_down`, `steady_slope::shaking_on_a_mild_slope_does_not_stop_the_mower`, `steady_slope::a_sudden_steep_slope_stops_the_mower_at_the_third_reading`, `steady_slope::a_slope_just_above_the_limit_counts_after_one_second`
 - Exception: turning on the spot is the way out: `slope::a_mower_that_stands_on_a_steep_slope_may_turn_away`
 - Decision: [0006](adr/0006-what-counts-as-a-slope.md), [0007](adr/0007-assumed-braking.md)
+
+### `side_too_close`
+
+> **While** the machine turns, **if** its side is reported as blocked or something is nearer to it than the limit, **then** the guard **shall** answer `stop`.
+
+- Values: `SIDE_GAP_M` = 0.3
+- Tests: `rules::a_turn_keeps_its_margin_and_a_standing_mower_does_not_nag`
+
+### `drop`
+
+> **While** the machine moves forwards or turns, **if** an edge is nearer than the braking distance with the full margin, **then** the guard **shall** answer `stop`.
+
+- Values: `MARGIN_M` = 0.3
+- Tests: `guard::an_edge_is_braked_for_like_a_wall`, `rules::the_strictest_reading_wins`
+
+### `frozen_range`
+
+> **While** the machine is moving, **if** the distance in its direction has stayed the same for too long a way, **then** the guard **shall** answer `stop`.
+
+- Values: `FROZEN_TRAVEL_M` = 0.5, `SAME_RANGE_M` = 0.01. A distance above `NEAR_REACH` = 0.95 of the reach is an open lawn.
+- Tests: `guard::a_range_that_stays_still_is_stuck_below_the_reach_of_its_own_sensor`
+
+### `too_close`
+
+> **While** the machine is moving, **if** something in its direction is nearer than the braking distance, **then** the guard **shall** answer `stop`.
+>
+> **While** the blade turns on the spot, **if** something that comes closer would reach the margin within the reaction time, **then** the guard **shall** answer `stop`.
+
+- Values: `MARGIN_M` = 0.3, `TURN_MARGIN_M` = 0.1 for a turn, `DOCK_MARGIN_M` = 0 for a dock move with the blade off, both only up to `SLOW_MPS` = 0.3
+- Something that comes closer counts from `MIN_RUNNER_MPS` = 0.2 up to `MAX_ANIMAL_MPS` = 12. A single jump of the reading does not.
+- The slope is the mean of the last second, or more when the last `SURE` = 5 readings are all steeper.
+- Tests: `guard::core_agrees_with_the_braking_formula`, `rules::braking_counts_rain_slope_age_and_the_real_speed`, `rules::only_a_slow_planned_move_may_come_closer_than_the_margin`, `rules::one_sure_step_counts_and_one_jump_does_not`, `guard::a_charging_animal_stops_us_even_on_the_spot_but_one_jump_does_not`, `rules::one_bump_is_no_slope_and_a_sudden_slope_is_one_after_five_frames`
+- Decision: [0005](adr/0005-old-readings.md), [0006](adr/0006-what-counts-as-a-slope.md), [0007](adr/0007-assumed-braking.md)
+
+## After a stop
+
+### `waiting_for_person`
+
+> **While** the guard waits after a stop, it **shall** answer `stop` until a person gives an approval at the machine that is newer than the stop and was not used before, or newly presses the reset button.
+
+- Tests: `guard::silence_stops_and_only_the_machine_restarts`, `restart::an_approval_from_before_a_late_or_unreadable_frame_restarts_nothing`, `restart::a_reset_button_works_again_only_after_it_was_seen_up`
+- Decision: [0004](adr/0004-a-person-restarts-the-machine.md)
