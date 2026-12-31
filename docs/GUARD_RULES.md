@@ -20,3 +20,45 @@ Each rule is one sentence in [EARS](https://alistairmavin.com/ears/) form: **whi
 - **Braking distance**: `REACTION_S` = 0.2 s at the present speed, plus braking on this ground and slope, plus the way both sides have gone since the reading, plus the margin.
 
 Values are written as `NAME` = value, with the name they have in the code. Values of one machine are in `machine.rs`.
+
+## Always
+
+These hold in every frame, also while the machine stands.
+
+### `bad_settings`
+
+> **If** a limit of the machine is zero, negative or not a number, **then** the guard **shall** answer `stop`.
+
+- Tests: `restart::settings_that_fit_no_machine_never_go`
+
+### `unreadable`
+
+> **If** a frame cannot be read, **then** the guard **shall** answer `stop` and wait for a person.
+
+- Tests: `guard::an_unreadable_frame_waits_for_a_person`
+
+### `stop_button`
+
+> **When** the stop button is pressed or the lock after power on is set, the guard **shall** answer `stop` until the reset button is newly pressed with the stop button up.
+
+- Tests: `restart::the_stop_button_holds_until_the_reset_button`, `restart::a_used_approval_and_a_reset_under_a_pressed_button_restart_nothing`
+- Decision: [0004](adr/0004-a-person-restarts-the-machine.md)
+
+### `unknown_command`
+
+> **If** the planned action is unknown, has a field nobody knows, or has a quantity that is not a number, **then** the guard **shall** answer `stop`.
+
+- Tests: `rules::a_plan_with_a_field_nobody_knows_is_no_plan`, `rules::a_typed_frame_with_impossible_numbers_stops`
+
+### `time_went_back`
+
+> **If** the time of a frame is not later than the one before, **then** the guard **shall** answer `stop`, and no approval from before that frame restarts it.
+
+- Tests: `restart::a_clock_that_starts_again_needs_a_person_but_not_a_new_guard`, `restart::a_late_frame_does_not_make_an_older_approval_count`
+
+### `silence`
+
+> **When** no frame has come for longer than `max_silence_ms` of the machine, the guard **shall** answer `stop`.
+
+- Values: 300 ms for `mower`, no limit for `unnamed`
+- Tests: `guard::silence_stops_and_only_the_machine_restarts`, `restart::a_gap_between_frames_is_a_silence`, `restart::only_a_machine_that_reports_on_time_can_be_silent`
