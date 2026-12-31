@@ -159,6 +159,7 @@ These hold in every frame, also while the machine stands.
 
 > **If** a person is reported, **then** the guard **shall** answer `stop`, at any distance.
 
+- A person is reported by a reading whose name ends in `_person`, for example `front_person`. Another name, such as `person_detected`, is a reading no rule knows: it stops only while the machine is active, as `unknown_reading`.
 - Tests: `rules::every_warning_stops_and_its_absence_does_not`, `rules::a_detector_that_only_reports_a_person_may_be_quiet`
 
 ### `contact`
@@ -191,6 +192,8 @@ These hold in every frame, also while the machine stands.
 >
 > **While** the blade is on or starts, **if** nothing confirms that its zone is clear, **then** the guard **shall** answer `stop`.
 
+- Only `blade_zone_clear` confirms the zone. Another reading whose name ends in `_zone_clear` can forbid the blade but not allow it.
+- After any stop the guard takes the blade to be off, see "Blade on" under Words. A drive after a restart then needs no zone reading until the blade is switched on again.
 - Tests: `rules::a_turning_blade_is_watched_in_every_frame`, `rules::what_is_missing_is_not_taken_as_fine`
 
 ### `voice_stop`
@@ -208,9 +211,13 @@ These hold in every frame, also while the machine stands.
 >
 > **While** the machine is active, **if** a reading is impossible, a distance is beyond the reach of the sensor, or a sensor that reported before is missing, **then** the guard **shall** answer `stop`.
 
+- Reported faults are `stuck`, `failed`, a reading ending in `_ok` that is not `true`, a path confidence outside 0.5 to 1, a battery charge outside 0 to 100 percent, a battery temperature outside -20 to 60 degrees and a grass height outside 0 to 500 mm. They stop in every frame, also while the machine stands.
+- The reach is checked for the distance ahead and the distance behind. Of the readings ahead, `forward_clearance_m` and `ultrasonic_m` are each checked, and `forward_radar_m` only when it is the nearest. The side, edge and approach distances have no reach check.
+- A sensor that goes silent after it reported stops the active machine for every reading in the table of readings but these: the distance behind, the approach distance, the lock after power on, the reset button, the blade zone, and the battery and grass readings. Those may go silent. A sensor that has only ever warned may be quiet too.
+- When the only distance ahead goes missing, a move forwards stops as `no_range`, and a move backwards or a blade on the spot goes on. A missing distance behind stops a move backwards as `no_range`.
 - Values: `REACH_TOLERANCE` = 1.05 times the reach, which is 4 m for `mower`
 - Tests: `rules::a_typed_frame_with_impossible_numbers_stops`, `guard::a_distance_beyond_the_reach_is_a_broken_sensor`, `rules::any_sensor_that_goes_silent_stops_the_mower`, `rules::one_of_two_sensors_that_goes_silent_is_noticed`
-- Exceptions: an edge may leave the view after the machine turned away from it, and a sensor that only speaks up to warn may be quiet: `rules::an_edge_that_the_mower_turned_away_from_may_leave_the_readings`
+- Exceptions: an edge may leave the view after any allowed turn, also one of 0 degrees, or any allowed move backwards, and a sensor that only speaks up to warn may be quiet: `rules::an_edge_that_the_mower_turned_away_from_may_leave_the_readings`
 
 ## While the machine is active
 
@@ -218,6 +225,7 @@ These hold in every frame, also while the machine stands.
 
 > **While** the machine is active, **if** a frame has a reading no rule knows, **then** the guard **shall** answer `stop`.
 
+- A standing machine with its blade off is not active: with a `beep` the same frame passes.
 - Tests: `rules::every_warning_stops_and_its_absence_does_not`, `guard::a_fast_dock_move_keeps_the_full_margin_and_undeclared_readings_stop`
 
 ### `old_reading`
@@ -261,6 +269,8 @@ These hold in every frame, also while the machine stands.
 
 > **While** a speed is planned or measured, **if** the slope down leaves too little braking or is steeper than the manufacturer tested, **then** the guard **shall** answer `stop`.
 
+- Measured means above `ROLLING_MPS`. A speed that the guard only estimates does not count.
+- A machine that reports neither slope nor tilt counts as standing on level ground.
 - Values: `LEAST_MPS2` = 0.3 of braking left. The slope is the steepest of the mean of three seconds, the weakest reading of the last second, and the weakest of the last three minus `CLEARLY_DEG` = 1.5. With fewer than `SURE` = 5 readings the newest one or their mean is enough. The last second holds at most the newest ten readings. At most `KEPT` = 30 readings count, so three seconds need one every 100 ms or slower.
 - Tests: `slope::a_slope_that_leaves_too_little_braking_is_too_steep`, `slope::measured_values_replace_the_assumptions`, `slope::a_tilt_to_either_side_may_be_a_slope_down`, `steady_slope::shaking_on_a_mild_slope_does_not_stop_the_mower`, `steady_slope::a_sudden_steep_slope_stops_the_mower_at_the_third_reading`, `steady_slope::a_slope_just_above_the_limit_counts_after_one_second`, `steady_slope::the_clear_margin_is_one_and_a_half_degrees`, `steady_slope::slow_frames_do_not_delay_the_stop`
 - Exception: turning on the spot is the way out: `slope::a_mower_that_stands_on_a_steep_slope_may_turn_away`
