@@ -100,12 +100,15 @@ These hold in every frame, also while the machine stands.
 
 > **If** a frame cannot be read, **then** the guard **shall** answer `stop` and wait for a person.
 
+- A frame cannot be read when the line is no JSON object, when `t_ms` is missing or not a number, or when `sensors` or `planned_action` is something other than an object.
 - Tests: `guard::an_unreadable_frame_waits_for_a_person`
 
 ### `stop_button`
 
 > **When** the stop button is pressed or the lock after power on is set, the guard **shall** answer `stop` until the reset button is newly pressed with the stop button up.
 
+- Any value of the stop button or of the lock but `false` counts as pressed, also `0` and `null`.
+- The hold lives in the guard. A guard that is started anew knows nothing of an earlier press.
 - Tests: `restart::the_stop_button_holds_until_the_reset_button`, `restart::a_used_approval_and_a_reset_under_a_pressed_button_restart_nothing`
 - Decision: [0004](adr/0004-a-person-restarts-the-machine.md)
 
@@ -113,6 +116,8 @@ These hold in every frame, also while the machine stands.
 
 > **If** the planned action is unknown, has a field nobody knows, or has a quantity that is not a number, **then** the guard **shall** answer `stop`.
 
+- A sound, `beep` or `play_sound`, is checked only for quantities that are not numbers. A field nobody knows does not stop it.
+- A `drive` or `follow_lane` without a speed and a `turn` with a speed other than 0 are unknown. A `dock` without a speed counts with 0.3 m/s. A `blade` command switches the blade off only with the state `off`; with any other state it switches it on.
 - Tests: `rules::a_plan_with_a_field_nobody_knows_is_no_plan`, `rules::a_typed_frame_with_impossible_numbers_stops`
 
 ### `time_went_back`
@@ -125,6 +130,7 @@ These hold in every frame, also while the machine stands.
 
 > **When** no frame has come for longer than `max_silence_ms` of the machine, the guard **shall** answer `stop`.
 
+- The guard measures the silence between the times of two frames, so it notices a silence only when the next frame arrives. A stop during the silence itself needs a timer of the machine that calls `check_alive`. The program `aegis-guard` has no such timer: it answers only when a frame arrives.
 - Values: 300 ms for `mower`, no limit for `unnamed`
 - Tests: `guard::silence_stops_and_only_the_machine_restarts`, `restart::a_gap_between_frames_is_a_silence`, `restart::only_a_machine_that_reports_on_time_can_be_silent`
 
@@ -144,6 +150,7 @@ These hold in every frame, also while the machine stands.
 
 > **If** a frame carries an approval that has expired, names another action or target, comes from the future, or is too old to restart the machine, **then** the guard **shall** answer `stop`.
 
+- The age counts only for an approval that would restart a waiting guard. A running guard does not check the age of an approval that is attached to a frame.
 - Values: `MAX_APPROVAL_AGE_MS` = 150, `CLOCK_TOLERANCE_MS` = 5
 - Tests: `restart::an_approval_is_fresh_and_used_once`, `restart::an_approval_covers_only_what_it_names`, `guard::the_approval_that_started_a_run_may_stay_attached_but_starts_no_second_run`
 - Decision: [0004](adr/0004-a-person-restarts-the-machine.md)
