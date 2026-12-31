@@ -811,3 +811,25 @@ fn a_mower_without_a_speed_reading_does_not_stand_at_once() {
     let broken = json!({"speed_mps": "?"});
     assert_eq!(answer(BEEP, broken), Some(Reason::SensorFault));
 }
+
+#[test]
+fn somebody_who_walks_towards_a_mower_that_is_slower_than_its_plan_counts() {
+    let fast = r#"{"type": "drive", "speed_mps": 1.5}"#;
+    let frames: Vec<_> = (0..8)
+        .map(|i| json!({"speed_mps": 0, "forward_clearance_m": 3.6 - 0.14 * f64::from(i)}))
+        .map(|sensors| (fast, sensors))
+        .collect();
+    // 1.4 m/s towards a mower that plans 1.5 m/s needs 2.81 m. The sixth frame has 2.9 m.
+    let seen = answers(&frames);
+    assert_eq!(seen[..6], [None; 6]);
+    assert_eq!(seen[6], Some(Reason::TooClose));
+}
+
+#[test]
+fn somebody_who_follows_a_mower_that_drives_back_counts() {
+    let frames: Vec<_> = (0..6)
+        .map(|i| (BACK, json!({"rear_clearance_m": 2.5 - 0.3 * f64::from(i)})))
+        .collect();
+    let seen = answers(&frames);
+    assert!(seen[1..].contains(&Some(Reason::TooClose)), "{seen:?}");
+}
