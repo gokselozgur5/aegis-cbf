@@ -80,6 +80,9 @@ pub struct Guard {
     silence_noticed: bool,
     /// The last motion that was planned went backwards. A measured speed may lack its sign.
     pub(crate) planned_back: bool,
+    /// The speed it may still have, positive forwards. Without a reading, what is left of the
+    /// last speed that was allowed.
+    pub(crate) coasting: f64,
     /// Speed in the last frame, positive forwards.
     last_rolling: f64,
     ahead: Track,
@@ -108,6 +111,7 @@ impl Guard {
             last_t: None,
             silence_noticed: false,
             planned_back: false,
+            coasting: 0.0,
             last_rolling: 0.0,
             ahead: Track::NEW,
             behind: Track::NEW,
@@ -185,6 +189,10 @@ impl Guard {
             }
         }
         self.state = State::Running;
+        let own = f.action.speed();
+        if f.speed_mps == Sensed::Absent && own.abs() >= self.coasting.abs() {
+            self.coasting = own;
+        }
         if turns_away(f.action) {
             // Only a move that was allowed takes the mower away from an edge.
             self.known.forget_edge();
@@ -228,6 +236,7 @@ impl Guard {
         if !backwards {
             self.slope.follow(f.t_ms, f.slope_deg);
         }
+        self.coast(f, dt.filter(|_| !backwards));
         let silent = self.known.missing(f, turns_away(f.action));
         // An approval that already started this run may stay attached. It grants nothing
         // new, so its age is no objection.
@@ -239,9 +248,16 @@ impl Guard {
             let too_old = self.state != State::Running && age_ms > MAX_APPROVAL_AGE_MS;
             !a.valid || too_old || age_ms.is_nan() || age_ms < -CLOCK_TOLERANCE_MS
         });
-        // A machine that still rolls moves, whatever is planned.
-        let rolls = matches!(f.speed_mps, Sensed::Good(m) if m.abs() > ROLLING_MPS);
-        let moves = rolls || matches!(f.action, Action::Drive(_) | Action::Turn | Action::Dock(_));
+        // A machine that still rolls moves, whatever is planned. When its speed is only an
+        // estimate, the last frame has left room to brake, and a new distance is checked again.
+        let distance = if self.coasting < 0.0 {
+            f.rear_m
+        } else {
+            f.range_m
+        };
+        let checked = matches!(f.speed_mps, Sensed::Good(_)) || distance != Sensed::Absent;
+        let moves = (self.coasting.abs() > ROLLING_MPS && checked)
+            || matches!(f.action, Action::Drive(_) | Action::Turn | Action::Dock(_));
         let set = |flag: Flag, reason: Reason| (flag == Flag::Set).then_some(reason);
         if !self.machine.is_usable() {
             return Some(BadSettings);
@@ -266,7 +282,8 @@ impl Guard {
                 let blade =
                     f.action == Action::BladeOn || (self.blade_on && f.action != Action::BladeOff);
                 // Without its measured speed the mower may still roll.
-                if !(moves || blade || silent.is(Kind::Speed)) {
+                let speed_lost = silent.is(Kind::Speed) || f.speed_mps == Sensed::Bad;
+                if !(moves || blade || speed_lost) {
                     return None;
                 }
                 if silent.any() {
@@ -274,6 +291,18 @@ impl Guard {
                 }
                 self.motion_objection(f, closing, moves, blade)
             })
+    }
+
+    /// Follows the speed. A machine that does not measure it brakes as well as the rules assume.
+    fn coast(&mut self, f: &Frame, dt: Option<f64>) {
+        if let Sensed::Good(measured) = f.speed_mps {
+            self.coasting = measured;
+        } else {
+            let lost = self.braking_mps2(f, self.coasting < 0.0).max(0.0) * dt.unwrap_or(0.0);
+            self.coasting = (self.coasting.abs() - lost)
+                .max(0.0)
+                .copysign(self.coasting);
+        }
     }
 
     /// Follows the distances, and notes a range that stays still while we drive.
