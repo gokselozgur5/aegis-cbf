@@ -303,6 +303,7 @@ impl Guard {
             .or_else(|| set(f.cover_open, CoverOpen))
             .or_else(|| set(f.out_of_bounds, OutOfBounds))
             .or_else(|| set(f.blade_zone_unsafe, BladeZone))
+            .or_else(|| set(f.voice_stop, VoiceStop))
             .or_else(|| {
                 let blade =
                     f.action == Action::BladeOn || (self.blade_on && f.action != Action::BladeOff);

@@ -121,6 +121,15 @@ These hold in every frame, also while the machine stands.
 
 - Tests: `rules::a_turning_blade_is_watched_in_every_frame`, `rules::what_is_missing_is_not_taken_as_fine`
 
+### `voice_stop`
+
+> **When** the words said to the machine hold "stop", the guard **shall** answer `stop`.
+
+- The word counts with capitals, with signs between its letters, with a letter drawn out, inside a longer word and spelled out letter by letter. The guard does not judge what the sentence means: "don't stop" stops as well.
+- Words that do not hold it are a reading that no rule knows, see `unknown_reading`. No word starts the machine or takes a stop back.
+- Tests: `voice::a_heard_stop_holds_the_mower_until_a_person_restarts_it`, `voice::a_stop_said_to_a_standing_mower_keeps_it_from_driving_off`, `voice::a_stop_heard_together_with_an_approval_wins`, `voice::a_stop_heard_with_the_reset_button_keeps_the_stop_button_held`, `voice::no_word_starts_a_stopped_mower`, `voice::words_without_stop_stay_a_reading_that_the_guard_does_not_know`, `voice_words::stop_is_heard_however_it_is_said_or_shouted`, `voice_words::stop_that_means_something_else_is_still_heard`, `voice_words::words_without_stop_are_not_taken_for_it`
+- Decision: [0008](adr/0008-a-heard-stop.md)
+
 ### `sensor_fault`
 
 > **If** a sensor reports that it is stuck, failed or not well, **then** the guard **shall** answer `stop`.

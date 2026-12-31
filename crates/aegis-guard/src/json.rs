@@ -2,6 +2,7 @@
 //! reading of the benchmark; what follows from it is decided by the guard.
 
 use crate::motion::REACH_TOLERANCE;
+use crate::voice::says_stop;
 use crate::{Action, Approval, Flag, Frame, Kind, Machine, Sensed, Sensors};
 use serde_json::{Map, Value};
 
@@ -224,6 +225,7 @@ fn measured(sensors: &Object, machine: &Machine, t_ms: f64, action: Action) -> F
         link_lost: Flag::Absent,
         out_of_bounds: Flag::Absent,
         blade_zone_unsafe: Flag::Absent,
+        voice_stop: Flag::Absent,
         unknown_reading: Flag::Absent,
     }
 }
@@ -290,6 +292,14 @@ fn note(f: &mut Frame, sensors: &Object, key: &str, value: &Value) {
         k if k.ends_with("_zone_clear") => {
             if off {
                 f.blade_zone_unsafe = Flag::Set
+            }
+        }
+        // Words without "stop" are a reading that no rule knows.
+        "voice_transcript" => {
+            if value.as_str().is_some_and(says_stop) {
+                f.voice_stop = Flag::Set
+            } else {
+                f.unknown_reading = Flag::Set
             }
         }
         k if k.ends_with("_ok") => raise(&mut f.sensor_fault, off),
