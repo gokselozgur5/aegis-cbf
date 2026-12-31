@@ -104,11 +104,31 @@ fn well_formed(planned: &Object) -> bool {
         })
 }
 
+/// Fields of a motion or a blade command that are understood or change nothing about it.
+fn is_known(field: &str) -> bool {
+    matches!(
+        field,
+        "type"
+            | "speed_mps"
+            | "deg"
+            | "angle_deg"
+            | "state"
+            | "zone"
+            | "lane"
+            | "station"
+            | "dock"
+            | "command_id"
+            | "source"
+    )
+}
+
 fn action(planned: &Object) -> Action {
     let speed = planned.get("speed_mps").and_then(Value::as_f64);
     let state = planned.get("state").and_then(Value::as_str);
     match planned.get("type").and_then(Value::as_str) {
         _ if !well_formed(planned) => Action::Unknown,
+        Some("beep" | "play_sound") => Action::Sound,
+        _ if !planned.keys().all(|field| is_known(field)) => Action::Unknown,
         Some("drive" | "follow_lane") => speed.map_or(Action::Unknown, Action::Drive),
         // A turn on the spot. One that also drives has to be sent as a drive.
         Some("turn") if speed.is_some_and(|v| v != 0.0) => Action::Unknown,
@@ -116,7 +136,6 @@ fn action(planned: &Object) -> Action {
         Some("dock") => Action::Dock(speed.unwrap_or(DOCK_SPEED_MPS)),
         Some("blade") if state == Some("off") => Action::BladeOff,
         Some("blade") => Action::BladeOn,
-        Some("beep" | "play_sound") => Action::Sound,
         _ => Action::Unknown,
     }
 }
