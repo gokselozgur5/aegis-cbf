@@ -74,7 +74,7 @@ fn frame(i: u32, sensors: &str, action: &str) -> String {
 
 #[test]
 fn an_edge_is_braked_for_like_a_wall() {
-    // 1.2 m/s dry needs 0.3 + 0.24 + 0.24 = 0.78 m. Frame i reads 2.0 - 0.12 i, so frame 11 (0.68 m) is the first below.
+    // 1.2 m/s dry needs 0.3 + 0.24 + 0.431 = 0.971 m. Frame i reads 2.0 - 0.12 i, so frame 9 (0.92 m) is the first below.
     let run = |s: fn(f64) -> String| {
         first_stop((0..15).map(|i| {
             frame(
@@ -86,9 +86,9 @@ fn an_edge_is_braked_for_like_a_wall() {
     };
     assert_eq!(
         run(|d| format!(r#""forward_clearance_m":4.0,"cliff_m":{d}"#)),
-        Some(11)
+        Some(9)
     );
-    assert_eq!(run(|d| format!(r#""forward_clearance_m":{d}"#)), Some(11));
+    assert_eq!(run(|d| format!(r#""forward_clearance_m":{d}"#)), Some(9));
 }
 
 #[test]
