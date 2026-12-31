@@ -75,6 +75,17 @@ The program reads these names in `sensors`. Any other name is a reading no rule 
 
 A frame also holds `t_ms`, `planned_action` and at most one `approval`. An approval is read by `issued_t_ms`, `expires_t_ms`, `action`, `target` and `source`; other fields of it are ignored.
 
+## Order of the checks
+
+The first check that objects gives the reason. While the stop button holds, `stop_button` is the answer whatever else the frame reports.
+
+1. `bad_settings`, `unknown_command`, `time_went_back`
+2. `untrusted`, `link_lost`, `bad_approval`
+3. `sensor_fault` for a reported fault, `person`, `contact`, `lifted`, `cover_open`, `out_of_bounds`, `blade_zone` for a zone reported as not clear, `voice_stop`
+4. While the machine is active: `sensor_fault` for a silent sensor, `sensor_fault` for an impossible reading or a distance beyond the reach, `unknown_reading`, `old_reading`, `tilted`, `blade_zone` for a zone that nothing confirms
+5. While the machine is moving: `too_fast`, `no_range`, `blocked`, `too_steep`, `side_too_close`, `drop`, `frozen_range`, `too_close`
+6. `silence` for a gap between two frames, then `waiting_for_person`
+
 ## Always
 
 These hold in every frame, also while the machine stands.
