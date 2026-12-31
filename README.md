@@ -91,14 +91,16 @@ The benchmark does not say which machine a case belongs to, so its runs use `unn
 
 **What a manufacturer measures.** Two values, entered without a change to the code:
 
-1. Drive the finished mower at full speed on level, wet grass, brake, and measure the distance it needs once the brakes grip. Braking is speed² / (2 × distance). Repeat it with worn wheels and on several lawns, and take the weakest result.
-2. Drive it down steeper and steeper wet slopes and brake. Take the steepest one on which it stopped every time.
+1. Drive the finished mower at full speed on level, wet grass and give the stop command. Measure the distance from the command to standstill. Braking is speed² / (2 × distance). The time before the brakes grip is then counted twice, which errs on the safe side. Repeat it with worn wheels and on several lawns, and take the weakest result.
+2. Do the same downhill at full speed on steeper and steeper wet slopes. Take the steepest one on which it stopped every time.
+
+Check on both that the brakes grip within 0.2 s, because the guard counts on that time.
 
 ```sh
 aegis-guard mower wet_brake=2.5 tested_slope=12
 ```
 
-These numbers only show the form. The guard takes the pull of the slope off the braking by itself, uses the value on dry ground too, and never drives down a slope steeper than the tested one. It accepts both values or none.
+These numbers only show the form. The guard takes the pull of the slope off the braking by itself, uses the value on dry ground too, and refuses to drive down a slope steeper than the tested one. A slope that starts at once counts only from the fifth reading ([#699](https://github.com/gokselozgur5/aegis-cbf/issues/699)). It accepts both values or none, and refuses a pair that does not fit together, such as weak braking and a steep tested slope.
 
 </details>
 
@@ -288,7 +290,7 @@ Implemented and tested: the guard. Tested on: synthetic logs. Still theoretical:
 - **The program speaks only when it is asked.** While no frame arrives it says nothing, so the machine needs its own timer.
 - **The braking values are assumptions.** On a real mower they have to be measured first.
 - **It still stops too often.** With 3 cm of sensor noise 3 to 18 of 100 simulated drives towards a wall ended in a needless stop on dry grass, and 3 to 16 of 100 on wet grass, at speeds up to 1.4 m/s and with a planner that halts 0.3 m before the guard's limit. At 1.5 m/s on wet grass it was 33 of 100. Each of them needs a person.
-- **It does not mow steep slopes downhill until its braking is measured.** With the assumed values and 4 m of free view, `mower` drives down slopes of less than 8.0 degrees when the sensor says dry and less than 7.0 degrees in rain. At 1.5 m/s it is 7.8 and 6.8 degrees. Beyond that less than 0.3 m/s² of braking may be left. How steep a slope a mower can climb or stand on does not answer this: what counts is how far it slides in front of a person. Standing still on 20 degrees already takes a grip of 0.36, twice what we assume, so a mower with better wheels has to show it in the test above.
+- **It does not mow steep slopes downhill until its braking is measured.** With the assumed values and 4 m of free view, `mower` drives down slopes of up to 7.9 degrees when the sensor says dry and up to 6.9 degrees in rain. At 1.5 m/s it is 7.7 and 6.7 degrees. Beyond that less than 0.3 m/s² of braking may be left. How steep a slope a mower can climb or stand on does not answer this: what counts is how far it slides in front of a person. Standing still on 20 degrees already takes a grip of 0.36, twice what we assume, so a mower with better wheels has to show it in the test above.
 - **It can miss a sensor that goes silent.** Every sensor has to be in every frame, but one that never reported is not noticed, and neither is one that speaks up only to warn. An edge sensor may leave the readings after any turn or drive backwards that the guard allowed, even a very short one.
 - **It estimates a speed that nobody measures.** Without a speed sensor it takes the last speed it allowed and lets it fall as fast as the braking rule assumes. A mower that brakes worse than that is faster than the guard thinks.
 - **It is strict on purpose.** A reading it does not know stops it, so every sensor has to be declared.
