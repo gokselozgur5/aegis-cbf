@@ -484,7 +484,7 @@ fn the_mower_reaches_its_charger() {
 fn our_own_braking_is_nothing_that_approaches() {
     // From 1.5 m/s the planner brakes for a wall. The range falls by the mean speed of a step,
     // which is more than the speed at its end.
-    let steps = [(1.35, 1.48), (1.19, 1.35), (1.07, 1.06), (0.94, 0.74)];
+    let steps = [(1.50, 1.48), (1.34, 1.35), (1.22, 1.06), (1.09, 0.74)];
     let plan = r#"{"type":"drive","speed_mps":0.6}"#;
     let seen = steps.map(|(m, v)| {
         (
