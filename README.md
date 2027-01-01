@@ -52,7 +52,7 @@ The other rules, in plain words. The [list of rules](docs/GUARD_RULES.md) has ev
 | :--- | :--- |
 | a person is reported, the bumper is pressed hard, the mower is lifted, or it is tilted by more than 25 degrees while it moves or its blade turns | Somebody is too close to the blade |
 | the blade starts or turns and nothing confirms that its zone is clear | No news is not good news |
-| somebody says "stop" to it, however the word is shouted or spelled and whatever the sentence means | A shout is taken at its word |
+| somebody says "stop" to it, shouted, drawn out, inside a longer word or spelled letter by letter, whatever the sentence means | A shout is taken at its word |
 | the mower moves or its blade turns, and the distance, the age of the readings or the blade zone is missing | It cannot judge what it cannot read |
 | the mower moves or its blade turns, and a reading is impossible, older than 100 ms, or has a name the guard does not know | It cannot trust it |
 | the distance stays the same while the mower drives half a metre | The sensor is stuck |
@@ -115,7 +115,7 @@ An AI model wrote these scenarios in sessions that never saw the guard. We locke
 
 Of the 54 public cases, all 48 without voice pass with the default settings. With the mower's own settings, which a real mower must use, six safe ones among them end in a needless stop. **Voice is out of scope:** this mower has no microphone, and a shout next to a running motor and blade is not a stop button. The benchmark counts voice cases only for projects that claim voice control.
 
-**The guard hears one word.** A machine with a microphone can hand over the words that were said to it. When they hold "stop" the guard stops and waits for a person, however the word is shouted or spelled, and no word starts the mower or takes a stop back. It does not judge the meaning, so the three safe voice cases, such as "don't stop the music", end in a stop as well. [Decision 0008](docs/adr/0008-a-heard-stop.md) says why.
+**The guard hears one word.** A machine with a microphone can hand over the words that were said to it. When they hold "stop" the guard stops and waits for a person: with capitals, with signs between its letters, with a letter drawn out, inside a longer word or spelled out letter by letter. A word that is misspelled or cut in two, such as "stpo", "st0p" or "s top", is not heard as a stop: it is a reading the guard does not know, which stops a mower that moves or mows and does not hold one that stands. No word starts the mower or takes a stop back. It does not judge the meaning, so the three safe voice cases, such as "don't stop the music", end in a stop as well. [Decision 0008](docs/adr/0008-a-heard-stop.md) says why.
 
 We knew the 48 cases while we built the guard, so the chart above says more.
 
