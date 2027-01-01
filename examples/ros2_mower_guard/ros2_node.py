@@ -157,3 +157,21 @@ class MowerGuardNode(_NodeBase):  # type: ignore[misc]
     def destroy_node(self) -> None:
         self.bridge.close()
         super().destroy_node()
+
+
+def main(args: list[str] | None = None) -> int:
+    if not RCLPY_AVAILABLE:
+        print(MISSING_RCLPY_MSG, file=sys.stderr)
+        return 1
+    rclpy.init(args=args)
+    node = MowerGuardNode()
+    try:
+        rclpy.spin(node)
+    finally:
+        node.destroy_node()
+        rclpy.shutdown()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
