@@ -122,3 +122,33 @@ class MowerGuardBridge:
         self._proc = subprocess.Popen(
             self._cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
         )
+
+    def _ensure_guard_alive(self) -> bool:
+        if self._proc is not None and self._proc.poll() is None:
+            return True
+        try:
+            self.restart_guard()
+            return True
+        except OSError:
+            self._power_on_locked, self._guard_blade_on = True, False
+            return False
+
+    def _query_guard(self, payload: dict[str, Any] | str) -> tuple[str, str]:
+        if self._proc is None or self._proc.stdin is None or self._proc.stdout is None:
+            return ("stop", "guard_unavailable")
+        try:
+            line = payload if isinstance(payload, str) else json.dumps(payload, allow_nan=False)
+        except (TypeError, ValueError, RecursionError):
+            line = "unreadable"
+        try:
+            self._proc.stdin.write(line + "\n")
+            self._proc.stdin.flush()
+            ans = json.loads(self._proc.stdout.readline())
+            dec, reason = ans["decision"], str(ans["reason"])
+            if dec in ("proceed", "stop"):
+                return (dec, reason)
+        except (OSError, ValueError, TypeError, KeyError, RecursionError):
+            pass
+        self.close()
+        self._power_on_locked, self._guard_blade_on = True, False
+        return ("stop", "guard_unavailable")
