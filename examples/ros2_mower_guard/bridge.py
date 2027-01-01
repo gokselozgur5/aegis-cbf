@@ -315,3 +315,38 @@ class MowerGuardBridge:
         stop_reason = "time_went_back" if (decision == "proceed" and reversed_clock) else reason
         self._last_safe = SafeCommand.stopped(stop_reason, locked=self._power_on_locked, silent=self._silence_latched)
         return self._last_safe
+
+    def on_blade_command(self, enable: bool, now_ms: float) -> SafeCommand:
+        on = enable is True
+        self._blade_requested = on
+        if _finite(now_ms) and (self._last_wall_ms is None or now_ms > self._last_wall_ms):
+            self._last_planner_ms = float(now_ms)
+        return self._evaluate({"type": "blade", "state": "on" if on else "off"}, 0.0, 0.0, now_ms)
+
+    def on_twist_command(
+        self, linear_x_mps: float, angular_z_radps: float, now_ms: float, *,
+        command_stamp_ms: float | None = None, linear_y_mps: float = 0.0, linear_z_mps: float = 0.0,
+    ) -> SafeCommand:
+        stale = False
+        if command_stamp_ms is not None:
+            if not (_finite(command_stamp_ms) and _finite(now_ms)):
+                stale = True
+            elif (now_ms - command_stamp_ms) > self.max_silence_ms or (command_stamp_ms - now_ms) > CLOCK_TOLERANCE_MS:
+                stale = True
+            elif self._last_cmd_stamp_ms is not None and command_stamp_ms <= self._last_cmd_stamp_ms:
+                stale = True
+            else:
+                self._last_cmd_stamp_ms = float(command_stamp_ms)
+        if not stale and _finite(now_ms) and (self._last_wall_ms is None or now_ms > self._last_wall_ms):
+            self._last_planner_ms = float(now_ms)
+        coords = (linear_x_mps, angular_z_radps, linear_y_mps, linear_z_mps)
+        if not all(_finite(c) for c in coords) or abs(linear_y_mps) > 1e-6 or abs(linear_z_mps) > 1e-6:
+            planned, lin, ang = {"type": "unknown"}, 0.0, 0.0
+        elif abs(linear_x_mps) > 0.0:
+            planned, lin, ang = {"type": "drive", "speed_mps": float(linear_x_mps)}, float(linear_x_mps), float(angular_z_radps)
+        elif abs(angular_z_radps) > 0.0:
+            planned, lin, ang = {"type": "turn"}, 0.0, float(angular_z_radps)
+        else:
+            state = "on" if (self._blade_requested and self._guard_blade_on) else "off"
+            planned, lin, ang = {"type": "blade", "state": state}, 0.0, 0.0
+        return self._evaluate(planned, lin, ang, now_ms, untrusted_replay=stale)
