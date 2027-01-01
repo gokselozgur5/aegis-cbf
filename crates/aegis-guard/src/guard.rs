@@ -389,11 +389,11 @@ impl Guard {
                 speed
             }
         };
-        let (forwards, backwards) = if matches!(f.speed_mps, Sensed::Good(_)) {
-            (rolling.max(before), -signed(rolling).min(signed(before)))
-        } else {
-            (rolling.max(before), -rolling.min(before))
+        let good = matches!(f.speed_mps, Sensed::Good(_));
+        let sides = |now: f64, before: f64| {
+            (now.max(before), if good { -signed(now).min(signed(before)) } else { -now.min(before) })
         };
+        let (forwards, backwards) = sides(rolling, before);
         let before_plan = core::mem::replace(&mut self.last_plan, own);
         let (pf, pb) = (own.max(before_plan), -own.min(before_plan));
         let cautious = self.state != State::Running || f.action == Action::BladeOn;
