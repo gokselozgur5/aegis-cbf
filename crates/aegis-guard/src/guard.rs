@@ -19,6 +19,8 @@ const NEAR_REACH: f64 = 0.95;
 const UNKNOWN_REACH_M: f64 = 4.0;
 /// Longest frame step counted in the margin when the machine sets no silence limit.
 const UNBOUNDED_STEP_S: f64 = 0.4;
+/// Fastest acceleration assumed for a mower that reports no speed reading.
+const MAX_ACCEL_MPS2: f64 = 2.0;
 
 #[derive(Clone, Copy, PartialEq)]
 enum State {
@@ -100,6 +102,10 @@ pub struct Guard {
     pub(crate) coasting: f64,
     /// Speed in the last frame, positive forwards.
     last_rolling: f64,
+    /// Last speed command allowed while no speed sensor reports.
+    allowed_mps: f64,
+    /// True until the first step or stop shows whether we joined mid-run.
+    joining: bool,
     /// Planned speed in the last frame, positive forwards.
     last_plan: f64,
     ahead: Track,
@@ -135,6 +141,8 @@ impl Guard {
             planned_back: false,
             coasting: 0.0,
             last_rolling: 0.0,
+            allowed_mps: 0.0,
+            joining: true,
             last_plan: 0.0,
             ahead: Track::NEW,
             behind: Track::NEW,
@@ -202,6 +210,7 @@ impl Guard {
         }
         if self.state == State::StopButton && !(reset_now && objection.is_none()) {
             self.blade_on = false;
+            self.joining = false;
             return Err(Reason::StopButton);
         }
         if let Some(reason) = objection {
@@ -226,6 +235,7 @@ impl Guard {
         }
         self.state = State::Running;
         let own = f.action.speed();
+        self.allowed_mps = own;
         if f.speed_mps == Sensed::Absent && own.abs() >= self.coasting.abs() {
             self.coasting = own;
         }
@@ -244,6 +254,7 @@ impl Guard {
 
     fn stop(&mut self, t_ms: f64) {
         self.blade_on = false;
+        self.joining = false;
         if self.state != State::StopButton {
             // A late frame must not move the stop back, or an older approval would count.
             let since_ms = match self.state {
@@ -365,8 +376,11 @@ impl Guard {
         self.follow_still(f, driven * dt.unwrap_or(0.0));
         // While slowing down we are still faster than the plan says.
         let rolling = match f.speed_mps {
-            Sensed::Good(m) => m,
-            _ => driven,
+            Sensed::Good(m) => {
+                self.joining = false;
+                m
+            }
+            _ => self.pace(f, dt.unwrap_or(0.0)),
         };
         // Between two frames we were as fast as in the first one, if we are braking.
         let before = core::mem::replace(&mut self.last_rolling, rolling);
@@ -381,7 +395,7 @@ impl Guard {
         let (forwards, backwards) = if matches!(f.speed_mps, Sensed::Good(_)) {
             (rolling.max(before), -signed(rolling).min(signed(before)))
         } else {
-            (driven.max(before), -driven.min(before))
+            (rolling.max(before), -rolling.min(before))
         };
         let before_plan = core::mem::replace(&mut self.last_plan, own);
         let (pf, pb) = (own.max(before_plan), -own.min(before_plan));
@@ -391,6 +405,25 @@ impl Guard {
             ahead: self.ahead.closing(f.range_m, (forwards, pf), s, dt, cautious),
             behind: self.behind.closing(f.rear_m, (backwards, pb), s, dt, cautious),
             approach: self.approach.closing(f.approach_m, (forwards.max(backwards), pf.max(pb)), s, dt, cautious),
+        }
+    }
+
+    fn pace(&mut self, f: &Frame, step_s: f64) -> f64 {
+        if self.joining && step_s > 0.0 {
+            self.joining = false;
+            let r = if self.allowed_mps < 0.0 { &self.behind } else { &self.ahead };
+            let d = if self.allowed_mps < 0.0 { f.rear_m } else { f.range_m };
+            if r.rate(d, sample_s(f), step_s).is_some_and(|v| (v - self.allowed_mps.abs()).abs() <= 0.05) {
+                self.last_rolling = self.allowed_mps;
+            }
+        }
+        let (before, target) = (self.last_rolling, if self.state == State::Running { self.allowed_mps } else { 0.0 });
+        if (before == 0.0 || target.signum() == before.signum()) && target.abs() >= before.abs() {
+            (before.abs() + MAX_ACCEL_MPS2 * step_s).min(target.abs()).copysign(target)
+        } else {
+            let drop = self.braking_mps2(f, before < 0.0).max(0.0) * step_s;
+            let floor = if target.signum() == before.signum() { target.abs() } else { 0.0 };
+            (before.abs() - drop).max(floor).copysign(before)
         }
     }
 

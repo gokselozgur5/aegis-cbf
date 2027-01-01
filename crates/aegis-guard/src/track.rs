@@ -32,6 +32,16 @@ impl Track {
         own_peak: 0.0,
     };
 
+    /// Raw closing rate in m/s between the last sample and `r`, before taking our speed off.
+    pub(crate) fn rate(&self, r: Sensed, sample_s: Option<f64>, fdt: f64) -> Option<f64> {
+        let (Sensed::Good(now), Some((bs, before)), Some(s)) = (r, self.last, sample_s) else {
+            return None;
+        };
+        let ds = s - bs;
+        (ds.abs() > SAME_SAMPLE_S || (before - now).abs() > 1e-6)
+            .then(|| (before - now) / if ds > SAME_SAMPLE_S { ds } else { fdt })
+    }
+
     /// How fast the thing comes closer by its own motion, from a reading sampled at `sample_s`.
     pub(crate) fn closing(&mut self, r: Sensed, own: (f64, f64), sample_s: Option<f64>, dt: Option<f64>, cautious: bool) -> f64 {
         let Sensed::Good(now) = r else {
