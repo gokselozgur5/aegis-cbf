@@ -350,3 +350,49 @@ class MowerGuardBridge:
             state = "on" if (self._blade_requested and self._guard_blade_on) else "off"
             planned, lin, ang = {"type": "blade", "state": state}, 0.0, 0.0
         return self._evaluate(planned, lin, ang, now_ms, untrusted_replay=stale)
+
+    def tick(self, now_ms: float) -> SafeCommand:
+        """Independent wall-clock watchdog tick (#730); latches silence beyond max_silence_ms."""
+        if not _finite(now_ms) or (self._last_wall_ms is not None and now_ms < self._last_wall_ms):
+            if not self._silence_latched:
+                self._silence_since_ms = self._last_wall_ms if self._last_wall_ms is not None else math.inf
+            self._silence_latched, self._guard_blade_on = True, False
+            self._last_safe = SafeCommand.stopped("time_went_back", locked=self._power_on_locked, silent=True)
+            return self._last_safe
+        self._last_wall_ms = float(now_ms)
+        if self._proc is None or self._proc.poll() is not None:
+            self._power_on_locked, self._guard_blade_on = True, False
+            self._last_safe = SafeCommand.stopped("guard_unavailable", locked=True, silent=self._silence_latched)
+            return self._last_safe
+        if self._power_on_locked:
+            self._last_safe = SafeCommand.stopped("stop_button", locked=True, silent=self._silence_latched)
+            return self._last_safe
+        planner_silent = self._last_planner_ms is not None and (now_ms - self._last_planner_ms) > self.max_silence_ms
+        active = self._last_safe.decision == "proceed" and (
+            self._last_safe.linear_x_mps != 0.0 or self._last_safe.angular_z_radps != 0.0 or self._last_safe.blade_enable
+        )
+        stamps: list[float | None] = []
+        if active:
+            if self._require_imu:
+                stamps.append(None if self._imu is None else self._imu[1])
+            if self._last_safe.linear_x_mps < 0.0:
+                stamps.append(None if self._rear_range is None else self._rear_range[1])
+            elif self._last_safe.linear_x_mps > 0.0 or self._last_safe.angular_z_radps != 0.0:
+                stamps.append(None if self._front_range is None else self._front_range[1])
+            if self._speed is not None:
+                stamps.append(self._speed[1])
+        sensor_silent = any(ts is None or (now_ms - ts) > self.max_silence_ms for ts in stamps)
+        if self._silence_latched or planner_silent or sensor_silent:
+            if not self._silence_latched:
+                self._silence_latched, self._silence_since_ms = True, float(now_ms)
+                self._guard_blade_on = False
+                if self._last_sent_t_ms is None or now_ms > self._last_sent_t_ms:
+                    sensors, _ = self._collect_sensors(now_ms)
+                    sensors["power_on_locked"] = sensors["estop_reset_valid"] = False
+                    if sensor_silent and (self._last_sent_t_ms is None or (now_ms - self._last_sent_t_ms) <= self.max_silence_ms):
+                        sensors["sensor_watchdog_ok"] = False
+                    self._rust_reset_high = False
+                    self._query_guard({"t_ms": now_ms, "sensors": sensors, "planned_action": {"type": "beep"}})
+                    self._last_sent_t_ms = float(now_ms)
+            self._last_safe = SafeCommand.stopped("silence", locked=self._power_on_locked, silent=True)
+        return self._last_safe
