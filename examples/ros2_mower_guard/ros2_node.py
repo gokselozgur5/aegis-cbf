@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 import json
-import math
 import sys
 import time
-from typing import Any, Callable
+from typing import Any
 
 from bridge import DEFAULT_MAX_SILENCE_MS, MowerGuardBridge, SafeCommand
 
@@ -111,3 +110,50 @@ class MowerGuardNode(_NodeBase):  # type: ignore[misc]
         self.create_subscription(Bool, TOPIC_ESTOP, self._on_estop, 10)
         self.create_subscription(String, TOPIC_MACHINE_APPROVAL, self._on_approval, 10)
         self._watchdog = self.create_timer(WATCHDOG_PERIOD_S, self._on_watchdog)
+
+    @staticmethod
+    def _now_ms() -> float:
+        return time.monotonic() * 1000.0
+
+    def _publish(self, safe: SafeCommand) -> None:
+        twist, blade, dec = Twist(), Bool(), String()
+        twist.linear.x, twist.angular.z = float(safe.linear_x_mps), float(safe.angular_z_radps)
+        blade.data, dec.data = bool(safe.blade_enable), decision_to_json(safe)
+        self._pub_cmd.publish(twist)
+        self._pub_blade.publish(blade)
+        self._pub_decision.publish(dec)
+
+    def _on_imu(self, msg: Any) -> None:
+        self.bridge.update_imu_msg(msg, self._now_ms())
+
+    def _on_front_range(self, msg: Any) -> None:
+        self.bridge.update_front_range(float(msg.range), self._now_ms())
+
+    def _on_rear_range(self, msg: Any) -> None:
+        self.bridge.update_rear_range(float(msg.range), self._now_ms())
+
+    def _on_odom(self, msg: Any) -> None:
+        self.bridge.update_odometry(float(msg.twist.twist.linear.x), self._now_ms())
+
+    def _on_cmd_vel(self, msg: Any) -> None:
+        safe = self.bridge.on_twist_command(
+            float(msg.linear.x), float(msg.angular.z), self._now_ms(),
+            linear_y_mps=float(msg.linear.y), linear_z_mps=float(msg.linear.z),
+        )
+        self._publish(safe)
+
+    def _on_blade_cmd(self, msg: Any) -> None:
+        self._publish(self.bridge.on_blade_command(bool(msg.data), self._now_ms()))
+
+    def _on_estop(self, msg: Any) -> None:
+        self.bridge.update_estop(pressed=bool(msg.data))
+
+    def _on_approval(self, msg: Any) -> None:
+        apply_machine_approval_msg(self.bridge, msg, self._now_ms())
+
+    def _on_watchdog(self) -> None:
+        self._publish(self.bridge.tick(self._now_ms()))
+
+    def destroy_node(self) -> None:
+        self.bridge.close()
+        super().destroy_node()
