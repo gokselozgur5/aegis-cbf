@@ -22,14 +22,21 @@ struct Floor(Option<f64>, Option<f64>);
 
 impl Floor {
     fn closing(&mut self, r: Sensed, own: f64, dt: Option<f64>) -> f64 {
-        let Sensed::Good(now) = r else { (self.0, self.1) = (None, None); return 0.0 };
-        let Some((before, dt)) = self.0.replace(now).zip(dt) else { self.1 = None; return 0.0 };
+        let Sensed::Good(now) = r else {
+            (self.0, self.1) = (None, None);
+            return 0.0;
+        };
+        let Some((before, dt)) = self.0.replace(now).zip(dt) else {
+            self.1 = None;
+            return 0.0;
+        };
         let speed = (before - now) / dt - own;
         let e = self.1.replace(speed);
         let big = |x: f64| x > MAX_RUNNER_MPS && x <= MAX_ANIMAL_MPS;
         let mean = 0.5 * (speed + e.unwrap_or(0.0));
         let calm = speed.abs() <= MAX_RUNNER_MPS && e.is_some_and(|e| e.abs() <= MAX_RUNNER_MPS);
-        if (SURE_RUNNER_MPS..=MAX_RUNNER_MPS).contains(&speed) || (big(speed) && e.is_some_and(big)) {
+        if (SURE_RUNNER_MPS..=MAX_RUNNER_MPS).contains(&speed) || (big(speed) && e.is_some_and(big))
+        {
             speed
         } else if calm && mean >= MIN_RUNNER_MPS {
             mean
@@ -71,7 +78,15 @@ impl Track {
     }
 
     /// How fast the thing comes closer by its own motion, from a reading sampled at `sample_s`.
-    pub(crate) fn closing(&mut self, r: Sensed, own: (f64, f64), sample_s: Option<f64>, dt: Option<f64>, cautious: bool, floor_own: f64) -> f64 {
+    pub(crate) fn closing(
+        &mut self,
+        r: Sensed,
+        own: (f64, f64),
+        sample_s: Option<f64>,
+        dt: Option<f64>,
+        cautious: bool,
+        floor_own: f64,
+    ) -> f64 {
         let mut floor = self.floor;
         let least = floor.closing(r, floor_own, dt);
         let now = self.sampled(r, own, sample_s, dt, cautious);
@@ -79,13 +94,23 @@ impl Track {
         now.max(least)
     }
 
-    fn sampled(&mut self, r: Sensed, own: (f64, f64), sample_s: Option<f64>, dt: Option<f64>, cautious: bool) -> f64 {
+    fn sampled(
+        &mut self,
+        r: Sensed,
+        own: (f64, f64),
+        sample_s: Option<f64>,
+        dt: Option<f64>,
+        cautious: bool,
+    ) -> f64 {
         let Sensed::Good(now) = r else {
             *self = Self::NEW;
             return 0.0;
         };
         let (Some((before_s, before)), Some(s), Some(fdt)) = (self.last, sample_s, dt) else {
-            *self = Self { last: sample_s.map(|s| (s, now)), ..Self::NEW };
+            *self = Self {
+                last: sample_s.map(|s| (s, now)),
+                ..Self::NEW
+            };
             return 0.0;
         };
         let ds = s - before_s;
@@ -107,7 +132,10 @@ impl Track {
     }
 
     fn step(&mut self, speed: f64, at_plan: f64, rep_own: Option<f64>, cautious: bool) -> f64 {
-        let earlier = self.last_speed.replace(speed).or_else(|| rep_own.map(|o| -o));
+        let earlier = self
+            .last_speed
+            .replace(speed)
+            .or_else(|| rep_own.map(|o| -o));
         if (SURE_RUNNER_MPS..=MAX_RUNNER_MPS).contains(&speed) {
             return speed;
         }
@@ -125,7 +153,11 @@ impl Track {
         if animal(speed) && (SURE_RUNNER_MPS..=MAX_ANIMAL_MPS).contains(&earlier) {
             return speed;
         }
-        let capped = if speed > MAX_RUNNER_MPS && at_plan.abs() <= MAX_RUNNER_MPS { MAX_RUNNER_MPS } else { speed };
+        let capped = if speed > MAX_RUNNER_MPS && at_plan.abs() <= MAX_RUNNER_MPS {
+            MAX_RUNNER_MPS
+        } else {
+            speed
+        };
         let mean = 0.5 * (capped + earlier);
         let no_jump = capped.abs() <= MAX_RUNNER_MPS && earlier.abs() <= MAX_RUNNER_MPS;
         if no_jump && mean >= MIN_RUNNER_MPS {
