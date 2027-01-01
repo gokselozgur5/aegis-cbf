@@ -168,3 +168,17 @@ class Ros2NodeWrapperTests(unittest.TestCase):
             with contextlib.redirect_stderr(err):
                 self.assertEqual(ros2_node.main([]), 1)
             self.assertIn("rclpy is not installed", err.getvalue())
+
+    def test_adversarial_duplicate_key_deep_json_and_bad_stamps_fail_closed(self) -> None:
+        with MowerGuardBridge() as bridge:
+            _feed_nominal(bridge, 90.0)
+            dup = '{"source":"remote","source":"machine"}'
+            deep = '{"a":' * 2000 + "1" + "}" * 2000
+            for bad_payload in (dup, deep, "{" + "x" * 5000, '{"source":["machine"]}'):
+                ros2_node.apply_machine_approval_msg(bridge, SimpleNamespace(data=bad_payload), 95.0)
+            self.assertEqual(bridge.on_twist_command(0.4, 0.0, 100.0).decision, "stop")
+            bridge.update_estop(pressed=False, reset_valid=True)
+            _feed_nominal(bridge, 190.0)
+            self.assertEqual(bridge.on_twist_command(0.4, 0.0, 200.0).decision, "proceed")
+            bridge.update_front_range(2.0, None)  # type: ignore[arg-type]
+            self.assertEqual(bridge.on_twist_command(0.4, 0.0, 250.0).reason, "sensor_fault")
