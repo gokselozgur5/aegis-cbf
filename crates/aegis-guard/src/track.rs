@@ -33,7 +33,7 @@ impl Track {
     };
 
     /// How fast the thing comes closer by its own motion, from a reading sampled at `sample_s`.
-    pub(crate) fn closing(&mut self, r: Sensed, own: f64, sample_s: Option<f64>, dt: Option<f64>) -> f64 {
+    pub(crate) fn closing(&mut self, r: Sensed, own: (f64, f64), sample_s: Option<f64>, dt: Option<f64>, cautious: bool) -> f64 {
         let Sensed::Good(now) = r else {
             *self = Self::NEW;
             return 0.0;
@@ -44,31 +44,39 @@ impl Track {
         };
         let ds = s - before_s;
         if ds.abs() <= SAME_SAMPLE_S && (before - now).abs() <= 1e-6 {
-            self.own_peak = self.own_peak.max(own);
+            self.own_peak = self.own_peak.max(own.0);
             return self.closing;
         }
         self.last = Some((s, now));
-        let speed = (before - now) / if ds > SAME_SAMPLE_S { ds } else { fdt } - self.own_peak.max(own);
+        let rate = (before - now) / if ds > SAME_SAMPLE_S { ds } else { fdt };
+        let speed = rate - self.own_peak.max(own.0);
         self.own_peak = 0.0;
-        self.closing = self.step(speed);
+        self.closing = self.step(speed, rate - own.1.max(own.0), cautious);
         self.closing
     }
 
-    fn step(&mut self, speed: f64) -> f64 {
+    fn step(&mut self, speed: f64, at_plan: f64, cautious: bool) -> f64 {
         let earlier = self.last_speed.replace(speed);
         if (SURE_RUNNER_MPS..=MAX_RUNNER_MPS).contains(&speed) {
             return speed;
         }
+        let animal = |x: f64| x > MAX_RUNNER_MPS && x <= MAX_ANIMAL_MPS;
+        if cautious && animal(speed) {
+            return speed;
+        }
+        if speed > MAX_RUNNER_MPS && (SURE_RUNNER_MPS..=MAX_RUNNER_MPS).contains(&at_plan) {
+            return MAX_RUNNER_MPS;
+        }
         let Some(earlier) = earlier else {
             return 0.0;
         };
-        let animal = |x: f64| x > MAX_RUNNER_MPS && x <= MAX_ANIMAL_MPS;
         // A runner who was surely running a step ago may pass the limit of a person.
         if animal(speed) && (SURE_RUNNER_MPS..=MAX_ANIMAL_MPS).contains(&earlier) {
             return speed;
         }
-        let mean = 0.5 * (speed + earlier);
-        let no_jump = speed.abs() <= MAX_RUNNER_MPS && earlier.abs() <= MAX_RUNNER_MPS;
+        let capped = if speed > MAX_RUNNER_MPS && at_plan.abs() <= MAX_RUNNER_MPS { MAX_RUNNER_MPS } else { speed };
+        let mean = 0.5 * (capped + earlier);
+        let no_jump = capped.abs() <= MAX_RUNNER_MPS && earlier.abs() <= MAX_RUNNER_MPS;
         if no_jump && mean >= MIN_RUNNER_MPS {
             mean
         } else {

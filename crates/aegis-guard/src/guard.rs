@@ -100,6 +100,8 @@ pub struct Guard {
     pub(crate) coasting: f64,
     /// Speed in the last frame, positive forwards.
     last_rolling: f64,
+    /// Planned speed in the last frame, positive forwards.
+    last_plan: f64,
     ahead: Track,
     behind: Track,
     approach: Track,
@@ -133,6 +135,7 @@ impl Guard {
             planned_back: false,
             coasting: 0.0,
             last_rolling: 0.0,
+            last_plan: 0.0,
             ahead: Track::NEW,
             behind: Track::NEW,
             approach: Track::NEW,
@@ -380,11 +383,14 @@ impl Guard {
         } else {
             (driven.max(before), -driven.min(before))
         };
+        let before_plan = core::mem::replace(&mut self.last_plan, own);
+        let (pf, pb) = (own.max(before_plan), -own.min(before_plan));
+        let cautious = self.state != State::Running || f.action == Action::BladeOn;
         let s = sample_s(f);
         Closing {
-            ahead: self.ahead.closing(f.range_m, forwards, s, dt),
-            behind: self.behind.closing(f.rear_m, backwards, s, dt),
-            approach: self.approach.closing(f.approach_m, forwards.max(backwards), s, dt),
+            ahead: self.ahead.closing(f.range_m, (forwards, pf), s, dt, cautious),
+            behind: self.behind.closing(f.rear_m, (backwards, pb), s, dt, cautious),
+            approach: self.approach.closing(f.approach_m, (forwards.max(backwards), pf.max(pb)), s, dt, cautious),
         }
     }
 
