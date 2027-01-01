@@ -152,3 +152,51 @@ class MowerGuardBridge:
         self.close()
         self._power_on_locked, self._guard_blade_on = True, False
         return ("stop", "guard_unavailable")
+
+    def update_imu(
+        self, x: float, y: float, z: float, w: float, now_ms: float,
+        orientation_covariance: Sequence[float] | None = None,
+    ) -> AttitudeResult:
+        res = attitude_from_quaternion(x, y, z, w, orientation_covariance)
+        self._imu = (res, float(now_ms))
+        return res
+
+    def update_imu_msg(self, msg: Any, now_ms: float) -> AttitudeResult:
+        res = attitude_from_imu_msg(msg)
+        self._imu = (res, float(now_ms))
+        return res
+
+    def update_front_range(self, range_m: float, now_ms: float) -> None:
+        bad = not (_finite(range_m) and _finite(now_ms)) or float(range_m) < 0.0
+        self._front_range = (None if bad else float(range_m), float(now_ms), bad)
+
+    def update_rear_range(self, range_m: float, now_ms: float) -> None:
+        bad = not (_finite(range_m) and _finite(now_ms)) or float(range_m) < 0.0
+        self._rear_range = (None if bad else float(range_m), float(now_ms), bad)
+
+    def update_odometry(self, speed_mps: float, now_ms: float) -> None:
+        bad = not (_finite(speed_mps) and _finite(now_ms))
+        self._speed = (None if bad else float(speed_mps), float(now_ms), bad)
+
+    def update_blade_zone_clear(self, clear: bool) -> None:
+        self._blade_zone_clear = clear is True
+
+    def update_estop(self, *, pressed: bool, reset_valid: bool = False) -> None:
+        is_pressed = pressed is not False
+        self._estop_pressed = is_pressed
+        if is_pressed:
+            self._estop_latched = True
+        is_reset = reset_valid is True
+        if is_reset and not self._reset_level and not is_pressed:
+            self._pending_reset_edge = True
+        self._reset_level = is_reset
+
+    def submit_approval(
+        self, *, issued_t_ms: float, source: str = "remote",
+        action: str | None = None, target: str | None = None, expires_t_ms: float | None = None,
+    ) -> None:
+        payload: dict[str, Any] = {"issued_t_ms": issued_t_ms, "source": "machine" if source == "machine" else "remote"}
+        for key, val in (("action", action), ("target", target), ("expires_t_ms", expires_t_ms)):
+            if val is not None:
+                payload[key] = val
+        self._pending_approval = payload
