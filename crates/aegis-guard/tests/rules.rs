@@ -272,7 +272,7 @@ fn one_sure_step_counts_and_one_jump_does_not() {
             .collect();
         answers(&frames)
     };
-    // 3 m/s against us needs 0.475 + 3 * 0.499 = 1.97 m, and one step shows it.
+    // 3 m/s against us needs 0.175 + 3 * 0.499 + 3.5 * 0.3 = 2.72 m, and one step shows it.
     assert_eq!(seen(&[1.80, 1.45]), [None, Some(Reason::TooClose)]);
     // A post comes into view. That is no speed, also not in the next frame.
     assert_eq!(seen(&[1.50, 1.45, 0.80, 0.75]), [None; 4]);
