@@ -103,8 +103,7 @@ impl Guard {
         if blade && f.blade_zone_unsafe != Flag::Clear {
             return Some(Reason::BladeZone);
         }
-        if !moves {
-            // The blade turns on the spot, and something runs towards it.
+        let blade_too_close = || {
             let standing = Stopping {
                 speed: 0.0,
                 going: false,
@@ -113,14 +112,19 @@ impl Guard {
                 brake_mps2: self.machine.wet_brake_mps2,
                 steep: false,
             };
-            let runs_at_us = |reading: Sensed, runner: f64| {
+            let hits_blade = |reading: Sensed, runner: f64| {
                 matches!(reading, Sensed::Good(gap)
-                    if runner > 0.0 && !standing.before(gap, runner, braking::MARGIN_M))
+                    if gap < TURN_MARGIN_M
+                        || (runner > 0.0 && !standing.before(gap, runner, braking::MARGIN_M)))
             };
-            return (runs_at_us(f.approach_m, closing.approach)
-                || runs_at_us(f.range_m, closing.ahead)
-                || runs_at_us(f.rear_m, closing.behind))
-            .then_some(Reason::TooClose);
+            (blade
+                && (hits_blade(f.approach_m, closing.approach)
+                    || hits_blade(f.range_m, closing.ahead)
+                    || hits_blade(f.rear_m, closing.behind)))
+            .then_some(Reason::TooClose)
+        };
+        if !moves {
+            return blade_too_close();
         }
         let planned = f.action.speed();
         let measured = self.coasting;
@@ -147,17 +151,18 @@ impl Guard {
         };
         // Without a planned motion the machine still rolls where it was going.
         let drives = matches!(f.action, Action::Drive(_) | Action::Turn | Action::Dock(_));
-        if planned < 0.0 || (!drives && (measured < 0.0 || self.planned_back)) {
-            return self.backward_objection(f, closing, &stopping(true));
-        }
-        // Rolling back against the plan, for example down a wet slope.
-        let rolls_back = measured < -ROLLING_MPS;
-        self.forward_objection(f, closing, &stopping(false))
-            .or_else(|| {
+        let objection = if planned < 0.0 || (!drives && (measured < 0.0 || self.planned_back)) {
+            self.backward_objection(f, closing, &stopping(true))
+        } else {
+            // Rolling back against the plan, for example down a wet slope.
+            let rolls_back = measured < -ROLLING_MPS;
+            self.forward_objection(f, closing, &stopping(false)).or_else(|| {
                 rolls_back
                     .then(|| self.backward_objection(f, closing, &stopping(true)))
                     .flatten()
             })
+        };
+        objection.or_else(blade_too_close)
     }
 
     /// Braking left in the direction of travel, given the weather and the slope.
