@@ -2,6 +2,7 @@ import math
 from types import SimpleNamespace
 import unittest
 
+from bridge import MowerGuardBridge
 from imu_math import (
     attitude_from_imu_msg,
     attitude_from_quaternion,
@@ -50,3 +51,48 @@ class ImuMathTests(unittest.TestCase):
         self.assertIsNone(expected_ground_hit_m(0.25, 10.0, -12.0))
         self.assertIsNone(expected_ground_hit_m(0.0, 10.0, 20.0))
         self.assertAlmostEqual(expected_ground_hit_m(0.25, 10.0, 20.0) or 0.0, 0.50, places=6)
+
+
+def _feed_nominal(bridge: MowerGuardBridge, t_ms: float, *, pitch_deg: float = 0.0, roll_deg: float = 0.0) -> None:
+    bridge.update_imu(*quaternion_from_rpy_deg(roll_deg, pitch_deg, 0.0), t_ms)
+    bridge.update_front_range(3.0, t_ms)
+    bridge.update_odometry(0.0, t_ms)
+    bridge.update_blade_zone_clear(True)
+
+
+class BridgeSafetyIntegrationTests(unittest.TestCase):
+    def test_power_on_lock_rejects_remote_and_unlocks_at_machine(self) -> None:
+        with MowerGuardBridge() as bridge:
+            self.assertTrue(bridge.power_on_locked)
+            _feed_nominal(bridge, 90.0)
+            locked = bridge.on_twist_command(0.5, 0.0, 100.0)
+            self.assertEqual((locked.decision, locked.reason, locked.linear_x_mps), ("stop", "stop_button", 0.0))
+            _feed_nominal(bridge, 190.0)
+            bridge.submit_approval(issued_t_ms=190.0, source="remote")
+            remote = bridge.on_twist_command(0.5, 0.0, 200.0)
+            self.assertEqual((remote.decision, bridge.power_on_locked), ("stop", True))
+            _feed_nominal(bridge, 290.0)
+            bridge.submit_approval(issued_t_ms=290.0, source="machine")
+            clear = bridge.on_twist_command(0.5, 0.0, 300.0)
+            self.assertEqual((clear.decision, clear.linear_x_mps, bridge.power_on_locked), ("proceed", 0.5, False))
+
+    def test_subprocess_crash_and_estop_latch_require_physical_reset(self) -> None:
+        with MowerGuardBridge() as bridge:
+            _feed_nominal(bridge, 90.0)
+            bridge.update_estop(pressed=False, reset_valid=True)
+            self.assertEqual(bridge.on_blade_command(True, 100.0).decision, "proceed")
+            self.assertTrue(bridge.on_twist_command(0.4, 0.0, 150.0).blade_enable)
+            assert bridge._proc is not None
+            bridge._proc.kill()
+            bridge._proc.wait()
+            crashed = bridge.tick(200.0)
+            self.assertEqual((crashed.decision, crashed.blade_enable, bridge.power_on_locked), ("stop", False, True))
+            _feed_nominal(bridge, 240.0)
+            self.assertEqual(bridge.on_twist_command(0.4, 0.0, 250.0).reason, "stop_button")
+            bridge.update_estop(pressed=True, reset_valid=False)
+            bridge.update_estop(pressed=False, reset_valid=False)
+            bridge.submit_approval(issued_t_ms=295.0, source="machine")
+            self.assertEqual(bridge.on_twist_command(0.4, 0.0, 300.0).reason, "stop_button")
+            bridge.update_estop(pressed=False, reset_valid=True)
+            _feed_nominal(bridge, 340.0)
+            self.assertEqual(bridge.on_twist_command(0.4, 0.0, 350.0).decision, "proceed")
