@@ -55,13 +55,23 @@ impl Still {
         travelled_m: 0.0,
     };
 
-    fn follow(&mut self, reading: Sensed, sample_s: Option<f64>, speed: f64, dt: f64, reach_m: f64) {
+    fn follow(
+        &mut self,
+        reading: Sensed,
+        sample_s: Option<f64>,
+        speed: f64,
+        dt: f64,
+        reach_m: f64,
+    ) {
         let Sensed::Good(now) = reading else {
             *self = Self::NEW;
             return;
         };
         if let Some((prev_s, r)) = self.range.filter(|(_, r)| (r - now).abs() <= SAME_RANGE_M) {
-            if prev_s.zip(sample_s).is_some_and(|(a, b)| (b - a).abs() <= SAME_SAMPLE_S) {
+            if prev_s
+                .zip(sample_s)
+                .is_some_and(|(a, b)| (b - a).abs() <= SAME_SAMPLE_S)
+            {
                 return;
             }
             if now < reach_m * NEAR_REACH {
@@ -70,7 +80,10 @@ impl Still {
                 return;
             }
         }
-        *self = Self { range: Some((sample_s, now)), travelled_m: 0.0 };
+        *self = Self {
+            range: Some((sample_s, now)),
+            travelled_m: 0.0,
+        };
     }
 }
 
@@ -79,8 +92,14 @@ fn turns_away(action: Action) -> bool {
 }
 
 fn sample_s(f: &Frame) -> Option<f64> {
-    let age = if let Sensed::Good(a) = f.age_ms { a.max(0.0) } else { 0.0 };
-    (f.t_ms - age).is_finite().then_some((f.t_ms - age) / 1000.0)
+    let age = if let Sensed::Good(a) = f.age_ms {
+        a.max(0.0)
+    } else {
+        0.0
+    };
+    (f.t_ms - age)
+        .is_finite()
+        .then_some((f.t_ms - age) / 1000.0)
 }
 
 /// The decision and everything it has to remember.
@@ -392,28 +411,60 @@ impl Guard {
         };
         let good = matches!(f.speed_mps, Sensed::Good(_));
         let sides = |now: f64, before: f64| {
-            (now.max(before), if good { -signed(now).min(signed(before)) } else { -now.min(before) })
+            (
+                now.max(before),
+                if good {
+                    -signed(now).min(signed(before))
+                } else {
+                    -now.min(before)
+                },
+            )
         };
         let (forwards, backwards) = sides(rolling, before);
         let before_plan = core::mem::replace(&mut self.last_plan, own);
         let (pf, pb) = (own.max(before_plan), -own.min(before_plan));
         let cautious = self.state != State::Running || f.action == Action::BladeOn;
         let s = sample_s(f);
-        let plain = if let Sensed::Good(m) = f.speed_mps { m } else { own };
+        let plain = if let Sensed::Good(m) = f.speed_mps {
+            m
+        } else {
+            own
+        };
         let (pfw, pbw) = sides(plain, core::mem::replace(&mut self.plain_rolling, plain));
         Closing {
-            ahead: self.ahead.closing(f.range_m, (forwards, pf), s, dt, cautious, pfw),
-            behind: self.behind.closing(f.rear_m, (backwards, pb), s, dt, cautious, pbw),
-            approach: self.approach.closing(f.approach_m, (forwards.max(backwards), pf.max(pb)), s, dt, cautious, pfw.max(pbw)),
+            ahead: self
+                .ahead
+                .closing(f.range_m, (forwards, pf), s, dt, cautious, pfw),
+            behind: self
+                .behind
+                .closing(f.rear_m, (backwards, pb), s, dt, cautious, pbw),
+            approach: self.approach.closing(
+                f.approach_m,
+                (forwards.max(backwards), pf.max(pb)),
+                s,
+                dt,
+                cautious,
+                pfw.max(pbw),
+            ),
         }
     }
 
     fn pace(&mut self, f: &Frame, driven: f64, step_s: f64) -> f64 {
         if self.joining && step_s > 0.0 {
             self.joining = false;
-            let r = if self.allowed_mps < 0.0 { &self.behind } else { &self.ahead };
-            let d = if self.allowed_mps < 0.0 { f.rear_m } else { f.range_m };
-            if r.rate(d, sample_s(f), step_s).is_some_and(|v| (v - self.allowed_mps.abs()).abs() <= 0.05) {
+            let r = if self.allowed_mps < 0.0 {
+                &self.behind
+            } else {
+                &self.ahead
+            };
+            let d = if self.allowed_mps < 0.0 {
+                f.rear_m
+            } else {
+                f.range_m
+            };
+            if r.rate(d, sample_s(f), step_s)
+                .is_some_and(|v| (v - self.allowed_mps.abs()).abs() <= 0.05)
+            {
                 self.last_rolling = self.allowed_mps;
             }
         }
@@ -423,9 +474,15 @@ impl Guard {
         let before = self.last_rolling;
         let same_way = (before == 0.0 || driven.signum() == before.signum())
             && (self.allowed_mps == 0.0 || driven.signum() == self.allowed_mps.signum());
-        let cap = if same_way { self.allowed_mps.abs().min(driven.abs()) } else { 0.0 };
+        let cap = if same_way {
+            self.allowed_mps.abs().min(driven.abs())
+        } else {
+            0.0
+        };
         if same_way && cap >= before.abs() {
-            (before.abs() + MAX_ACCEL_MPS2 * step_s).min(cap).copysign(driven)
+            (before.abs() + MAX_ACCEL_MPS2 * step_s)
+                .min(cap)
+                .copysign(driven)
         } else {
             driven
         }
@@ -438,8 +495,10 @@ impl Guard {
             UNKNOWN_REACH_M
         };
         let s = (dt > 0.0).then(|| sample_s(f)).flatten();
-        self.still_ahead.follow(f.range_m, s, driven.max(0.0), dt, reach_m);
-        self.still_behind.follow(f.rear_m, s, (-driven).max(0.0), dt, reach_m);
+        self.still_ahead
+            .follow(f.range_m, s, driven.max(0.0), dt, reach_m);
+        self.still_behind
+            .follow(f.rear_m, s, (-driven).max(0.0), dt, reach_m);
     }
 
     /// Distance driven while the range in that direction stayed the same.
