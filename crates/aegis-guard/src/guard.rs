@@ -74,6 +74,11 @@ fn turns_away(action: Action) -> bool {
     action == Action::Turn || action.speed() < 0.0
 }
 
+fn sample_s(f: &Frame) -> Option<f64> {
+    let age = if let Sensed::Good(a) = f.age_ms { a.max(0.0) } else { 0.0 };
+    (f.t_ms - age).is_finite().then_some((f.t_ms - age) / 1000.0)
+}
+
 /// The decision and everything it has to remember.
 pub struct Guard {
     pub(crate) machine: Machine,
@@ -375,12 +380,11 @@ impl Guard {
         } else {
             (driven.max(before), -driven.min(before))
         };
+        let s = sample_s(f);
         Closing {
-            ahead: self.ahead.closing(f.range_m, forwards, dt),
-            behind: self.behind.closing(f.rear_m, backwards, dt),
-            approach: self
-                .approach
-                .closing(f.approach_m, forwards.max(backwards), dt),
+            ahead: self.ahead.closing(f.range_m, forwards, s, dt),
+            behind: self.behind.closing(f.rear_m, backwards, s, dt),
+            approach: self.approach.closing(f.approach_m, forwards.max(backwards), s, dt),
         }
     }
 

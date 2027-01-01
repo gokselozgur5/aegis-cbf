@@ -12,32 +12,49 @@ const MAX_RUNNER_MPS: f64 = 4.0;
 /// Up to a charging dog, two steps in a row are believed. A single jump means that something
 /// new came into view.
 const MAX_ANIMAL_MPS: f64 = 12.0;
+/// Sample times within one millisecond belong to the same range measurement.
+pub(crate) const SAME_SAMPLE_S: f64 = 0.001;
 
 /// One distance reading over time.
 #[derive(Clone, Copy)]
 pub(crate) struct Track {
-    last: Option<f64>,
+    last: Option<(f64, f64)>,
     last_speed: Option<f64>,
+    closing: f64,
+    own_peak: f64,
 }
 
 impl Track {
     pub(crate) const NEW: Self = Self {
         last: None,
         last_speed: None,
+        closing: 0.0,
+        own_peak: 0.0,
     };
 
-    /// How fast the thing comes closer by its own motion, from a new reading taken `dt`
-    /// seconds after the last one. `own` is our speed towards it. Zero when nothing is believed.
-    pub(crate) fn closing(&mut self, reading: Sensed, own: f64, dt: Option<f64>) -> f64 {
-        let Sensed::Good(now) = reading else {
+    /// How fast the thing comes closer by its own motion, from a reading sampled at `sample_s`.
+    pub(crate) fn closing(&mut self, r: Sensed, own: f64, sample_s: Option<f64>, dt: Option<f64>) -> f64 {
+        let Sensed::Good(now) = r else {
             *self = Self::NEW;
             return 0.0;
         };
-        let (Some(before), Some(dt)) = (self.last.replace(now), dt) else {
-            self.last_speed = None;
+        let (Some((before_s, before)), Some(s), Some(fdt)) = (self.last, sample_s, dt) else {
+            *self = Self { last: sample_s.map(|s| (s, now)), ..Self::NEW };
             return 0.0;
         };
-        let speed = (before - now) / dt - own;
+        let ds = s - before_s;
+        if ds.abs() <= SAME_SAMPLE_S && (before - now).abs() <= 1e-6 {
+            self.own_peak = self.own_peak.max(own);
+            return self.closing;
+        }
+        self.last = Some((s, now));
+        let speed = (before - now) / if ds > SAME_SAMPLE_S { ds } else { fdt } - self.own_peak.max(own);
+        self.own_peak = 0.0;
+        self.closing = self.step(speed);
+        self.closing
+    }
+
+    fn step(&mut self, speed: f64) -> f64 {
         let earlier = self.last_speed.replace(speed);
         if (SURE_RUNNER_MPS..=MAX_RUNNER_MPS).contains(&speed) {
             return speed;
