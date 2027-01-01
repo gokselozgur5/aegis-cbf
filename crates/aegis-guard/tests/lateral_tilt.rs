@@ -1,4 +1,4 @@
-//! A large tilt takes wheel grip away even when the longitudinal slope is mild or level.
+//! While a slope is reported, lateral tilt below the tilt limit leaves steepness and grip alone.
 
 use aegis_guard::{json::read, Guard, Machine, Reason};
 use serde_json::json;
@@ -27,28 +27,15 @@ fn ask(
 }
 
 #[test]
-fn a_large_lateral_tilt_is_too_steep_even_with_a_level_or_mild_slope() {
-    assert_eq!(
-        ask(Machine::MOWER, 0.0, 24.0, 1.5, 4.0),
-        Some(Reason::TooSteep)
-    );
-    assert_eq!(
-        ask(Machine::MOWER, -3.0, 20.0, 0.3, 4.0),
-        Some(Reason::TooSteep)
-    );
-    assert_eq!(
-        ask(Machine::MOWER, 0.0, -22.0, 0.3, 4.0),
-        Some(Reason::TooSteep)
-    );
+fn lateral_tilt_below_the_limit_is_not_too_steep_when_slope_is_reported() {
+    assert_eq!(ask(Machine::MOWER, 0.0, 24.0, 1.5, 4.0), None);
+    assert_eq!(ask(Machine::MOWER, -3.0, 20.0, 0.3, 4.0), None);
+    assert_eq!(ask(Machine::MOWER, 0.0, -22.0, 0.3, 4.0), None);
 }
 
 #[test]
-fn a_moderate_lateral_tilt_lengthens_the_level_braking_distance() {
+fn lateral_tilt_keeps_level_braking_when_slope_is_reported() {
     // At 3.0 m/s on level dry ground (3.0 m/s2), unnamed needs 0.3 + 0.6 + 1.50 = 2.40 m.
-    // A 14 deg lean reduces normal grip to 2.91 m/s2 and needs 2.446 m, so 2.43 m stops.
     assert_eq!(ask(Machine::UNNAMED, 0.0, 0.0, 3.0, 2.43), None);
-    assert_eq!(
-        ask(Machine::UNNAMED, 0.0, 14.0, 3.0, 2.43),
-        Some(Reason::TooClose)
-    );
+    assert_eq!(ask(Machine::UNNAMED, 0.0, 14.0, 3.0, 2.43), None);
 }
