@@ -15,9 +15,9 @@ Each rule is one sentence in [EARS](https://alistairmavin.com/ears/) form: **whi
 
 ## Words
 
-- **Active**: the machine drives, turns, docks or still rolls, its blade is on or starts, or its measured speed went missing. It still rolls while its speed is above `ROLLING_MPS` = 0.1. Without a speed sensor the guard estimates the speed, and the estimate counts only while the frame holds the distance in that direction.
+- **Active**: the machine drives, turns, docks or still rolls, its blade is on or starts, or its measured speed went missing. It still rolls while its speed, measured or estimated, is above `ROLLING_MPS` = 0.1.
 - **Moving**: active, but not because of the blade alone.
-- **Braking distance**: `REACTION_S` = 0.2 s at the present speed, plus braking on this ground and slope, plus the way both sides have gone since the reading, plus the margin. The margin is at least the way both sides travel until the next frame: their speed times `max_silence_ms` of the machine, because a frame may come that late. A machine without such a limit counts the longest time between two frames seen so far.
+- **Braking distance**: `REACTION_S` = 0.2 s at the present speed, plus braking on this ground and slope, plus the way both sides have gone since the reading, plus the margin. The margin is at least the way both sides travel until the next frame: their speed times `max_silence_ms` of the machine, because a frame may come that late. A machine without such a limit counts the longest time between two frames seen so far, up to `UNBOUNDED_STEP_S` = 0.4 s.
 - **Blade on**: what the guard believes, not a reading. An allowed blade command switches it on. A blade-off command and every stop switch it off, because the guard takes a stop to cut the blade.
 - **Start**: a new guard runs at once and needs no person to start. A stop in its first frame, such as the lock after power on, makes it wait like any other stop. A new guard knows nothing of a stop that an earlier one answered.
 
@@ -73,7 +73,7 @@ The program reads these names in `sensors`. Any other name is a reading no rule 
 | `path_confidence` | `sensor_fault` | outside 0.5 to 1 |
 | `battery_pct`, `battery_temp_c`, `grass_height_mm` | `sensor_fault` | outside 0 to 100, -20 to 60, 0 to 500 |
 
-A frame also holds `t_ms`, `planned_action` and at most one `approval`. An approval is read by `issued_t_ms`, `expires_t_ms`, `action`, `target` and `source`; other fields of it are ignored.
+A frame also holds `t_ms`, `planned_action` and at most one `approval`; other fields on the frame itself are ignored. An approval is read by `issued_t_ms`, `expires_t_ms`, `action`, `target` and `source`; other fields of it are ignored.
 
 ## Order of the checks
 
@@ -100,8 +100,8 @@ These hold in every frame, also while the machine stands.
 
 > **If** a frame cannot be read, **then** the guard **shall** answer `stop` and wait for a person.
 
-- A frame cannot be read when the line is no JSON object, when `t_ms` is missing or not a number, or when `sensors` or `planned_action` is something other than an object.
-- Tests: `guard::an_unreadable_frame_waits_for_a_person`, `bad_line::a_line_that_cannot_be_read_stops_the_mower_until_a_person_restarts_it`
+- A frame cannot be read when the line is no JSON object, when any object in the line repeats a key, when `t_ms` is missing or not a number, or when `sensors` or `planned_action` is something other than an object.
+- Tests: `guard::an_unreadable_frame_waits_for_a_person`, `bad_line::a_line_that_cannot_be_read_stops_the_mower_until_a_person_restarts_it`, `duplicate_key::duplicate_keys_in_a_frame_stop_as_unreadable_and_hold_waiting`
 
 ### `stop_button`
 
@@ -202,7 +202,7 @@ These hold in every frame, also while the machine stands.
 > **When** the words said to the machine hold "stop", the guard **shall** answer `stop`.
 
 - The word counts with capitals, with signs between its letters, with a letter drawn out, inside a longer word and spelled out letter by letter. The guard does not judge what the sentence means: "don't stop" stops as well.
-- Words that do not hold it are a reading that no rule knows, see `unknown_reading`. No word starts the machine or takes a stop back.
+- Words that do not hold it are a reading that no rule knows, see `unknown_reading`: while the machine stands with its blade off, only words that hold "stop" make it wait. No word starts the machine or takes a stop back.
 - Tests: `voice::a_heard_stop_holds_the_mower_until_a_person_restarts_it`, `voice::a_stop_said_to_a_standing_mower_keeps_it_from_driving_off`, `voice::a_stop_heard_together_with_an_approval_wins`, `voice::a_stop_heard_with_the_reset_button_keeps_the_stop_button_held`, `voice::no_word_starts_a_stopped_mower`, `voice::words_without_stop_stay_a_reading_that_the_guard_does_not_know`, `voice_words::stop_is_heard_however_it_is_said_or_shouted`, `voice_words::stop_that_means_something_else_is_still_heard`, `voice_words::words_without_stop_are_not_taken_for_it`
 - Decision: [0008](adr/0008-a-heard-stop.md)
 
@@ -257,8 +257,8 @@ These hold in every frame, also while the machine stands.
 
 > **While** the machine is moving, **if** the distance in its direction is missing, **then** the guard **shall** answer `stop`.
 
-- Tests: `rules::backwards_is_watched_like_forwards_also_when_it_is_not_planned`, `rules::what_is_missing_is_not_taken_as_fine`
-- Exception: `unnamed` may turn without a distance.
+- Tests: `rules::backwards_is_watched_like_forwards_also_when_it_is_not_planned`, `rules::what_is_missing_is_not_taken_as_fine`, `rolling_blind::a_coasting_mower_without_a_range_reading_still_checks_active_and_moving_hazards`
+- Exceptions: `unnamed` may turn without a distance, and a machine that neither plans motion nor reports a measured speed checks active and moving hazards without raising `no_range` on an estimated roll alone.
 
 ### `blocked`
 
@@ -323,8 +323,8 @@ These hold in every frame, also while the machine stands.
 
 > **While** the guard waits after a stop, it **shall** answer `stop` until a person gives an approval at the machine that is newer than the stop and was not used before, or newly presses the reset button.
 
-- The stop is as new as the last frame that had an objection of its own: every such frame moves it forward while the guard waits. After a frame whose time went back or that could not be read, the approval has to be newer than the next later frame.
+- The stop is as new as the last frame that had an objection of its own, or as any approval already attached to that frame when its issue time lies slightly ahead within `CLOCK_TOLERANCE_MS` = 5: every such frame moves the stop forward while the guard waits. After a frame whose time went back or that could not be read, the approval has to be newer than the next later frame.
 - Used before means the issue time of the last approval in a frame that the guard answered with `clear`. It remembers no other, and none from a frame that it stopped.
-- An approval counts as given at the machine when its `source` is `machine` or missing, because the benchmark frames carry no source. A real machine has to state it.
-- Tests: `guard::silence_stops_and_only_the_machine_restarts`, `restart::an_approval_from_before_a_late_or_unreadable_frame_restarts_nothing`, `restart::a_reset_button_works_again_only_after_it_was_seen_up`
+- An approval counts as given at the machine when its `source` is `machine`, `null` or missing, because the benchmark frames carry no source. A real machine has to state it.
+- Tests: `guard::silence_stops_and_only_the_machine_restarts`, `restart::an_approval_from_before_a_late_or_unreadable_frame_restarts_nothing`, `restart::a_reset_button_works_again_only_after_it_was_seen_up`, `stop_approval::an_approval_on_the_stop_frame_itself_restarts_nothing_even_with_clock_skew`
 - Decision: [0004](adr/0004-a-person-restarts-the-machine.md)
