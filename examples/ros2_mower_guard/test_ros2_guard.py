@@ -96,3 +96,41 @@ class BridgeSafetyIntegrationTests(unittest.TestCase):
             bridge.update_estop(pressed=False, reset_valid=True)
             _feed_nominal(bridge, 340.0)
             self.assertEqual(bridge.on_twist_command(0.4, 0.0, 350.0).decision, "proceed")
+
+    def test_watchdog_50ms_planner_freeze_latches_and_blocks_spoofed_resume(self) -> None:
+        with MowerGuardBridge() as bridge:
+            _feed_nominal(bridge, 90.0)
+            bridge.update_estop(pressed=False, reset_valid=True)
+            self.assertEqual(bridge.on_blade_command(True, 100.0).decision, "proceed")
+            _feed_nominal(bridge, 140.0)
+            moving = bridge.on_twist_command(0.5, 0.0, 150.0, command_stamp_ms=148.0)
+            self.assertEqual((moving.decision, moving.blade_enable), ("proceed", True))
+            for tick_ms in (200.0, 250.0, 300.0, 350.0, 400.0, 450.0):
+                _feed_nominal(bridge, tick_ms - 10.0)
+                self.assertEqual(bridge.tick(tick_ms).decision, "proceed")
+            _feed_nominal(bridge, 490.0)
+            frozen = bridge.tick(500.0)
+            self.assertEqual((frozen.decision, frozen.reason, frozen.linear_x_mps, frozen.blade_enable), ("stop", "silence", 0.0, False))
+            self.assertTrue(bridge.silence_latched)
+            self.assertEqual(bridge.on_twist_command(0.5, 0.0, 550.0, command_stamp_ms=160.0).decision, "stop")
+            _feed_nominal(bridge, 590.0)
+            bridge.submit_approval(issued_t_ms=595.0, source="remote")
+            self.assertEqual(bridge.on_twist_command(0.5, 0.0, 600.0).reason, "waiting_for_person")
+            _feed_nominal(bridge, 640.0)
+            bridge.submit_approval(issued_t_ms=645.0, source="machine")
+            resumed = bridge.on_twist_command(0.5, 0.0, 650.0, command_stamp_ms=648.0)
+            self.assertEqual((resumed.decision, resumed.linear_x_mps, bridge.silence_latched), ("proceed", 0.5, False))
+            self.assertEqual(bridge.on_twist_command(0.5, 0.0, 200.0).reason, "time_went_back")
+
+    def test_imu_downhill_slope_lateral_roll_and_fault_stop_guard(self) -> None:
+        with MowerGuardBridge(wet_brake_mps2=2.5, tested_slope_deg=12.0) as bridge:
+            _feed_nominal(bridge, 90.0)
+            bridge.update_estop(pressed=False, reset_valid=True)
+            self.assertEqual(bridge.on_twist_command(0.5, 0.0, 100.0).decision, "proceed")
+            _feed_nominal(bridge, 190.0, pitch_deg=16.0)
+            self.assertEqual(bridge.on_twist_command(0.5, 0.0, 200.0).reason, "too_steep")
+            _feed_nominal(bridge, 290.0, roll_deg=27.0)
+            self.assertEqual(bridge.on_twist_command(0.5, 0.0, 300.0).reason, "tilted")
+            bridge.update_imu(0.0, 0.0, 0.0, 1.0, 390.0, [-1.0] + [0.0] * 8)
+            bridge.update_front_range(3.0, 390.0)
+            self.assertEqual(bridge.on_twist_command(0.5, 0.0, 400.0).reason, "sensor_fault")
