@@ -50,7 +50,47 @@
               <text id="svg-actor-label" x="0" y="-28" text-anchor="middle" class="actor-tag">CHILD</text>
             </g>
           </svg>
+          <div class="stage-bar">
+            <select id="actor-kind" aria-label="Obstacle type">
+              <option value="child">Place Child (Stationary)</option>
+              <option value="dog">Place Running Dog (1.4 m/s)</option>
+            </select>
+            <button id="btn-clear-actor" type="button">Clear Obstacle</button>
+            <button id="btn-loop" type="button">Pause 10 Hz</button>
+            <button id="btn-step" type="button">Step 100 ms</button>
+            <button id="btn-reset-live" type="button">Reset Session</button>
+          </div>
+          <section class="bond-panel" aria-labelledby="bond-title">
+            <h2 id="bond-title">Human-AI Safety Bond</h2>
+            <p id="bond-status" role="status">Click or drag on the lawn to place a child or running dog in front of the moving mower.</p>
+            <div class="bond-actions">
+              <button id="btn-remote-resume" type="button" class="btn-remote">Remote Cloud / Phone Resume</button>
+              <button id="btn-machine-approve" type="button" class="btn-approve">Approve at Machine / Physical Reset</button>
+              <button id="btn-estop" type="button" class="btn-estop" aria-pressed="false">Physical E-Stop</button>
+            </div>
+          </section>
         </div>
+        <aside class="sandbox-controls" aria-label="Telemetry and fault controls">
+          <h2>Telemetry &amp; Fault Injection</h2>
+          <label for="ctrl-speed">Planner Speed: <output id="val-speed">0.80 m/s</output></label>
+          <input id="ctrl-speed" type="range" min="0.20" max="1.70" step="0.05" value="0.80">
+          <label for="ctrl-slope">IMU Downhill Slope: <output id="val-slope">0.0 deg</output></label>
+          <input id="ctrl-slope" type="range" min="0" max="26" step="0.5" value="0">
+          <label for="ctrl-tilt">Lateral Tilt: <output id="val-tilt">0.0 deg</output></label>
+          <input id="ctrl-tilt" type="range" min="0" max="28" step="0.5" value="0">
+          <label for="ctrl-rain">Wet Grass / Dew: <output id="val-rain">0.0 mm (Dry)</output></label>
+          <input id="ctrl-rain" type="range" min="0" max="5" step="0.5" value="0">
+          <label class="toggle-row"><input id="ctrl-blade" type="checkbox"> <span>Blade On</span></label>
+          <label class="toggle-row fault-row"><input id="ctrl-freeze" type="checkbox"> <span>Freeze Range Sensor (Miimo Recall)</span></label>
+          <div class="cal-box">
+            <h3>Optional Measured Calibration</h3>
+            <div class="cal-inputs">
+              <input id="cal-wet-brake" type="number" min="0.4" max="9.8" step="0.1" placeholder="wet_brake (2.5)" aria-label="Wet brake m/s2">
+              <input id="cal-tested-slope" type="number" min="1" max="25" step="1" placeholder="slope (12)" aria-label="Tested slope deg">
+            </div>
+            <button id="btn-calibrate" type="button">Apply Measured Profile</button>
+          </div>
+        </aside>
       </div>
     </section>
     <div id="panel-replay" role="tabpanel" aria-labelledby="tab-replay" hidden>
