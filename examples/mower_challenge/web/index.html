@@ -3,17 +3,57 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Mower safety replay</title>
+  <title>Aegis-CBF Mower Safety Sandbox</title>
   <link rel="stylesheet" href="/style.css">
   <script src="/replay.js" defer></script>
+  <script src="/live.js" defer></script>
 </head>
 <body>
   <main>
     <header>
-      <p class="context">Aegis-CBF · Synthetic simulation</p>
-      <h1>Mower safety replay</h1>
-      <p>See what happens when a person enters the path after an operator approves.</p>
+      <p class="context">Aegis-CBF | Stateful Rust Guard (mower profile)</p>
+      <h1>Human-AI Mobility Safety Sandbox</h1>
+      <p>Drive a real stateful Rust CBF guard at 10 Hz or audit the commit-time episode replay.</p>
+      <div class="tabs" role="tablist" aria-label="Sandbox mode">
+        <button id="tab-live" role="tab" aria-selected="true" aria-controls="panel-live" type="button">Live Garden Sandbox</button>
+        <button id="tab-replay" role="tab" aria-selected="false" aria-controls="panel-replay" type="button">Episode Replay</button>
+      </div>
     </header>
+    <section id="panel-live" role="tabpanel" aria-labelledby="tab-live">
+      <div class="sandbox-grid">
+        <div class="sandbox-stage">
+          <div class="hud-strip" role="status" aria-live="polite">
+            <span id="hud-verdict" class="badge" data-verdict="proceed">PROCEED: clear</span>
+            <span id="hud-planner">Planner: DRIVE 0.80 m/s</span>
+            <span id="hud-clearance">Range: 4.00 m</span>
+            <span id="hud-envelope">CBF Stop: 67 cm</span>
+            <span id="hud-brake">Brake: 1.67 m/s2</span>
+          </div>
+          <svg id="lawn-svg" viewBox="0 0 600 240" role="img" aria-label="Top-down interactive lawn. Click or drag to place a child or dog ahead of the mower.">
+            <rect width="600" height="240" class="lawn-bg"/>
+            <g class="lawn-grid">
+              <line x1="100" y1="0" x2="100" y2="240"/><text x="104" y="18">1 m</text><line x1="200" y1="0" x2="200" y2="240"/><text x="204" y="18">2 m</text>
+              <line x1="300" y1="0" x2="300" y2="240"/><text x="304" y="18">3 m</text><line x1="400" y1="0" x2="400" y2="240"/><text x="404" y="18">4 m</text>
+              <line x1="500" y1="0" x2="500" y2="240"/><text x="504" y="18">5 m</text>
+            </g>
+            <path id="svg-envelope" class="cbf-arc" d="M 110 80 L 177 65 A 70 70 0 0 1 177 175 L 110 160 Z"/>
+            <path id="svg-margin" class="margin-arc" d="M 110 92 L 140 86 A 35 35 0 0 1 140 154 L 110 148 Z"/>
+            <text id="svg-envelope-label" class="arc-label" x="145" y="56">CBF Stop: 67 cm</text>
+            <g id="svg-mower" transform="translate(80,120)">
+              <rect x="-32" y="-24" width="62" height="48" rx="8" class="mower-body"/>
+              <circle id="svg-blade" cx="0" cy="0" r="16" class="mower-blade"/>
+              <polygon points="16,-8 28,0 16,8" class="mower-arrow"/>
+            </g>
+            <g id="svg-actor" hidden transform="translate(260,120)">
+              <circle cx="0" cy="0" r="22" class="actor-halo"/>
+              <circle cx="0" cy="0" r="11" class="actor-core"/>
+              <text id="svg-actor-label" x="0" y="-28" text-anchor="middle" class="actor-tag">CHILD</text>
+            </g>
+          </svg>
+        </div>
+      </div>
+    </section>
+    <div id="panel-replay" role="tabpanel" aria-labelledby="tab-replay" hidden>
     <h2 class="audit-title">Read-only incident replay</h2>
     <div class="controls">
       <button id="play" type="button" disabled>Play replay</button>
@@ -53,6 +93,7 @@
       </div>
       <p id="rehearsal-status" role="status">Loading approach evidence…</p>
     </section>
+    </div>
   </main>
 </body>
 </html>
