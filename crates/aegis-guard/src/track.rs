@@ -15,8 +15,8 @@ const MAX_ANIMAL_MPS: f64 = 12.0;
 /// Sample times within one millisecond belong to the same range measurement.
 pub(crate) const SAME_SAMPLE_S: f64 = 0.001;
 
-/// The floor under the closing speed of sample times: what frame times alone say, with our speed
-/// as the frame alone tells it. Holds the last range and the last step.
+/// A floor under the closing speed of sample times: what frame times alone say, for one way of
+/// telling our own speed. Holds the last range and the last step.
 #[derive(Clone, Copy)]
 struct Floor(Option<f64>, Option<f64>);
 
@@ -32,11 +32,11 @@ impl Floor {
         };
         let speed = (before - now) / dt - own;
         let e = self.1.replace(speed);
-        let big = |x: f64| x > MAX_RUNNER_MPS && x <= MAX_ANIMAL_MPS;
+        let big = speed > MAX_RUNNER_MPS && speed <= MAX_ANIMAL_MPS;
+        let ran = e.is_some_and(|e| (SURE_RUNNER_MPS..=MAX_ANIMAL_MPS).contains(&e));
         let mean = 0.5 * (speed + e.unwrap_or(0.0));
         let calm = speed.abs() <= MAX_RUNNER_MPS && e.is_some_and(|e| e.abs() <= MAX_RUNNER_MPS);
-        if (SURE_RUNNER_MPS..=MAX_RUNNER_MPS).contains(&speed) || (big(speed) && e.is_some_and(big))
-        {
+        if (SURE_RUNNER_MPS..=MAX_RUNNER_MPS).contains(&speed) || (big && ran) {
             speed
         } else if calm && mean >= MIN_RUNNER_MPS {
             mean
@@ -49,7 +49,8 @@ impl Floor {
 /// One distance reading over time.
 #[derive(Clone, Copy)]
 pub(crate) struct Track {
-    floor: Floor,
+    /// One floor with the speed the frame tells, one with a held machine standing.
+    floors: [Floor; 2],
     last: Option<(f64, f64)>,
     last_speed: Option<f64>,
     closing: f64,
@@ -64,7 +65,7 @@ impl Track {
         closing: 0.0,
         own_peak: 0.0,
         repeated_own: None,
-        floor: Floor(None, None),
+        floors: [Floor(None, None); 2],
     };
 
     /// Raw closing rate in m/s between the last sample and `r`, before taking our speed off.
@@ -85,13 +86,14 @@ impl Track {
         sample_s: Option<f64>,
         dt: Option<f64>,
         cautious: bool,
-        floor_own: f64,
+        floor_own: [f64; 2],
     ) -> f64 {
-        let mut floor = self.floor;
-        let least = floor.closing(r, floor_own, dt);
+        let mut floors = self.floors;
+        let told = floors[0].closing(r, floor_own[0], dt);
+        let held = floors[1].closing(r, floor_own[1], dt);
         let now = self.sampled(r, own, sample_s, dt, cautious);
-        self.floor = floor;
-        now.max(least)
+        self.floors = floors;
+        now.max(told).max(held)
     }
 
     fn sampled(

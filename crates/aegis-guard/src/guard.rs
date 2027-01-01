@@ -124,6 +124,8 @@ pub struct Guard {
     /// Speed in the last frame, positive forwards.
     last_rolling: f64,
     plain_rolling: f64,
+    /// The same with a held machine standing, whatever is planned.
+    held_rolling: f64,
     /// Last speed command allowed while no speed sensor reports.
     allowed_mps: f64,
     /// True until the first step or stop shows whether we joined mid-run.
@@ -164,6 +166,7 @@ impl Guard {
             coasting: 0.0,
             last_rolling: 0.0,
             plain_rolling: 0.0,
+            held_rolling: 0.0,
             allowed_mps: 0.0,
             joining: true,
             last_plan: 0.0,
@@ -431,21 +434,21 @@ impl Guard {
             own
         };
         let (pfw, pbw) = sides(plain, core::mem::replace(&mut self.plain_rolling, plain));
+        let held = if good { plain } else { driven };
+        let (hfw, hbw) = sides(held, core::mem::replace(&mut self.held_rolling, held));
+        let (ahead, behind) = ([pfw, hfw], [pbw, hbw]);
+        let either = [pfw.max(pbw), hfw.max(hbw)];
+        let all = (forwards.max(backwards), pf.max(pb));
         Closing {
             ahead: self
                 .ahead
-                .closing(f.range_m, (forwards, pf), s, dt, cautious, pfw),
+                .closing(f.range_m, (forwards, pf), s, dt, cautious, ahead),
             behind: self
                 .behind
-                .closing(f.rear_m, (backwards, pb), s, dt, cautious, pbw),
-            approach: self.approach.closing(
-                f.approach_m,
-                (forwards.max(backwards), pf.max(pb)),
-                s,
-                dt,
-                cautious,
-                pfw.max(pbw),
-            ),
+                .closing(f.rear_m, (backwards, pb), s, dt, cautious, behind),
+            approach: self
+                .approach
+                .closing(f.approach_m, all, s, dt, cautious, either),
         }
     }
 
