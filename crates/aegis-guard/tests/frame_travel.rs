@@ -29,12 +29,12 @@ fn slow_frames_stop_the_mower_while_it_can_still_stop() {
 }
 
 #[test]
-fn fast_frames_keep_the_distance_they_had() {
-    // Frames 100 ms apart find the wall 0.15 m closer. With its margin of 0.3 m the mower
-    // needs 1.274 m. After 1.28 m the next frame comes at 1.13 m, where 0.974 m still fit.
+fn fast_frames_count_the_longest_silence_too() {
+    // Frames 100 ms apart, but the next one may take 300 ms and find the wall 0.45 m closer.
+    // So the mower needs 0.974 + 0.45 = 1.424 m: 1.43 m is enough and 1.28 m is not.
     assert_eq!(
         answers(&[(0.0, 1.58), (100.0, 1.43), (200.0, 1.28), (300.0, 1.13)]),
-        [None, None, None, Some(Reason::TooClose)]
+        [None, None, Some(Reason::TooClose), Some(Reason::TooClose)]
     );
 }
 

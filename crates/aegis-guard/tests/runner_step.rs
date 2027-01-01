@@ -19,15 +19,16 @@ fn answers(plan_mps: f64, ranges_m: &[f64]) -> Vec<Option<Reason>> {
 
 #[test]
 fn a_runner_who_gets_faster_than_4_mps_between_two_frames_still_counts() {
-    // The range falls by 0.44 m and then by 0.46 m. The mower takes 0.05 m of each step, so
+    // The range falls by 0.41 m and then by 0.43 m. The mower takes 0.02 m of each step, so
     // the runner comes at 3.9 m/s and then at 4.1 m/s.
-    // The mower alone needs 0.3 + 0.5 * 0.2 + 0.5 * 0.5 / (2 * 1.67) = 0.475 m. While it
-    // stops, 0.2 + 0.5 / 1.67 = 0.499 s pass. In that time a runner at 3.9 m/s covers 1.948 m
-    // and one at 4.1 m/s covers 2.048 m: 2.423 m and 2.522 m in all.
-    // At 2.96 m the first is far enough. At 2.50 m the second is not, and a runner counted
-    // as only 4.0 m/s (2.472 m) would wrongly be.
+    // The mower alone travels 0.2 * 0.2 + 0.2 * 0.2 / (2 * 1.67) = 0.052 m, and 0.2 + 0.2 / 1.67
+    // = 0.320 s pass while it stops. Until the next frame, at most 0.3 s later, both move on.
+    // At 3.9 m/s that is 0.052 + 3.9 * 0.320 + 4.1 * 0.3 = 2.529 m, at 4.1 m/s it is
+    // 0.052 + 4.1 * 0.320 + 4.3 * 0.3 = 2.653 m.
+    // At 3.05 m the first is far enough. At 2.62 m the second is not, and a runner counted
+    // as only 4.0 m/s (2.591 m) would wrongly be.
     assert_eq!(
-        answers(0.5, &[3.40, 2.96, 2.50]),
+        answers(0.2, &[3.46, 3.05, 2.62]),
         [None, None, Some(Reason::TooClose)]
     );
 }

@@ -81,7 +81,8 @@ pub struct Guard {
     pub(crate) blade_on: bool,
     reset_was_set: bool,
     last_t: Option<f64>,
-    /// The longest time between two frames so far, up to the silence limit.
+    /// The longest the next frame may take: the silence limit of the machine, or without
+    /// one the longest time between two frames so far.
     pub(crate) longest_step_s: f64,
     /// A silence has been noticed and nothing has arrived since.
     silence_noticed: bool,
@@ -116,7 +117,11 @@ impl Guard {
             blade_on: false,
             reset_was_set: false,
             last_t: None,
-            longest_step_s: 0.0,
+            longest_step_s: if machine.max_silence_ms.is_finite() {
+                machine.max_silence_ms / 1000.0
+            } else {
+                0.0
+            },
             silence_noticed: false,
             planned_back: false,
             coasting: 0.0,

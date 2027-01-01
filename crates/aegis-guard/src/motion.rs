@@ -27,7 +27,7 @@ struct Stopping {
     /// It is planned or measured to move, and not only estimated to roll still.
     going: bool,
     age_s: f64,
-    /// The longest the next frame has taken to come.
+    /// The longest the next frame may take to come.
     step_s: f64,
     brake_mps2: f64,
     /// Steeper down than the brakes can hold or than anybody has tested.
