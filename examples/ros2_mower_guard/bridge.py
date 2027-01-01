@@ -249,3 +249,34 @@ class MowerGuardBridge:
         if fault:
             sensors["failed"] = True
         return (sensors, fault)
+
+    def _build_frame(
+        self, planned: dict[str, Any], now_ms: float, *, untrusted_replay: bool = False
+    ) -> tuple[dict[str, Any], dict[str, Any] | None, bool, bool]:
+        sensors, fault = self._collect_sensors(now_ms, untrusted_replay=untrusted_replay)
+        approval = self._pending_approval
+        self._pending_approval = None
+        if approval is not None and approval.get("source") != "machine":
+            approval = {**approval, "source": "remote"}
+        valid_app = self._is_valid_machine_approval(approval, now_ms)
+        valid_rst = self._pending_reset_edge and not self._estop_pressed
+        if valid_rst:
+            self._pending_reset_edge = False
+        prereq_ok = not fault and not untrusted_replay and "imu_ok" not in sensors
+        unlock_app = (
+            self._power_on_locked and not self._estop_latched and not self._estop_pressed
+            and valid_app and prereq_ok
+        )
+        unlock_rst = self._power_on_locked and not self._estop_pressed and valid_rst
+        if self._power_on_locked and not (unlock_app or unlock_rst):
+            sensors["power_on_locked"] = True
+            self._rust_saw_power_lock = True
+        else:
+            sensors["power_on_locked"] = False
+        pulse = valid_rst or (unlock_app and self._rust_saw_power_lock and not self._rust_reset_high)
+        sensors["estop_reset_valid"] = bool(pulse)
+        self._rust_reset_high = bool(pulse)
+        frame: dict[str, Any] = {"t_ms": now_ms, "sensors": sensors, "planned_action": planned}
+        if approval is not None:
+            frame["approval"] = approval
+        return (frame, approval, valid_app, valid_rst)
