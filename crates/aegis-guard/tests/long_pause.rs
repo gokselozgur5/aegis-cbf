@@ -4,7 +4,11 @@
 use aegis_guard::{json::read, Guard, Machine, Reason};
 use serde_json::json;
 
-fn run(machine: Machine, speed_mps: f64, frames: &[(f64, f64, Option<f64>)]) -> Vec<Option<Reason>> {
+fn run(
+    machine: Machine,
+    speed_mps: f64,
+    frames: &[(f64, f64, Option<f64>)],
+) -> Vec<Option<Reason>> {
     let mut guard = Guard::new(machine);
     frames
         .iter()
@@ -42,7 +46,11 @@ fn an_unnamed_machine_remembers_a_slow_step_after_faster_ones_return() {
 
 #[test]
 fn a_silence_does_not_grow_the_margin_beyond_the_silence_limit() {
-    let frames = [(0.0, 4.0, None), (1000.0, 4.0, None), (1100.0, 1.50, Some(1050.0))];
+    let frames = [
+        (0.0, 4.0, None),
+        (1000.0, 4.0, None),
+        (1100.0, 1.50, Some(1050.0)),
+    ];
     assert_eq!(
         run(Machine::MOWER, 1.5, &frames),
         [None, Some(Reason::Silence), None]

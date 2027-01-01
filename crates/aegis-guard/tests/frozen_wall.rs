@@ -5,7 +5,11 @@ use serde_json::json;
 
 fn answers(speed_mps: f64, steps: &[(f64, f64, f64)]) -> Vec<Option<Reason>> {
     let mut guard = Guard::new(Machine::MOWER);
-    let key = if speed_mps < 0.0 { "rear_clearance_m" } else { "forward_clearance_m" };
+    let key = if speed_mps < 0.0 {
+        "rear_clearance_m"
+    } else {
+        "forward_clearance_m"
+    };
     steps
         .iter()
         .map(|&(t_ms, age_ms, range_m)| {
