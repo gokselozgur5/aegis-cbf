@@ -193,9 +193,11 @@ impl Guard {
     /// What speaks against driving forwards, turning or docking.
     fn forward_objection(&self, f: &Frame, closing: Closing, stop: &Stopping) -> Option<Reason> {
         let turns = f.action == Action::Turn;
+        let drives = matches!(f.action, Action::Drive(_) | Action::Turn | Action::Dock(_));
         let gap = match f.range_m {
             Sensed::Good(gap) => Some(gap),
-            _ if turns && !self.machine.turn_needs_range => None,
+            // When coasting is only estimated, the last allowed move has already checked the room.
+            _ if (turns && !self.machine.turn_needs_range) || (!drives && f.speed_mps == Sensed::Absent) => None,
             _ => return Some(Reason::NoRange),
         };
         if f.blocked == Flag::Set {
@@ -231,8 +233,11 @@ impl Guard {
 
     /// What speaks against moving backwards, planned or not.
     fn backward_objection(&self, f: &Frame, closing: Closing, stop: &Stopping) -> Option<Reason> {
-        let Sensed::Good(gap) = f.rear_m else {
-            return Some(Reason::NoRange);
+        let drives = matches!(f.action, Action::Drive(_) | Action::Turn | Action::Dock(_));
+        let gap = match f.rear_m {
+            Sensed::Good(gap) => Some(gap),
+            _ if !drives && f.speed_mps == Sensed::Absent => None,
+            _ => return Some(Reason::NoRange),
         };
         if f.rear_blocked == Flag::Set {
             return Some(Reason::Blocked);
@@ -250,7 +255,7 @@ impl Guard {
             }
         }
         let margin = self.margin_m(f, stop, true);
-        let gap = self.effective_gap(gap, closing.behind, margin, stop, true);
+        let gap = self.effective_gap(gap?, closing.behind, margin, stop, true);
         (!stop.before(gap, closing.behind, margin)).then_some(Reason::TooClose)
     }
 

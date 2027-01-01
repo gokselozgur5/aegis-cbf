@@ -306,15 +306,8 @@ impl Guard {
             let too_old = self.state != State::Running && age_ms > MAX_APPROVAL_AGE_MS;
             !a.valid || too_old || age_ms.is_nan() || age_ms < -CLOCK_TOLERANCE_MS
         });
-        // A machine that still rolls moves, whatever is planned. When its speed is only an
-        // estimate, the last frame has left room to brake, and a new distance is checked again.
-        let distance = if self.coasting < 0.0 {
-            f.rear_m
-        } else {
-            f.range_m
-        };
-        let checked = matches!(f.speed_mps, Sensed::Good(_)) || distance != Sensed::Absent;
-        let moves = (self.coasting.abs() > ROLLING_MPS && checked)
+        // A machine that still rolls moves, whatever is planned.
+        let moves = self.coasting.abs() > ROLLING_MPS
             || matches!(f.action, Action::Drive(_) | Action::Turn | Action::Dock(_));
         let set = |flag: Flag, reason: Reason| (flag == Flag::Set).then_some(reason);
         if !self.machine.is_usable() {
