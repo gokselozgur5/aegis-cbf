@@ -19,7 +19,9 @@ Up to 100 ms the guard adds the way both sides may have gone since the reading. 
 
 A machine has to deliver its readings within 100 ms. One that is slower stops needlessly and needs faster sensors, not a higher limit.
 
-The mower also drives on until the next frame arrives. The margin is therefore at least the way both sides travel in the longest time between two frames seen so far, never more than the silence limit of the machine. A dock move with the blade off is the exception: its margin stays zero.
+The mower also drives on until the next frame arrives. The margin is therefore at least the way both sides travel in the longest silence the machine accepts, 300 ms for the mower, because the next frame may take that long. A machine without a silence limit counts the longest time between two frames seen so far. A dock move with the blade off is the exception: its margin stays zero.
+
+This costs needless stops. With the learned time the margin grew only after a slow frame had been seen. With the whole limit it is larger from the first frame whenever both sides together are faster than 1 m/s.
 
 ## Rules
 

@@ -17,7 +17,7 @@ Each rule is one sentence in [EARS](https://alistairmavin.com/ears/) form: **whi
 
 - **Active**: the machine drives, turns, docks or still rolls, its blade is on or starts, or its measured speed went missing. It still rolls while its speed is above `ROLLING_MPS` = 0.1. Without a speed sensor the guard estimates the speed, and the estimate counts only while the frame holds the distance in that direction.
 - **Moving**: active, but not because of the blade alone.
-- **Braking distance**: `REACTION_S` = 0.2 s at the present speed, plus braking on this ground and slope, plus the way both sides have gone since the reading, plus the margin. The margin is at least the way both sides travel until the next frame: their speed times the longest time between two frames seen so far, never more than `max_silence_ms` of the machine.
+- **Braking distance**: `REACTION_S` = 0.2 s at the present speed, plus braking on this ground and slope, plus the way both sides have gone since the reading, plus the margin. The margin is at least the way both sides travel until the next frame: their speed times `max_silence_ms` of the machine, because a frame may come that late. A machine without such a limit counts the longest time between two frames seen so far.
 - **Blade on**: what the guard believes, not a reading. An allowed blade command switches it on. A blade-off command and every stop switch it off, because the guard takes a stop to cut the blade.
 - **Start**: a new guard runs at once and needs no person to start. A stop in its first frame, such as the lock after power on, makes it wait like any other stop. A new guard knows nothing of a stop that an earlier one answered.
 
@@ -306,7 +306,7 @@ These hold in every frame, also while the machine stands.
 > **While** the blade turns on the spot, **if** something that comes closer would reach the margin within the reaction time, **then** the guard **shall** answer `stop`.
 
 - Values: `MARGIN_M` = 0.3, `TURN_MARGIN_M` = 0.1 for a turn, `DOCK_MARGIN_M` = 0 for a dock move with the blade off, both only up to `SLOW_MPS` = 0.3
-- A dock move with the blade off keeps `DOCK_MARGIN_M` also when frames are slow: the travel until the next frame is not added, because the dock is there to be touched.
+- A dock move with the blade off keeps `DOCK_MARGIN_M`: the travel until the next frame is not added, because the dock is there to be touched.
 - Something that comes closer counts from `MIN_RUNNER_MPS` = 0.2 up to `MAX_ANIMAL_MPS` = 12. One step from `SURE_RUNNER_MPS` = 1 up to `MAX_RUNNER_MPS` = 4 counts at once. Below that the mean of two steps counts, so a single small jump of the reading does not.
 - One step above `MAX_RUNNER_MPS` counts at once when the step before it was at least `SURE_RUNNER_MPS` and at most `MAX_ANIMAL_MPS` = 12, as for a runner who gets faster. After a slower step, for example a range that stood still, it does not count by itself.
 - A machine that the guard holds counts as standing unless a speed is measured: the planned speed is then not taken off what comes closer.
