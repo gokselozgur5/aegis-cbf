@@ -154,4 +154,47 @@
     } catch { ui.bondStatus.textContent = "Live Rust guard session unreachable."; }
     finally { state.inFlight = false; }
   }
+
+  function syncEstopUi() {
+    ui.btnEstop.setAttribute("aria-pressed", String(state.estopLatched));
+    ui.btnEstop.textContent = state.estopLatched ? "Release E-Stop (Latched)" : "Physical E-Stop";
+  }
+
+  function setLoop(active) {
+    clearInterval(state.timer);
+    state.runningLoop = active;
+    ui.btnLoop.textContent = active ? "Pause 10 Hz" : "Run 10 Hz";
+    if (active) state.timer = setInterval(stepTick, 100);
+  }
+
+  async function resetSession(cfg) {
+    try {
+      const res = await fetch("/api/live/reset", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cfg || {}) });
+      if (!res.ok) {
+        ui.bondStatus.dataset.tone = "refused";
+        ui.bondStatus.textContent = "Calibration rejected: wet_brake on tested_slope must leave >= 0.30 m/s2 reserve.";
+        return;
+      }
+      Object.assign(state, { tMs: 0, mowerX: 0.8, actualSpeed: 0.0, decision: "proceed", reason: "clear", actor: null, frozenRange: null, estopLatched: false, rustBladeOn: false, pendingBond: null });
+      ui.freeze.checked = false;
+      syncEstopUi();
+      renderStage(4.0);
+      await stepTick();
+    } catch { ui.bondStatus.textContent = "Could not reset live Rust guard session."; }
+  }
+
+  ui.btnClear.addEventListener("click", () => { state.actor = null; renderStage(state.frozenRange ?? 4.0); });
+  ui.btnLoop.addEventListener("click", () => setLoop(!state.runningLoop));
+  ui.btnStep.addEventListener("click", () => { stepTick(); });
+  ui.btnReset.addEventListener("click", () => { resetSession({}); });
+  ui.btnRemote.addEventListener("click", () => { state.pendingBond = "remote"; if (!state.runningLoop) stepTick(); });
+  ui.btnApprove.addEventListener("click", () => { state.pendingBond = "machine"; if (!state.runningLoop) stepTick(); });
+  ui.btnEstop.addEventListener("click", () => { state.estopLatched = !state.estopLatched; syncEstopUi(); if (!state.runningLoop) stepTick(); });
+  ui.btnCal.addEventListener("click", () => {
+    const hasBoth = ui.calBrake.value.trim() !== "" && ui.calSlope.value.trim() !== "";
+    resetSession(hasBoth ? { wet_brake: Number(ui.calBrake.value), tested_slope: Number(ui.calSlope.value) } : {});
+  });
+
+  renderStage(4.0);
+  resetSession({}).then(() => setLoop(true));
 })();
