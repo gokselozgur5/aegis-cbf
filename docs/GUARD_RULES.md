@@ -258,7 +258,7 @@ These hold in every frame, also while the machine stands.
 > **While** the machine is moving, **if** the distance in its direction is missing, **then** the guard **shall** answer `stop`.
 
 - Tests: `rules::backwards_is_watched_like_forwards_also_when_it_is_not_planned`, `rules::what_is_missing_is_not_taken_as_fine`, `rolling_blind::a_coasting_mower_without_a_range_reading_still_checks_active_and_moving_hazards`
-- Exceptions: `unnamed` may turn without a distance, and a machine that neither plans motion nor reports a measured speed checks active and moving hazards without raising `no_range` on an estimated roll alone.
+- Exceptions: `unnamed` may turn without a distance, and while neither motion is planned nor measured speed reported, a missing distance ahead does not raise `no_range` on an estimated forward roll alone (active and moving hazards are still checked; a missing distance behind still stops as `no_range`).
 
 ### `blocked`
 
