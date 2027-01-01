@@ -92,4 +92,28 @@
   ui.lawn.addEventListener("pointerdown", (ev) => { state.dragging = true; placeFromEvent(ev); });
   ui.lawn.addEventListener("pointermove", (ev) => { if (state.dragging) placeFromEvent(ev); });
   ui.lawn.addEventListener("pointerup", () => { state.dragging = false; });
+
+  function updateBondNotice(bond, ans) {
+    if (bond === "remote" && ans.decision === "stop") {
+      ui.bondStatus.dataset.tone = "refused";
+      ui.bondStatus.textContent = `REFUSED BY RUST GUARD: Remote Cloud / Phone Resume rejected (${ans.reason}). Physical presence at the machine is mandatory.`;
+    } else if (bond === "machine" && ans.decision === "proceed") {
+      ui.bondStatus.dataset.tone = "ok";
+      ui.bondStatus.textContent = "Physical at-machine approval verified by Rust guard. Safe motion resumed.";
+    } else if (ans.reason === "waiting_for_person") {
+      ui.bondStatus.dataset.tone = "waiting";
+      ui.bondStatus.textContent = "HOLD (waiting_for_person): AI planner requests DRIVE, but guard holds mower until approved at the machine.";
+    } else if (ans.reason === "stop_button") {
+      ui.bondStatus.dataset.tone = "stop";
+      ui.bondStatus.textContent = state.estopLatched
+        ? "E-STOP LATCHED (stop_button): Release Physical E-Stop first, then press Approve at Machine / Physical Reset."
+        : "E-Stop button released; guard remains latched in stop_button until Physical Reset at the machine.";
+    } else if (ans.decision === "stop") {
+      ui.bondStatus.dataset.tone = "stop";
+      ui.bondStatus.textContent = `VETOED BY RUST GUARD (${ans.reason}): Motion and cutter blade inhibited.`;
+    } else {
+      ui.bondStatus.dataset.tone = "ok";
+      ui.bondStatus.textContent = "Rust guard permits motion (10 Hz). Click or drag on the lawn to place a child or running dog.";
+    }
+  }
 })();
