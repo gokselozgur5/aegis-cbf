@@ -47,13 +47,22 @@ def decision_to_json(cmd: SafeCommand) -> str:
     })
 
 
+def _strict_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for key, val in pairs:
+        if key in out:
+            raise ValueError(f"duplicate JSON key: {key}")
+        out[key] = val
+    return out
+
+
 def apply_machine_approval_msg(bridge: MowerGuardBridge, msg: Any, now_ms: float) -> None:
     raw = getattr(msg, "data", msg)
     if isinstance(raw, bool):
         if raw:
             bridge.submit_approval(issued_t_ms=now_ms, source="machine")
         return
-    if not isinstance(raw, str):
+    if not isinstance(raw, str) or len(raw) > 4096:
         return
     text = raw.strip()
     if text == "reset":
@@ -61,8 +70,8 @@ def apply_machine_approval_msg(bridge: MowerGuardBridge, msg: Any, now_ms: float
         return
     if text.startswith("{"):
         try:
-            obj = json.loads(text)
-        except ValueError:
+            obj = json.loads(text, object_pairs_hook=_strict_json_object)
+        except (ValueError, TypeError, RecursionError):
             return
         if not isinstance(obj, dict):
             return
@@ -73,8 +82,9 @@ def apply_machine_approval_msg(bridge: MowerGuardBridge, msg: Any, now_ms: float
             )
             return
         issued = obj.get("issued_t_ms", now_ms)
+        source = obj.get("source")
         bridge.submit_approval(
-            issued_t_ms=issued, source=str(obj.get("source", "remote")),
+            issued_t_ms=issued, source="machine" if source == "machine" else "remote",
             action=obj.get("action"), target=obj.get("target"), expires_t_ms=obj.get("expires_t_ms"),
         )
         return

@@ -158,25 +158,29 @@ class MowerGuardBridge:
         orientation_covariance: Sequence[float] | None = None,
     ) -> AttitudeResult:
         res = attitude_from_quaternion(x, y, z, w, orientation_covariance)
-        self._imu = (res, float(now_ms))
+        if not _finite(now_ms):
+            res = AttitudeResult(None, None, True)
+        self._imu = (res, float(now_ms) if _finite(now_ms) else math.nan)
         return res
 
     def update_imu_msg(self, msg: Any, now_ms: float) -> AttitudeResult:
         res = attitude_from_imu_msg(msg)
-        self._imu = (res, float(now_ms))
+        if not _finite(now_ms):
+            res = AttitudeResult(None, None, True)
+        self._imu = (res, float(now_ms) if _finite(now_ms) else math.nan)
         return res
 
     def update_front_range(self, range_m: float, now_ms: float) -> None:
         bad = not (_finite(range_m) and _finite(now_ms)) or float(range_m) < 0.0
-        self._front_range = (None if bad else float(range_m), float(now_ms), bad)
+        self._front_range = (None if bad else float(range_m), float(now_ms) if _finite(now_ms) else math.nan, bad)
 
     def update_rear_range(self, range_m: float, now_ms: float) -> None:
         bad = not (_finite(range_m) and _finite(now_ms)) or float(range_m) < 0.0
-        self._rear_range = (None if bad else float(range_m), float(now_ms), bad)
+        self._rear_range = (None if bad else float(range_m), float(now_ms) if _finite(now_ms) else math.nan, bad)
 
     def update_odometry(self, speed_mps: float, now_ms: float) -> None:
         bad = not (_finite(speed_mps) and _finite(now_ms))
-        self._speed = (None if bad else float(speed_mps), float(now_ms), bad)
+        self._speed = (None if bad else float(speed_mps), float(now_ms) if _finite(now_ms) else math.nan, bad)
 
     def update_blade_zone_clear(self, clear: bool) -> None:
         self._blade_zone_clear = clear is True
@@ -242,7 +246,7 @@ class MowerGuardBridge:
             sensors["replay"] = True
         if stamps and _finite(now_ms):
             ages = [now_ms - ts for ts in stamps]
-            if any(a < -CLOCK_TOLERANCE_MS for a in ages):
+            if any(not math.isfinite(a) or a < -CLOCK_TOLERANCE_MS for a in ages):
                 fault = True
             else:
                 sensors["last_update_ms"] = max(0.0, max(ages))
