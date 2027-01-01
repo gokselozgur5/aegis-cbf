@@ -48,6 +48,39 @@ def _machine_spec(wet_brake: object = None, tested_slope: object = None) -> dict
         return None
     args = ["mower", f"wet_brake={wb}", f"tested_slope={ts}"]
     return {**base, "args": args, "dry_mps2": wb, "wet_mps2": wb, "unk_mps2": wb, "steepest_deg": ts}
+
+
+def _unique_object(pairs: list[tuple[str, object]]) -> dict:
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("duplicate key")
+    return obj
+
+
+def _parse_json(raw: bytes) -> object:
+    bad_const = lambda _: (_ for _ in ()).throw(ValueError("non-finite constant"))
+    return json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object, parse_constant=bad_const)
+
+
+def braking_envelope(frame: object, spec: dict) -> dict:
+    sensors = frame.get("sensors") if type(frame) is dict else None
+    planned = frame.get("planned_action") if type(frame) is dict else None
+    s = sensors if type(sensors) is dict else {}
+    p = planned if type(planned) is dict else {}
+    rain = _num(s.get("rain_mm"))
+    level = spec["dry_mps2"] if rain == 0.0 else (spec["unk_mps2"] if rain is None else spec["wet_mps2"])
+    kind = p.get("type")
+    pv = (_num(p.get("speed_mps")) or (0.3 if kind == "dock" else 0.0)) if kind in ("drive", "follow_lane", "dock") else 0.0
+    mv = _num(s.get("speed_mps")) or 0.0
+    speed, back = max(abs(pv), abs(mv)), pv < 0.0
+    slope, tilt = _num(s.get("slope_deg")), _num(s.get("tilt_deg"))
+    down = max(0.0, (slope if back else -slope) if slope is not None else (abs(tilt) if tilt is not None else 0.0))
+    brake = _left_on_slope(level, down)
+    age_ms = _num(s.get("last_update_ms"))
+    age_s = max(0.0, (20.0 if age_ms is None else age_ms) / 1000.0)
+    margin = 0.1 if (kind == "turn" and speed <= 0.3 and not back) else (0.0 if (kind == "dock" and speed <= 0.3) else 0.3)
+    env = spec["reach_m"] if brake <= 0.01 else min(spec["reach_m"], margin + speed * (age_s + 0.2) + (speed * speed) / (2.0 * brake))
+    return {"envelope_m": round(env, 4), "effective_brake_mps2": round(brake, 4), "margin_m": margin}
 ASSETS = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
