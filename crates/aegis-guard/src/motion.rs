@@ -156,11 +156,12 @@ impl Guard {
         } else {
             // Rolling back against the plan, for example down a wet slope.
             let rolls_back = measured < -ROLLING_MPS;
-            self.forward_objection(f, closing, &stopping(false)).or_else(|| {
-                rolls_back
-                    .then(|| self.backward_objection(f, closing, &stopping(true)))
-                    .flatten()
-            })
+            self.forward_objection(f, closing, &stopping(false))
+                .or_else(|| {
+                    rolls_back
+                        .then(|| self.backward_objection(f, closing, &stopping(true)))
+                        .flatten()
+                })
         };
         objection.or_else(blade_too_close)
     }
@@ -185,7 +186,14 @@ impl Guard {
         }
     }
 
-    fn effective_gap(&self, gap: f64, runner: f64, margin: f64, stop: &Stopping, back: bool) -> f64 {
+    fn effective_gap(
+        &self,
+        gap: f64,
+        runner: f64,
+        margin: f64,
+        stop: &Stopping,
+        back: bool,
+    ) -> f64 {
         let reserve = (margin - (stop.speed + runner) * stop.step_s).max(0.0);
         (gap - (self.driven_blind_m(back) - reserve).max(0.0)).max(0.0)
     }
@@ -197,7 +205,11 @@ impl Guard {
         let gap = match f.range_m {
             Sensed::Good(gap) => Some(gap),
             // When coasting is only estimated, the last allowed move has already checked the room.
-            _ if (turns && !self.machine.turn_needs_range) || (!drives && f.speed_mps == Sensed::Absent) => None,
+            _ if (turns && !self.machine.turn_needs_range)
+                || (!drives && f.speed_mps == Sensed::Absent) =>
+            {
+                None
+            }
             _ => return Some(Reason::NoRange),
         };
         if f.blocked == Flag::Set {

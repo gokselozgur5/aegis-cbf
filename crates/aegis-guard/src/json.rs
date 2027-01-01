@@ -73,7 +73,11 @@ pub fn parse(line: &str, machine: &Machine) -> Option<Frame> {
 
 fn unique_keys(line: &str) -> bool {
     use std::collections::BTreeSet;
-    let (bytes, mut i, mut stack) = (line.as_bytes(), 0, Vec::<Option<(BTreeSet<String>, bool)>>::new());
+    let (bytes, mut i, mut stack) = (
+        line.as_bytes(),
+        0,
+        Vec::<Option<(BTreeSet<String>, bool)>>::new(),
+    );
     while let Some(&b) = bytes.get(i) {
         i += 1;
         match b {
@@ -96,7 +100,10 @@ fn unique_keys(line: &str) -> bool {
                     }
                 }
                 if let Some(Some((keys, true))) = stack.last_mut() {
-                    let Some(k) = line.get(start..i).and_then(|s| serde_json::from_str(s).ok()) else {
+                    let Some(k) = line
+                        .get(start..i)
+                        .and_then(|s| serde_json::from_str(s).ok())
+                    else {
                         return false;
                     };
                     if !keys.insert(k) {
