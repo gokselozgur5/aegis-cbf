@@ -23,8 +23,17 @@ fn an_approval_on_the_stop_frame_itself_restarts_nothing_even_with_clock_skew() 
     let mut g = Guard::new(Machine::MOWER);
     assert_eq!(ask(&mut g, 0.0, None, None), None);
     assert_eq!(ask(&mut g, 100.0, None, None), None);
-    assert_eq!(ask(&mut g, 200.0, Some("stop"), Some(203.0)), Some(Reason::VoiceStop));
-    assert_eq!(ask(&mut g, 300.0, None, Some(203.0)), Some(Reason::WaitingForPerson));
-    assert_eq!(ask(&mut g, 400.0, None, None), Some(Reason::WaitingForPerson));
+    assert_eq!(
+        ask(&mut g, 200.0, Some("stop"), Some(203.0)),
+        Some(Reason::VoiceStop)
+    );
+    assert_eq!(
+        ask(&mut g, 300.0, None, Some(203.0)),
+        Some(Reason::WaitingForPerson)
+    );
+    assert_eq!(
+        ask(&mut g, 400.0, None, None),
+        Some(Reason::WaitingForPerson)
+    );
     assert_eq!(ask(&mut g, 500.0, None, Some(490.0)), None);
 }

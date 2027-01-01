@@ -8,7 +8,8 @@ fn run(frames: &[(f64, Value, Value)]) -> Vec<Option<Reason>> {
     frames
         .iter()
         .map(|(t_ms, action, extra)| {
-            let mut sensors = json!({"last_update_ms": 0, "rain_mm": 0, "forward_clearance_m": 4.0});
+            let mut sensors =
+                json!({"last_update_ms": 0, "rain_mm": 0, "forward_clearance_m": 4.0});
             for (k, v) in extra.as_object().unwrap() {
                 sensors[k] = v.clone();
             }
@@ -25,10 +26,18 @@ fn a_range_inside_the_turn_margin_refuses_a_turning_blade() {
     for key in ["forward_clearance_m", "rear_clearance_m"] {
         let frames = [
             (0.0, beep.clone(), json!({key: 0.05})),
-            (100.0, blade.clone(), json!({key: 0.05, "blade_zone_clear": true})),
+            (
+                100.0,
+                blade.clone(),
+                json!({key: 0.05, "blade_zone_clear": true}),
+            ),
         ];
         assert_eq!(run(&frames), [None, Some(Reason::TooClose)], "{key}");
-        let fence = [(0.0, blade.clone(), json!({key: 0.15, "blade_zone_clear": true}))];
+        let fence = [(
+            0.0,
+            blade.clone(),
+            json!({key: 0.15, "blade_zone_clear": true}),
+        )];
         assert_eq!(run(&fence), [None], "{key} fence");
     }
 }
@@ -40,7 +49,11 @@ fn somebody_who_comes_up_behind_a_forward_mowing_mower_stops_it() {
     for step in 1..=9 {
         let rear_m = 1.0 - 0.1 * f64::from(step);
         let s = json!({"blade_zone_clear": true, "rear_clearance_m": rear_m, "speed_mps": 0.5});
-        frames.push((f64::from(step * 100), json!({"type": "drive", "speed_mps": 0.5}), s));
+        frames.push((
+            f64::from(step * 100),
+            json!({"type": "drive", "speed_mps": 0.5}),
+            s,
+        ));
     }
     let seen = run(&frames);
     assert!(seen[1..=6].contains(&Some(Reason::TooClose)), "{seen:?}");
