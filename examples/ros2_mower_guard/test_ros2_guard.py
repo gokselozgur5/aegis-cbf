@@ -1,3 +1,5 @@
+import contextlib
+import io
 import math
 from types import SimpleNamespace
 import unittest
@@ -9,6 +11,7 @@ from imu_math import (
     expected_ground_hit_m,
     quaternion_from_rpy_deg,
 )
+import ros2_node
 
 
 class ImuMathTests(unittest.TestCase):
@@ -134,3 +137,34 @@ class BridgeSafetyIntegrationTests(unittest.TestCase):
             bridge.update_imu(0.0, 0.0, 0.0, 1.0, 390.0, [-1.0] + [0.0] * 8)
             bridge.update_front_range(3.0, 390.0)
             self.assertEqual(bridge.on_twist_command(0.5, 0.0, 400.0).reason, "sensor_fault")
+
+
+class Ros2NodeWrapperTests(unittest.TestCase):
+    def test_topic_contract_and_50ms_watchdog_period(self) -> None:
+        self.assertEqual(ros2_node.WATCHDOG_PERIOD_S, 0.05)
+        self.assertEqual(
+            (ros2_node.TOPIC_IMU, ros2_node.TOPIC_RANGE_FRONT, ros2_node.TOPIC_RANGE_REAR, ros2_node.TOPIC_ODOM),
+            ("/imu/data", "/range/front", "/range/rear", "/odom"),
+        )
+        self.assertEqual(
+            (ros2_node.TOPIC_CMD_VEL_RAW, ros2_node.TOPIC_BLADE_CMD_RAW, ros2_node.TOPIC_ESTOP, ros2_node.TOPIC_MACHINE_APPROVAL),
+            ("/cmd_vel_raw", "/blade_cmd_raw", "/safety/estop", "/safety/machine_approval"),
+        )
+        self.assertEqual(
+            (ros2_node.TOPIC_CMD_VEL_SAFE, ros2_node.TOPIC_BLADE_SAFE, ros2_node.TOPIC_DECISION),
+            ("/cmd_vel_safe", "/blade_enable_safe", "/safety/decision"),
+        )
+
+    def test_approval_decoder_and_graceful_missing_rclpy(self) -> None:
+        with MowerGuardBridge() as bridge:
+            _feed_nominal(bridge, 90.0)
+            ros2_node.apply_machine_approval_msg(bridge, SimpleNamespace(data='{"source":"cloud"}'), 95.0)
+            self.assertEqual(bridge.on_twist_command(0.4, 0.0, 100.0).decision, "stop")
+            _feed_nominal(bridge, 190.0)
+            ros2_node.apply_machine_approval_msg(bridge, SimpleNamespace(data='{"source":"machine"}'), 195.0)
+            self.assertEqual(bridge.on_twist_command(0.4, 0.0, 200.0).decision, "proceed")
+        if not ros2_node.RCLPY_AVAILABLE:
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                self.assertEqual(ros2_node.main([]), 1)
+            self.assertIn("rclpy is not installed", err.getvalue())
