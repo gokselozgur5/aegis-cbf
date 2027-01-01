@@ -3,7 +3,14 @@
 use aegis_guard::{json::read, Guard, Machine, Reason};
 use serde_json::json;
 
-fn step(g: &mut Guard, t_ms: f64, range_m: f64, plan_mps: f64, person: bool, app: Option<f64>) -> Option<Reason> {
+fn step(
+    g: &mut Guard,
+    t_ms: f64,
+    range_m: f64,
+    plan_mps: f64,
+    person: bool,
+    app: Option<f64>,
+) -> Option<Reason> {
     let mut frame = json!({
         "t_ms": t_ms,
         "planned_action": {"type": "drive", "speed_mps": plan_mps},
@@ -19,7 +26,10 @@ fn step(g: &mut Guard, t_ms: f64, range_m: f64, plan_mps: f64, person: bool, app
 fn starting_from_rest_without_a_speed_sensor_stops_in_time() {
     let mut g = Guard::new(Machine::MOWER);
     assert_eq!(step(&mut g, 0.0, 1.09, 0.95, false, None), None);
-    assert_eq!(step(&mut g, 100.0, 0.91, 0.95, false, None), Some(Reason::TooClose));
+    assert_eq!(
+        step(&mut g, 100.0, 0.91, 0.95, false, None),
+        Some(Reason::TooClose)
+    );
 }
 
 #[test]
@@ -29,7 +39,16 @@ fn restarting_without_a_speed_sensor_sees_a_walker() {
     let seen: Vec<_> = ranges
         .iter()
         .enumerate()
-        .map(|(i, &r)| step(&mut g, i as f64 * 100.0, r, 1.2, i == 0, (i == 2).then_some(180.0)))
+        .map(|(i, &r)| {
+            step(
+                &mut g,
+                i as f64 * 100.0,
+                r,
+                1.2,
+                i == 0,
+                (i == 2).then_some(180.0),
+            )
+        })
         .collect();
     assert_eq!(seen[2], None);
     assert!(seen[3..=6].contains(&Some(Reason::TooClose)), "{seen:?}");
@@ -42,7 +61,16 @@ fn stepping_up_speed_without_a_sensor_sees_a_slow_walker() {
     let seen: Vec<_> = ranges
         .iter()
         .enumerate()
-        .map(|(i, &r)| step(&mut g, 1000.0 + i as f64 * 100.0, r, if i < 2 { 0.3 } else { 1.5 }, false, None))
+        .map(|(i, &r)| {
+            step(
+                &mut g,
+                1000.0 + i as f64 * 100.0,
+                r,
+                if i < 2 { 0.3 } else { 1.5 },
+                false,
+                None,
+            )
+        })
         .collect();
     assert!(seen[2..=5].contains(&Some(Reason::TooClose)), "{seen:?}");
 }

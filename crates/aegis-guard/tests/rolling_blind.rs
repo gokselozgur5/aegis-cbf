@@ -11,7 +11,10 @@ fn sixth_answer(sixth_sensors: Value) -> Option<Reason> {
             "planned_action": {"type": "drive", "speed_mps": 1.5},
             "sensors": {"last_update_ms": 0, "rain_mm": 0, "forward_clearance_m": 4.0}
         });
-        assert_eq!(guard.decide(&read(&drive, &Machine::MOWER).unwrap()), Ok(()));
+        assert_eq!(
+            guard.decide(&read(&drive, &Machine::MOWER).unwrap()),
+            Ok(())
+        );
     }
     let sixth = json!({
         "t_ms": 500.0,

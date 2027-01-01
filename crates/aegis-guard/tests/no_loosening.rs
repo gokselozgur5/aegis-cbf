@@ -28,7 +28,11 @@ fn stepping_down_planned_speed_does_not_subtract_old_speed_two_frames_later() {
 #[test]
 fn an_aged_repeat_at_startup_still_pairs_with_the_next_fresh_sample() {
     let mut g = Guard::new(Machine::MOWER);
-    let frames = [(0.0, 0.0, 1.108, 0.0), (100.0, 100.0, 1.108, 0.2), (200.0, 100.0, 0.986, 0.4)];
+    let frames = [
+        (0.0, 0.0, 1.108, 0.0),
+        (100.0, 100.0, 1.108, 0.2),
+        (200.0, 100.0, 0.986, 0.4),
+    ];
     let seen: Vec<_> = frames
         .map(|(t_ms, age_ms, range_m, speed)| {
             let v = json!({
