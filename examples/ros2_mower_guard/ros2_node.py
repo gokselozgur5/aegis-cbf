@@ -80,3 +80,34 @@ def apply_machine_approval_msg(bridge: MowerGuardBridge, msg: Any, now_ms: float
         )
         return
     bridge.submit_approval(issued_t_ms=now_ms, source="machine" if text == "machine" else "remote")
+
+
+class MowerGuardNode(_NodeBase):  # type: ignore[misc]
+    """ROS 2 Humble/Jazzy safety filter node with an independent 50 ms wall watchdog."""
+
+    def __init__(self, *, bridge: MowerGuardBridge | None = None) -> None:
+        if not RCLPY_AVAILABLE:
+            raise RuntimeError(MISSING_RCLPY_MSG)
+        super().__init__("aegis_mower_guard")
+        binary = self.declare_parameter("guard_binary", "").value or None
+        wet = float(self.declare_parameter("wet_brake_mps2", 0.0).value)
+        slope = float(self.declare_parameter("tested_slope_deg", 0.0).value)
+        silence = float(self.declare_parameter("max_silence_ms", DEFAULT_MAX_SILENCE_MS).value)
+        self.bridge = bridge or MowerGuardBridge(
+            guard_binary=binary,
+            wet_brake_mps2=wet if wet > 0.0 else None,
+            tested_slope_deg=slope if slope > 0.0 else None,
+            max_silence_ms=silence,
+        )
+        self._pub_cmd = self.create_publisher(Twist, TOPIC_CMD_VEL_SAFE, 10)
+        self._pub_blade = self.create_publisher(Bool, TOPIC_BLADE_SAFE, 10)
+        self._pub_decision = self.create_publisher(String, TOPIC_DECISION, 10)
+        self.create_subscription(Imu, TOPIC_IMU, self._on_imu, 10)
+        self.create_subscription(Range, TOPIC_RANGE_FRONT, self._on_front_range, 10)
+        self.create_subscription(Range, TOPIC_RANGE_REAR, self._on_rear_range, 10)
+        self.create_subscription(Odometry, TOPIC_ODOM, self._on_odom, 10)
+        self.create_subscription(Twist, TOPIC_CMD_VEL_RAW, self._on_cmd_vel, 10)
+        self.create_subscription(Bool, TOPIC_BLADE_CMD_RAW, self._on_blade_cmd, 10)
+        self.create_subscription(Bool, TOPIC_ESTOP, self._on_estop, 10)
+        self.create_subscription(String, TOPIC_MACHINE_APPROVAL, self._on_approval, 10)
+        self._watchdog = self.create_timer(WATCHDOG_PERIOD_S, self._on_watchdog)
