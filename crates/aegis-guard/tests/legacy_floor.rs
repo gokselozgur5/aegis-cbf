@@ -28,3 +28,26 @@ fn a_jump_still_counts_on_the_frame_after_a_slow_plan_was_followed() {
     ]);
     assert_eq!(seen[3..], [Some(Reason::TooClose), Some(Reason::TooClose)]);
 }
+
+#[test]
+fn a_fresh_reading_after_a_pause_keeps_the_full_frozen_distance() {
+    let mut g = Guard::new(Machine::UNNAMED);
+    let lines = [
+        r#"{"t_ms":5,"sensors":{"last_update_ms":10,"rain_mm":1.5,"forward_clearance_m":1.7},"planned_action":{"type":"drive","speed_mps":0.5}}"#,
+        r#"{"t_ms":105,"sensors":{"last_update_ms":0,"rain_mm":0,"forward_clearance_m":1.65},"planned_action":{"type":"dock"}}"#,
+        r#"{"t_ms":1105,"sensors":{"last_update_ms":100,"rain_mm":0,"forward_clearance_m":1.65},"planned_action":{"type":"drive","speed_mps":0.5}}"#,
+    ];
+    let frame = |l: &&str| read(&serde_json::from_str(l).unwrap(), &Machine::UNNAMED).unwrap();
+    let seen: Vec<_> = lines.iter().map(|l| g.decide(&frame(l)).err()).collect();
+    assert_eq!(seen, [None, None, Some(Reason::FrozenRange)]);
+}
+
+#[test]
+fn coasting_without_a_rear_range_after_reversing_still_stops() {
+    let seen = answers(&[
+        r#"{"t_ms":0,"sensors":{"last_update_ms":0,"rain_mm":0,"forward_clearance_m":3.98,"estop_pressed":false,"estop_reset_valid":false},"planned_action":{"type":"drive","speed_mps":1.0}}"#,
+        r#"{"t_ms":100,"sensors":{"last_update_ms":0,"rain_mm":0,"forward_clearance_m":3.28,"estop_pressed":false,"estop_reset_valid":false},"planned_action":{"type":"drive","speed_mps":-0.3}}"#,
+        r#"{"t_ms":150,"sensors":{"last_update_ms":50,"rain_mm":0,"forward_clearance_m":3.18,"estop_pressed":false,"estop_reset_valid":true},"planned_action":{"type":"beep"}}"#,
+    ]);
+    assert_eq!(seen[2], Some(Reason::NoRange));
+}
