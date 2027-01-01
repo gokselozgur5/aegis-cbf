@@ -180,6 +180,11 @@ impl Guard {
         }
     }
 
+    fn effective_gap(&self, gap: f64, runner: f64, margin: f64, stop: &Stopping, back: bool) -> f64 {
+        let reserve = (margin - (stop.speed + runner) * stop.step_s).max(0.0);
+        (gap - (self.driven_blind_m(back) - reserve).max(0.0)).max(0.0)
+    }
+
     /// What speaks against driving forwards, turning or docking.
     fn forward_objection(&self, f: &Frame, closing: Closing, stop: &Stopping) -> Option<Reason> {
         let turns = f.action == Action::Turn;
@@ -214,7 +219,7 @@ impl Guard {
             }
         }
         let margin = self.margin_m(f, stop, false);
-        let gap = gap?;
+        let gap = self.effective_gap(gap?, closing.ahead, margin, stop, false);
         let too_close = (turns && gap < margin) || !stop.before(gap, closing.ahead, margin);
         too_close.then_some(Reason::TooClose)
     }
@@ -239,8 +244,9 @@ impl Guard {
                 return Some(Reason::TooClose);
             }
         }
-        (!stop.before(gap, closing.behind, self.margin_m(f, stop, true)))
-            .then_some(Reason::TooClose)
+        let margin = self.margin_m(f, stop, true);
+        let gap = self.effective_gap(gap, closing.behind, margin, stop, true);
+        (!stop.before(gap, closing.behind, margin)).then_some(Reason::TooClose)
     }
 
     /// The age of the readings in seconds, if they can be used at all.

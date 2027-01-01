@@ -5,7 +5,7 @@ use crate::known::Known;
 use crate::machine::Machine;
 use crate::motion::ROLLING_MPS;
 use crate::slope::Slope;
-use crate::track::Track;
+use crate::track::{Track, SAME_SAMPLE_S};
 
 /// An approval older than this is a leftover.
 const MAX_APPROVAL_AGE_MS: f64 = 150.0;
@@ -45,7 +45,7 @@ pub(crate) struct Closing {
 /// A distance that stays the same while the machine drives towards it.
 #[derive(Clone, Copy)]
 struct Still {
-    range: Option<f64>,
+    range: Option<(Option<f64>, f64)>,
     travelled_m: f64,
 }
 
@@ -55,20 +55,23 @@ impl Still {
         travelled_m: 0.0,
     };
 
-    fn follow(&mut self, reading: Sensed, step_m: f64, reach_m: f64) {
+    fn follow(&mut self, reading: Sensed, sample_s: Option<f64>, speed: f64, dt: f64, reach_m: f64) {
         let Sensed::Good(now) = reading else {
             *self = Self::NEW;
             return;
         };
-        let same = self.range.is_some_and(|r| (r - now).abs() <= SAME_RANGE_M);
-        if same && now < reach_m * NEAR_REACH {
-            self.travelled_m += step_m;
-        } else {
-            *self = Self {
-                range: Some(now),
-                travelled_m: 0.0,
-            };
+        if let Some((prev_s, r)) = self.range.filter(|(_, r)| (r - now).abs() <= SAME_RANGE_M) {
+            if prev_s.zip(sample_s).is_some_and(|(a, b)| (b - a).abs() <= SAME_SAMPLE_S) {
+                return;
+            }
+            if now < reach_m * NEAR_REACH {
+                let ds = prev_s.zip(sample_s).map_or(dt, |(a, b)| if b > a { b - a } else { dt });
+                self.range = Some((sample_s, r));
+                self.travelled_m += speed * ds;
+                return;
+            }
         }
+        *self = Self { range: Some((sample_s, now)), travelled_m: 0.0 };
     }
 }
 
@@ -373,7 +376,7 @@ impl Guard {
         } else {
             0.0
         };
-        self.follow_still(f, driven * dt.unwrap_or(0.0));
+        self.follow_still(f, driven, dt.unwrap_or(0.0));
         // While slowing down we are still faster than the plan says.
         let rolling = match f.speed_mps {
             Sensed::Good(m) => {
@@ -427,15 +430,15 @@ impl Guard {
         }
     }
 
-    fn follow_still(&mut self, f: &Frame, step_m: f64) {
+    fn follow_still(&mut self, f: &Frame, driven: f64, dt: f64) {
         let reach_m = if self.machine.reach_m.is_finite() {
             self.machine.reach_m
         } else {
             UNKNOWN_REACH_M
         };
-        self.still_ahead.follow(f.range_m, step_m.max(0.0), reach_m);
-        self.still_behind
-            .follow(f.rear_m, (-step_m).max(0.0), reach_m);
+        let s = (dt > 0.0).then(|| sample_s(f)).flatten();
+        self.still_ahead.follow(f.range_m, s, driven.max(0.0), dt, reach_m);
+        self.still_behind.follow(f.rear_m, s, (-driven).max(0.0), dt, reach_m);
     }
 
     /// Distance driven while the range in that direction stayed the same.
