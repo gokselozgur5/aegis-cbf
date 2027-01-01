@@ -112,7 +112,6 @@ pub struct Frame {
     pub limit_mps: Sensed,
     /// Positive uphill, seen forwards.
     pub slope_deg: Sensed,
-    /// Total inclination from the vertical, in degrees.
     pub tilt_deg: Sensed,
     pub rain_mm: Sensed,
     /// Distance to an edge ahead.
