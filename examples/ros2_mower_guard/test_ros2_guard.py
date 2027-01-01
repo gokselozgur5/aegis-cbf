@@ -45,6 +45,8 @@ class ImuMathTests(unittest.TestCase):
 
     def test_invalid_quaternions_and_unknown_covariance_fail_closed(self) -> None:
         self.assertTrue(attitude_from_quaternion(0.0, 0.0, 0.0, 1.0, [-1.0] + [0.0] * 8).imu_fault)
+        self.assertTrue(attitude_from_quaternion(0.0, 0.0, 0.0, 1.0, [0.0, 0.0]).imu_fault)
+        self.assertTrue(attitude_from_quaternion(0.0, 0.0, 0.0, 1.0, 5).imu_fault)  # type: ignore[arg-type]
         self.assertTrue(attitude_from_quaternion(math.nan, 0.0, 0.0, 1.0).imu_fault)
         self.assertTrue(attitude_from_quaternion(0.0, 0.0, 0.0, 1.08).imu_fault)
         self.assertTrue(attitude_from_quaternion(0.0, 0.0, 0.0, 0.0).imu_fault)
