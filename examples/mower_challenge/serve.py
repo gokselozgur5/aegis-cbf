@@ -2,13 +2,52 @@
 
 import argparse
 import json
+import math
+import os
+import platform
+import subprocess
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from approaches import approach_events
 from demo import scenario_events
 
+BIN = Path(__file__).resolve().with_name("bin")
 WEB = Path(__file__).resolve().with_name("web")
+
+
+def _guard_program() -> str:
+    named = os.environ.get("AEGIS_GUARD")
+    if named:
+        return named
+    system, cpu = platform.system().lower(), platform.machine().lower()
+    cpu = {"amd64": "x86_64", "arm64": "aarch64"}.get(cpu, cpu)
+    return str(BIN / f"aegis-guard-{system}-{cpu}{'.exe' if system == 'windows' else ''}")
+
+
+def _num(val: object) -> float | None:
+    if isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(float(val)):
+        return float(val)
+    return None
+
+
+def _left_on_slope(level_mps2: float, downhill_deg: float) -> float:
+    angle = max(0.0, downhill_deg) * math.pi / 180.0
+    return level_mps2 * (1.0 - angle * angle / 2.0) - 9.81 * angle
+
+
+def _machine_spec(wet_brake: object = None, tested_slope: object = None) -> dict | None:
+    base = {"reach_m": 4.0, "top_speed_mps": 1.5, "steepest_deg": None}
+    if wet_brake is None and tested_slope is None:
+        return {**base, "args": ["mower"], "dry_mps2": 1.67, "wet_mps2": 1.5, "unk_mps2": 1.5}
+    wb, ts = _num(wet_brake), _num(tested_slope)
+    if wb is None or ts is None or not (0.0 < wb <= 9.81 and 0.0 < ts <= 25.0):
+        return None
+    if _left_on_slope(wb, ts) < 0.3:
+        return None
+    args = ["mower", f"wet_brake={wb}", f"tested_slope={ts}"]
+    return {**base, "args": args, "dry_mps2": wb, "wet_mps2": wb, "unk_mps2": wb, "steepest_deg": ts}
 ASSETS = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
