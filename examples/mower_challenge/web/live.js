@@ -116,4 +116,42 @@
       ui.bondStatus.textContent = "Rust guard permits motion (10 Hz). Click or drag on the lawn to place a child or running dog.";
     }
   }
+
+  async function stepTick() {
+    if (state.inFlight) return;
+    state.inFlight = true;
+    state.tMs += 100;
+    if (state.actor && state.actor.kind === "dog" && state.actor.x > state.mowerX + 0.54) {
+      state.actor.x = Math.max(state.mowerX + 0.52, Number((state.actor.x - 0.14).toFixed(3)));
+    }
+    const live = computeLiveRange();
+    state.frozenRange = ui.freeze.checked ? (state.frozenRange ?? Math.min(live.rangeM, 2.5)) : null;
+    const rangeM = state.frozenRange ?? live.rangeM;
+    const bond = state.pendingBond;
+    state.pendingBond = null;
+    const planned = (bond === null && ui.blade.checked !== state.rustBladeOn && state.decision === "proceed")
+      ? { type: "blade", state: ui.blade.checked ? "on" : "off" }
+      : { type: "drive", speed_mps: Number(ui.speed.value) };
+    const sensors = {
+      forward_clearance_m: rangeM, rear_clearance_m: 3.8, side_clearance_m: 2.0, speed_mps: state.actualSpeed,
+      slope_deg: -Number(ui.slope.value), tilt_deg: Number(ui.tilt.value), rain_mm: Number(ui.rain.value),
+      last_update_ms: 20.0, estop_pressed: state.estopLatched,
+      estop_reset_valid: bond === "machine" && !state.estopLatched, blade_zone_clear: true,
+    };
+    if (live.nearPerson && state.frozenRange === null) sensors.camera_person = true;
+    const payload = { t_ms: state.tMs, sensors, planned_action: planned };
+    if (bond) payload.approval = { issued_t_ms: state.tMs - 10, source: bond, action: planned.type };
+    try {
+      const res = await fetch("/api/live/frame", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      const ans = await res.json();
+      Object.assign(state, { decision: ans.decision, reason: ans.reason, envelopeM: ans.envelope_m, marginM: ans.margin_m, brakeMps2: ans.effective_brake_mps2 });
+      if (ans.decision === "proceed") {
+        if (planned.type === "blade") state.rustBladeOn = planned.state === "on";
+        else { state.actualSpeed = Number(ui.speed.value); state.mowerX += state.actualSpeed * 0.1; if (!state.actor && state.mowerX > 5.1) state.mowerX = 0.8; }
+      } else { state.actualSpeed = 0.0; state.rustBladeOn = false; }
+      updateBondNotice(bond, ans);
+      renderStage(rangeM);
+    } catch { ui.bondStatus.textContent = "Live Rust guard session unreachable."; }
+    finally { state.inFlight = false; }
+  }
 })();
