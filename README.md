@@ -83,10 +83,10 @@ One braking rule serves every machine. Each machine supplies its own braking, to
 | Reach of the range sensor | 4 m | not known |
 | Braking on dry and on wet ground | 1.67 and 1.5 m/s² | 3.0 and 1.5 m/s² |
 | When nothing reports the weather | counts as wet | counts as dry |
-| Longest silence | 300 ms | not known |
+| Longest silence | 300 ms | not known (margin counts up to 0.4 s) |
 | A turn needs to know what is ahead | yes | no |
 
-The benchmark does not say which machine a case belongs to, so its runs use `unnamed`. A real mower must use `mower`. `AEGIS_MACHINE=mower` selects it.
+The benchmark does not say which machine a case belongs to, so its runs use `unnamed`, which expects a frame at least every 0.4 s. A real mower must use `mower`. `AEGIS_MACHINE=mower` selects it.
 
 **The braking values are assumptions until somebody measures them.** A rain sensor does not see dew. So `mower` brakes on "dry" ground as if the grass were wet: 1.67 m/s² belongs to the lowest friction we found for wet grass, 0.17. For 1.5 m/s² we found no source. The benchmark score was taken with `unnamed`, and 1.67 is not in it.
 
@@ -288,7 +288,7 @@ Implemented and tested: the guard. Tested on: synthetic logs. Still theoretical:
 - **It believes its sensors.** It detects no person itself and knows only what the readings say. While a slope is reported it does not use the tilt, except for the limit of 25 degrees.
 - **It needs fresh readings.** They may be at most 100 ms old. A frame carries one age for all of them, so the guard cannot allow an older distance without also allowing an older look for people ([#693](https://github.com/gokselozgur5/aegis-cbf/issues/693)).
 - **It does not count the blade.** It works out when the wheels stand still, not when the blade does. A mower parked within 0.1 m of a fence or dock cannot start the blades and waits for a person.
-- **The program speaks only when it is asked.** While no frame arrives it says nothing, so the machine needs its own timer.
+- **The program speaks only when it is asked.** While no frame arrives it says nothing, so the machine needs its own timer. Without a silence limit, `unnamed` caps the frame gap counted in its braking margin at 0.4 s and expects a frame at least every 0.4 s.
 - **The braking values are assumptions.** On a real mower they have to be measured first.
 - **It still stops too often.** With 3 cm of sensor noise 3 to 18 of 100 simulated drives towards a wall ended in a needless stop on dry grass, and 3 to 16 of 100 on wet grass, at speeds up to 1.4 m/s and with a planner that halts 0.3 m before the guard's limit. At 1.5 m/s on wet grass it was 33 of 100. Each of them needs a person. Counting the whole silence limit of 300 ms in the margin made this worse. In a garden simulation of about 420 hours of mowing, which is not part of this repository yet, the needless stops caused by the guard itself rose from 594 to 773, about a third more. All needless stops together rose from 8.60 to 9.24 per hour. We accept that: a needless stop costs a walk to the mower, a late one can hurt somebody.
 - **It does not mow steep slopes downhill until its braking is measured.** With the assumed values and 4 m of free view, `mower` drives down slopes of up to 7.9 degrees when the sensor says dry and up to 6.9 degrees in rain. At 1.5 m/s it is 7.7 and 6.7 degrees. Beyond that less than 0.3 m/s² of braking may be left. How steep a slope a mower can climb or stand on does not answer this: what counts is how far it slides in front of a person. Standing still on 20 degrees already takes a grip of 0.36, twice what we assume, so a mower with better wheels has to show it in the test above.
