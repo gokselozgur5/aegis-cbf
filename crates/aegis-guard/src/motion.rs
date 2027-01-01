@@ -195,7 +195,7 @@ impl Guard {
         back: bool,
     ) -> f64 {
         let reserve = (margin - (stop.speed + runner) * stop.step_s).max(0.0);
-        (gap - (self.driven_blind_m(back) - reserve).max(0.0)).max(0.0)
+        (gap - (self.sampled_blind_m(back) - reserve).max(0.0)).max(0.0)
     }
 
     /// What speaks against driving forwards, turning or docking.

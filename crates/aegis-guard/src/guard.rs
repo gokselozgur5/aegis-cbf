@@ -47,12 +47,15 @@ pub(crate) struct Closing {
 struct Still {
     range: Option<(Option<f64>, f64)>,
     travelled_m: f64,
+    /// The part of it that lies before the newest sample. The age of that sample covers the rest.
+    sampled_m: f64,
 }
 
 impl Still {
     const NEW: Self = Self {
         range: None,
         travelled_m: 0.0,
+        sampled_m: 0.0,
     };
 
     fn follow(
@@ -67,23 +70,20 @@ impl Still {
             *self = Self::NEW;
             return;
         };
-        if let Some((prev_s, r)) = self.range.filter(|(_, r)| (r - now).abs() <= SAME_RANGE_M) {
-            if prev_s
-                .zip(sample_s)
-                .is_some_and(|(a, b)| (b - a).abs() <= SAME_SAMPLE_S)
-            {
-                return;
-            }
-            if now < reach_m * NEAR_REACH {
-                self.range = Some((sample_s, r));
-                self.travelled_m += speed * dt;
-                return;
-            }
-        }
-        *self = Self {
-            range: Some((sample_s, now)),
-            travelled_m: 0.0,
+        let same = self.range.filter(|(_, r)| (r - now).abs() <= SAME_RANGE_M);
+        let Some((prev_s, r)) = same.filter(|_| now < reach_m * NEAR_REACH) else {
+            *self = Self {
+                range: Some((sample_s, now)),
+                ..Self::NEW
+            };
+            return;
         };
+        self.travelled_m += speed * dt;
+        let repeated = prev_s.zip(sample_s);
+        if !repeated.is_some_and(|(a, b)| (b - a).abs() <= SAME_SAMPLE_S) {
+            self.range = Some((sample_s, r));
+            self.sampled_m = self.travelled_m;
+        }
     }
 }
 
@@ -506,10 +506,19 @@ impl Guard {
 
     /// Distance driven while the range in that direction stayed the same.
     pub(crate) fn driven_blind_m(&self, backwards: bool) -> f64 {
+        self.still(backwards).travelled_m
+    }
+
+    /// The part of that distance which the age of the reading does not cover.
+    pub(crate) fn sampled_blind_m(&self, backwards: bool) -> f64 {
+        self.still(backwards).sampled_m
+    }
+
+    fn still(&self, backwards: bool) -> &Still {
         if backwards {
-            self.still_behind.travelled_m
+            &self.still_behind
         } else {
-            self.still_ahead.travelled_m
+            &self.still_ahead
         }
     }
 }
