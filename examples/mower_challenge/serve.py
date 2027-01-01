@@ -81,6 +81,44 @@ def braking_envelope(frame: object, spec: dict) -> dict:
     margin = 0.1 if (kind == "turn" and speed <= 0.3 and not back) else (0.0 if (kind == "dock" and speed <= 0.3) else 0.3)
     env = spec["reach_m"] if brake <= 0.01 else min(spec["reach_m"], margin + speed * (age_s + 0.2) + (speed * speed) / (2.0 * brake))
     return {"envelope_m": round(env, 4), "effective_brake_mps2": round(brake, 4), "margin_m": margin}
+
+
+class LiveGuardSession:
+    def __init__(self, program: str | Path | None = None):
+        self._program = str(program) if program is not None else _guard_program()
+        self._lock = threading.Lock()
+        self._proc: subprocess.Popen | None = None
+        self._spec = _machine_spec()
+
+    def _close_unlocked(self) -> None:
+        if self._proc is not None:
+            self._proc.kill()
+            self._proc.communicate()
+            self._proc = None
+
+    def close(self) -> None:
+        with self._lock:
+            self._close_unlocked()
+
+    def _ensure_unlocked(self) -> bool:
+        if self._proc is None or self._proc.poll() is not None:
+            self._close_unlocked()
+            try:
+                self._proc = subprocess.Popen(
+                    [self._program, *self._spec["args"]],
+                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                )
+            except OSError:
+                return False
+        return True
+
+    def reset(self, spec: dict) -> dict:
+        with self._lock:
+            self._close_unlocked()
+            self._spec = spec
+            ok = self._ensure_unlocked()
+            machine = {k: v for k, v in spec.items() if k != "args"}
+            return {"status": "reset" if ok else "guard_unavailable", "profile": "mower", "machine": machine}
 ASSETS = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
