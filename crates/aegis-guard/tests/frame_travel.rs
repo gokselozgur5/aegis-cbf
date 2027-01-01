@@ -37,3 +37,11 @@ fn fast_frames_keep_the_distance_they_had() {
         [None, None, None, Some(Reason::TooClose)]
     );
 }
+
+#[test]
+fn the_first_long_gap_is_covered() {
+    // Three frames 100 ms apart, and the fourth comes 290 ms later at 1.28 - 0.435 = 0.845 m.
+    // From there the 0.974 m to stand no longer fit, so the frame at 1.28 m has to be the stop.
+    let seen = answers(&[(0.0, 1.58), (100.0, 1.43), (200.0, 1.28), (490.0, 0.845)]);
+    assert_eq!(seen[..3], [None, None, Some(Reason::TooClose)]);
+}
