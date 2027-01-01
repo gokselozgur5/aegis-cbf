@@ -88,6 +88,7 @@ class MowerGuardBridge:
         self._front_range = self._rear_range = self._speed = None
         self._pending_approval: dict[str, Any] | None = None
         self._used_approvals: set[float] = set()
+        self._last_sent_sensors: dict[str, Any] = {}
         self._last_safe = SafeCommand.stopped("stop_button", locked=True)
         self.restart_guard()
 
@@ -119,6 +120,7 @@ class MowerGuardBridge:
         self._guard_blade_on = False
         self._rust_saw_power_lock = self._rust_reset_high = False
         self._last_sent_t_ms = None
+        self._last_sent_sensors = {}
         self._proc = subprocess.Popen(
             self._cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
         )
@@ -136,6 +138,8 @@ class MowerGuardBridge:
     def _query_guard(self, payload: dict[str, Any] | str) -> tuple[str, str]:
         if self._proc is None or self._proc.stdin is None or self._proc.stdout is None:
             return ("stop", "guard_unavailable")
+        if isinstance(payload, dict) and isinstance(payload.get("sensors"), dict):
+            self._last_sent_sensors = dict(payload["sensors"])
         try:
             line = payload if isinstance(payload, str) else json.dumps(payload, allow_nan=False)
         except (TypeError, ValueError, RecursionError):
@@ -287,13 +291,28 @@ class MowerGuardBridge:
             self._rust_saw_power_lock = True
         else:
             sensors["power_on_locked"] = False
-        pulse = valid_rst or (unlock_app and self._rust_saw_power_lock and not self._rust_reset_high)
+        pulse = valid_rst or (unlock_app and self._rust_saw_power_lock)
         sensors["estop_reset_valid"] = bool(pulse)
         self._rust_reset_high = bool(pulse)
         frame: dict[str, Any] = {"t_ms": now_ms, "sensors": sensors, "planned_action": planned}
         if approval is not None:
             frame["approval"] = approval
         return (frame, approval, valid_app, valid_rst)
+
+    def _send_reset_rearm(self, next_sensors: dict[str, Any], now_ms: float) -> None:
+        assert self._last_sent_t_ms is not None
+        mid_t = 0.5 * (self._last_sent_t_ms + float(now_ms))
+        rearm = dict(next_sensors)
+        for key in ("forward_clearance_m", "rear_clearance_m"):
+            prev_v, next_v = self._last_sent_sensors.get(key), next_sensors.get(key)
+            if _finite(prev_v) and _finite(next_v):
+                rearm[key] = 0.5 * (float(prev_v) + float(next_v))
+        rearm["power_on_locked"] = self._power_on_locked
+        rearm["estop_reset_valid"] = False
+        if _finite(rearm.get("last_update_ms")):
+            rearm["last_update_ms"] = min(float(rearm["last_update_ms"]), 10.0)
+        self._query_guard({"t_ms": mid_t, "sensors": rearm, "planned_action": {"type": "beep"}})
+        self._last_sent_t_ms = mid_t
 
     def _evaluate(
         self, planned: dict[str, Any], lin_mps: float, ang_radps: float,
@@ -305,9 +324,13 @@ class MowerGuardBridge:
         reversed_clock = not _finite(now_ms) or (self._last_wall_ms is not None and now_ms <= self._last_wall_ms)
         if _finite(now_ms) and (self._last_wall_ms is None or now_ms > self._last_wall_ms):
             self._last_wall_ms = float(now_ms)
+        prev_reset_high = self._rust_reset_high
         frame, approval, valid_app, valid_rst = self._build_frame(
             planned, now_ms, untrusted_replay=untrusted_replay
         )
+        if frame["sensors"].get("estop_reset_valid") and prev_reset_high and not reversed_clock:
+            if self._last_sent_t_ms is not None and now_ms > self._last_sent_t_ms:
+                self._send_reset_rearm(frame["sensors"], now_ms)
         decision, reason = self._query_guard(frame)
         if _finite(now_ms) and (self._last_sent_t_ms is None or now_ms > self._last_sent_t_ms):
             self._last_sent_t_ms = float(now_ms)
