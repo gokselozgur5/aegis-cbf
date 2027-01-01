@@ -217,11 +217,12 @@ impl Guard {
             return Err(Reason::StopButton);
         }
         if let Some(reason) = objection {
-            self.stop(if reason == Reason::TimeWentBack {
-                f64::INFINITY
-            } else {
-                f.t_ms
-            });
+            let stop_ms = match f.approval {
+                _ if reason == Reason::TimeWentBack => f64::INFINITY,
+                Some(a) if a.issued_ms <= f.t_ms + CLOCK_TOLERANCE_MS => f.t_ms.max(a.issued_ms),
+                _ => f.t_ms,
+            };
+            self.stop(stop_ms);
             return Err(reason);
         }
         if gap {
