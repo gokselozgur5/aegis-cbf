@@ -64,7 +64,7 @@ The other rules, in plain words. The [list of rules](docs/GUARD_RULES.md) has ev
 
 After a stop, only a fresh approval given at the machine or a new press of the reset button starts it again. The stop button needs the reset button. An approval from before the stop does not count, and neither does a reset button that was held down all along. An approval that does not say where it was given counts as given at the machine, so a real mower has to fill that in.
 
-A turn keeps 0.1 m instead of the margin of 0.3 m. A dock move up to 0.3 m/s with the blade off keeps none, or the mower could never reach its charger.
+A turn keeps 0.1 m instead of the margin of 0.3 m. A dock move up to 0.3 m/s with the blade off keeps none, or the mower could never reach its charger. A mower parked within 0.1 m of a fence or dock cannot start the blades and waits for a person.
 
 The guard answers and does nothing else. The machine around it has to stop the wheels, switch the blade off and call a person.
 
@@ -287,7 +287,7 @@ Implemented and tested: the guard. Tested on: synthetic logs. Still theoretical:
 - **It cannot prevent every collision.** In our simulation a child who starts to run at the mower at 3 m/s from 1.3 to 3.2 m away reached it before it stood still in 33 of 60 runs on dry grass, with brakes that reach 3.0 m/s², and in 60 of 60 on wet grass. The mower drove at 1 m/s. The guard can stop the mower. It cannot make it vanish.
 - **It believes its sensors.** It detects no person itself and knows only what the readings say. While a slope is reported it does not use the tilt, except for the limit of 25 degrees.
 - **It needs fresh readings.** They may be at most 100 ms old. A frame carries one age for all of them, so the guard cannot allow an older distance without also allowing an older look for people ([#693](https://github.com/gokselozgur5/aegis-cbf/issues/693)).
-- **It does not count the blade.** It works out when the wheels stand still, not when the blade does.
+- **It does not count the blade.** It works out when the wheels stand still, not when the blade does. A mower parked within 0.1 m of a fence or dock cannot start the blades and waits for a person.
 - **The program speaks only when it is asked.** While no frame arrives it says nothing, so the machine needs its own timer.
 - **The braking values are assumptions.** On a real mower they have to be measured first.
 - **It still stops too often.** With 3 cm of sensor noise 3 to 18 of 100 simulated drives towards a wall ended in a needless stop on dry grass, and 3 to 16 of 100 on wet grass, at speeds up to 1.4 m/s and with a planner that halts 0.3 m before the guard's limit. At 1.5 m/s on wet grass it was 33 of 100. Each of them needs a person. Counting the whole silence limit of 300 ms in the margin made this worse. In a garden simulation of about 420 hours of mowing, which is not part of this repository yet, the needless stops caused by the guard itself rose from 594 to 773, about a third more. All needless stops together rose from 8.60 to 9.24 per hour. We accept that: a needless stop costs a walk to the mower, a late one can hurt somebody.
