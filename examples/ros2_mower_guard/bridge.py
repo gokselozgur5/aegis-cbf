@@ -89,3 +89,36 @@ class MowerGuardBridge:
         self._pending_approval: dict[str, Any] | None = None
         self._used_approvals: set[float] = set()
         self._last_safe = SafeCommand.stopped("stop_button", locked=True)
+        self.restart_guard()
+
+    @property
+    def power_on_locked(self) -> bool:
+        return self._power_on_locked
+
+    @property
+    def silence_latched(self) -> bool:
+        return self._silence_latched
+
+    def __enter__(self) -> MowerGuardBridge:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
+
+    def close(self) -> None:
+        if self._proc is not None:
+            self._proc.kill()
+            self._proc.communicate()
+            self._proc = None
+
+    def restart_guard(self) -> None:
+        """Start a fresh aegis-guard subprocess armed in power-on lock (#734)."""
+        self.close()
+        self._power_on_locked = True
+        self._lock_since_ms = self._last_wall_ms if self._last_wall_ms is not None else -math.inf
+        self._guard_blade_on = False
+        self._rust_saw_power_lock = self._rust_reset_high = False
+        self._last_sent_t_ms = None
+        self._proc = subprocess.Popen(
+            self._cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
+        )
