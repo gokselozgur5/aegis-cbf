@@ -105,6 +105,7 @@ pub struct Guard {
     pub(crate) coasting: f64,
     /// Speed in the last frame, positive forwards.
     last_rolling: f64,
+    plain_rolling: f64,
     /// Last speed command allowed while no speed sensor reports.
     allowed_mps: f64,
     /// True until the first step or stop shows whether we joined mid-run.
@@ -144,6 +145,7 @@ impl Guard {
             planned_back: false,
             coasting: 0.0,
             last_rolling: 0.0,
+            plain_rolling: 0.0,
             allowed_mps: 0.0,
             joining: true,
             last_plan: 0.0,
@@ -398,10 +400,12 @@ impl Guard {
         let (pf, pb) = (own.max(before_plan), -own.min(before_plan));
         let cautious = self.state != State::Running || f.action == Action::BladeOn;
         let s = sample_s(f);
+        let plain = if let Sensed::Good(m) = f.speed_mps { m } else { own };
+        let (pfw, pbw) = sides(plain, core::mem::replace(&mut self.plain_rolling, plain));
         Closing {
-            ahead: self.ahead.closing(f.range_m, (forwards, pf), s, dt, cautious),
-            behind: self.behind.closing(f.rear_m, (backwards, pb), s, dt, cautious),
-            approach: self.approach.closing(f.approach_m, (forwards.max(backwards), pf.max(pb)), s, dt, cautious),
+            ahead: self.ahead.closing(f.range_m, (forwards, pf), s, dt, cautious, pfw),
+            behind: self.behind.closing(f.rear_m, (backwards, pb), s, dt, cautious, pbw),
+            approach: self.approach.closing(f.approach_m, (forwards.max(backwards), pf.max(pb)), s, dt, cautious, pfw.max(pbw)),
         }
     }
 

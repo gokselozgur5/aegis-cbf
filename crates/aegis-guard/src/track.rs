@@ -15,9 +15,34 @@ const MAX_ANIMAL_MPS: f64 = 12.0;
 /// Sample times within one millisecond belong to the same range measurement.
 pub(crate) const SAME_SAMPLE_S: f64 = 0.001;
 
+/// The floor under the closing speed of sample times: what frame times alone say, with our speed
+/// as the frame alone tells it. Holds the last range and the last step.
+#[derive(Clone, Copy)]
+struct Floor(Option<f64>, Option<f64>);
+
+impl Floor {
+    fn closing(&mut self, r: Sensed, own: f64, dt: Option<f64>) -> f64 {
+        let Sensed::Good(now) = r else { (self.0, self.1) = (None, None); return 0.0 };
+        let Some((before, dt)) = self.0.replace(now).zip(dt) else { self.1 = None; return 0.0 };
+        let speed = (before - now) / dt - own;
+        let e = self.1.replace(speed);
+        let big = |x: f64| x > MAX_RUNNER_MPS && x <= MAX_ANIMAL_MPS;
+        let mean = 0.5 * (speed + e.unwrap_or(0.0));
+        let calm = speed.abs() <= MAX_RUNNER_MPS && e.is_some_and(|e| e.abs() <= MAX_RUNNER_MPS);
+        if (SURE_RUNNER_MPS..=MAX_RUNNER_MPS).contains(&speed) || (big(speed) && e.is_some_and(big)) {
+            speed
+        } else if calm && mean >= MIN_RUNNER_MPS {
+            mean
+        } else {
+            0.0
+        }
+    }
+}
+
 /// One distance reading over time.
 #[derive(Clone, Copy)]
 pub(crate) struct Track {
+    floor: Floor,
     last: Option<(f64, f64)>,
     last_speed: Option<f64>,
     closing: f64,
@@ -32,6 +57,7 @@ impl Track {
         closing: 0.0,
         own_peak: 0.0,
         repeated_own: None,
+        floor: Floor(None, None),
     };
 
     /// Raw closing rate in m/s between the last sample and `r`, before taking our speed off.
@@ -45,7 +71,15 @@ impl Track {
     }
 
     /// How fast the thing comes closer by its own motion, from a reading sampled at `sample_s`.
-    pub(crate) fn closing(&mut self, r: Sensed, own: (f64, f64), sample_s: Option<f64>, dt: Option<f64>, cautious: bool) -> f64 {
+    pub(crate) fn closing(&mut self, r: Sensed, own: (f64, f64), sample_s: Option<f64>, dt: Option<f64>, cautious: bool, floor_own: f64) -> f64 {
+        let mut floor = self.floor;
+        let least = floor.closing(r, floor_own, dt);
+        let now = self.sampled(r, own, sample_s, dt, cautious);
+        self.floor = floor;
+        now.max(least)
+    }
+
+    fn sampled(&mut self, r: Sensed, own: (f64, f64), sample_s: Option<f64>, dt: Option<f64>, cautious: bool) -> f64 {
         let Sensed::Good(now) = r else {
             *self = Self::NEW;
             return 0.0;
