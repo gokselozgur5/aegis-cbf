@@ -164,3 +164,53 @@ assert.deepEqual(requests, [["/api/events"], ["/api/approaches"]]);
                     ["node", "-e", harness, json.dumps(payload), expected],
                     input=script, check=True, timeout=5,
                 )
+
+
+class LiveSandboxHttpTests(unittest.TestCase):
+    def setUp(self):
+        self.server = ReplayServer(("127.0.0.1", 0))
+        self.worker = threading.Thread(target=lambda: self.server.serve_forever(poll_interval=0.01))
+        self.worker.start()
+        self.addCleanup(self.worker.join)
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+
+    def post(self, path: str, body: bytes = b"", headers: dict | None = None):
+        conn = HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
+        try:
+            hdrs = {"Content-Type": "application/json", "Content-Length": str(len(body)), **(headers or {})}
+            conn.request("POST", path, body=body, headers=hdrs)
+            resp = conn.getresponse()
+            return resp.status, json.loads(resp.read())
+        finally:
+            conn.close()
+
+    def frame(self, t_ms: int, approval: dict | None = None, **sensors) -> dict:
+        base = {"forward_clearance_m": 3.5, "rear_clearance_m": 3.5, "side_clearance_m": 2.0, "speed_mps": 1.0,
+                "slope_deg": 0.0, "tilt_deg": 0.0, "rain_mm": 0.0, "last_update_ms": 20.0, "estop_pressed": False,
+                "estop_reset_valid": False, "blade_zone_clear": True, **sensors}
+        payload = {"t_ms": t_ms, "sensors": base, "planned_action": {"type": "drive", "speed_mps": 1.0}}
+        if approval is not None:
+            payload["approval"] = approval
+        return self.post("/api/live/frame", json.dumps(payload).encode())[1]
+
+    def test_live_clear_drive_child_veto_and_human_safety_bond(self):
+        self.assertEqual(self.post("/api/live/reset", b"{}")[0], 200)
+        clear = self.frame(100)
+        self.assertEqual((clear["decision"], clear["reason"], round(clear["envelope_m"], 3)), ("proceed", "clear", 0.819))
+        self.assertEqual(self.frame(200, forward_clearance_m=0.81)["reason"], "too_close")
+        self.assertEqual(self.frame(300, forward_clearance_m=3.5, speed_mps=0.0)["reason"], "waiting_for_person")
+        remote = self.frame(400, approval={"issued_t_ms": 390, "source": "remote", "action": "drive"}, speed_mps=0.0)
+        self.assertEqual((remote["decision"], remote["reason"]), ("stop", "waiting_for_person"))
+        local = self.frame(500, approval={"issued_t_ms": 490, "source": "machine", "action": "drive"}, speed_mps=0.0)
+        self.assertEqual((local["decision"], local["reason"]), ("proceed", "clear"))
+
+    def test_estop_latch_requires_physical_reset_rising_edge(self):
+        self.post("/api/live/reset", b"{}")
+        self.assertEqual(self.frame(100)["decision"], "proceed")
+        self.assertEqual(self.frame(200, estop_pressed=True)["reason"], "stop_button")
+        held = self.frame(300, approval={"issued_t_ms": 290, "source": "machine", "action": "drive"}, speed_mps=0.0)
+        self.assertEqual((held["decision"], held["reason"]), ("stop", "stop_button"))
+        self.assertEqual(self.frame(400, estop_pressed=True, estop_reset_valid=True, speed_mps=0.0)["reason"], "stop_button")
+        self.assertEqual(self.frame(500, estop_pressed=False, estop_reset_valid=False, speed_mps=0.0)["reason"], "stop_button")
+        self.assertEqual(self.frame(600, estop_pressed=False, estop_reset_valid=True, speed_mps=0.0)["decision"], "proceed")
