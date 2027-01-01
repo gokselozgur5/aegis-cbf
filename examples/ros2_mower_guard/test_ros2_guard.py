@@ -81,6 +81,29 @@ class BridgeSafetyIntegrationTests(unittest.TestCase):
             clear = bridge.on_twist_command(0.5, 0.0, 300.0)
             self.assertEqual((clear.decision, clear.linear_x_mps, bridge.power_on_locked), ("proceed", 0.5, False))
 
+    def test_stop_frame_approval_replay_and_clock_skew_are_rejected(self) -> None:
+        with MowerGuardBridge() as bridge:
+            _feed_nominal(bridge, 90.0)
+            bridge.update_estop(pressed=False, reset_valid=True)
+            self.assertEqual(bridge.on_twist_command(0.5, 0.0, 100.0).decision, "proceed")
+            _feed_nominal(bridge, 190.0)
+            bridge.update_front_range(0.2, 190.0)
+            bridge.submit_approval(issued_t_ms=203.0, source="machine")
+            stopped = bridge.on_twist_command(0.5, 0.0, 200.0)
+            self.assertEqual((stopped.decision, stopped.reason), ("stop", "too_close"))
+            _feed_nominal(bridge, 290.0)
+            bridge.update_front_range(3.5, 290.0)
+            bridge.submit_approval(issued_t_ms=203.0, source="machine")
+            replayed = bridge.on_twist_command(0.5, 0.0, 300.0)
+            self.assertEqual((replayed.decision, replayed.reason), ("stop", "waiting_for_person"))
+            _feed_nominal(bridge, 310.0)
+            bridge.submit_approval(issued_t_ms=204.0, source="machine")
+            skewed = bridge.on_twist_command(0.5, 0.0, 320.0)
+            self.assertEqual((skewed.decision, skewed.reason), ("stop", "waiting_for_person"))
+            _feed_nominal(bridge, 340.0)
+            bridge.submit_approval(issued_t_ms=345.0, source="machine")
+            self.assertEqual(bridge.on_twist_command(0.5, 0.0, 350.0).decision, "proceed")
+
     def test_subprocess_crash_and_estop_latch_require_physical_reset(self) -> None:
         with MowerGuardBridge() as bridge:
             _feed_nominal(bridge, 90.0)
