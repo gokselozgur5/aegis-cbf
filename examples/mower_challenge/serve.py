@@ -186,6 +186,37 @@ class ReplayHandler(BaseHTTPRequestHandler):
         else:
             self.send_error(404)
 
+    def do_POST(self):
+        if self.path not in ("/api/live/reset", "/api/live/frame"):
+            self.send_error(501 if (self.path in ("/api/events", "/api/approaches") or self.path in ASSETS) else 404)
+            return
+        raw_len = self.headers.get("Content-Length", "0").strip()
+        if self.headers.get("Transfer-Encoding") or not raw_len.isdigit():
+            self.close_connection = True
+            self._send_json(400, {"error": "invalid_content_length"})
+            return
+        length = int(raw_len)
+        if length > MAX_BODY_BYTES:
+            self.close_connection = True
+            self._send_json(413, {"error": "payload_too_large"})
+            return
+        body = self.rfile.read(length) if length else b""
+        if self.path == "/api/live/frame":
+            self._send_json(200, self.server.live.on_frame(body))
+            return
+        try:
+            cfg = _parse_json(body) if body.strip() else {}
+        except (UnicodeDecodeError, ValueError, TypeError, RecursionError):
+            cfg = None
+        if type(cfg) is not dict or not set(cfg).issubset({"wet_brake", "tested_slope"}):
+            self._send_json(400, {"error": "invalid_reset_payload"})
+            return
+        spec = _machine_spec(cfg.get("wet_brake"), cfg.get("tested_slope"))
+        if spec is None:
+            self._send_json(400, {"error": "invalid_calibration"})
+            return
+        self._send_json(200, self.server.live.reset(spec))
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
