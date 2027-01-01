@@ -42,3 +42,50 @@ def default_guard_binary() -> str:
     cpu = {"amd64": "x86_64", "arm64": "aarch64"}.get(cpu, cpu)
     suffix = ".exe" if system == "windows" else ""
     return str(PREBUILT_BIN / f"aegis-guard-{system}-{cpu}{suffix}")
+
+
+def build_guard_command(
+    guard_binary: str | None = None,
+    machine: str = "mower",
+    wet_brake_mps2: float | None = None,
+    tested_slope_deg: float | None = None,
+) -> list[str]:
+    if machine not in MACHINES:
+        raise ValueError(f"machine must be one of {MACHINES}, got {machine!r}")
+    program = guard_binary or default_guard_binary()
+    if wet_brake_mps2 is None and tested_slope_deg is None:
+        return [program, machine]
+    if machine != "mower" or wet_brake_mps2 is None or tested_slope_deg is None:
+        raise ValueError("mower calibration requires both wet_brake_mps2 and tested_slope_deg")
+    if not (_finite(wet_brake_mps2) and _finite(tested_slope_deg) and wet_brake_mps2 > 0 and tested_slope_deg > 0):
+        raise ValueError("calibration limits must be finite positive numbers")
+    return [program, "mower", f"wet_brake={wet_brake_mps2}", f"tested_slope={tested_slope_deg}"]
+
+
+class MowerGuardBridge:
+    """Stateful ROS 2 sensor assembler and watchdog driving the Rust aegis-guard binary."""
+
+    def __init__(
+        self, *, guard_binary: str | None = None, machine: str = "mower",
+        wet_brake_mps2: float | None = None, tested_slope_deg: float | None = None,
+        max_silence_ms: float = DEFAULT_MAX_SILENCE_MS, require_imu: bool = True,
+    ) -> None:
+        if not _finite(max_silence_ms) or max_silence_ms <= 0.0:
+            raise ValueError("max_silence_ms must be a positive finite number")
+        self._cmd = build_guard_command(guard_binary, machine, wet_brake_mps2, tested_slope_deg)
+        self.max_silence_ms, self._require_imu = float(max_silence_ms), bool(require_imu)
+        self._proc: subprocess.Popen[str] | None = None
+        self._power_on_locked, self._lock_since_ms = True, -math.inf
+        self._silence_latched, self._silence_since_ms = False, -math.inf
+        self._estop_pressed, self._estop_latched = False, False
+        self._reset_level, self._pending_reset_edge = False, False
+        self._rust_saw_power_lock, self._rust_reset_high = False, False
+        self._blade_requested, self._guard_blade_on = False, False
+        self._blade_zone_clear: bool | None = None
+        self._last_wall_ms = self._last_sent_t_ms = self._last_planner_ms = None
+        self._last_cmd_stamp_ms: float | None = None
+        self._imu: tuple[AttitudeResult, float] | None = None
+        self._front_range = self._rear_range = self._speed = None
+        self._pending_approval: dict[str, Any] | None = None
+        self._used_approvals: set[float] = set()
+        self._last_safe = SafeCommand.stopped("stop_button", locked=True)
