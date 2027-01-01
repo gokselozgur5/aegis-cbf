@@ -10,9 +10,7 @@ use std::io::{self, BufRead, Write};
 use std::process::ExitCode;
 
 fn answer(guard: &mut Guard, machine: &Machine, line: &str) -> &'static str {
-    let frame = serde_json::from_str(line)
-        .ok()
-        .and_then(|value| json::read(&value, machine));
+    let frame = json::parse(line, machine);
     let decision = match frame {
         Some(frame) => guard.decide(&frame),
         None => Err(guard.unreadable()),

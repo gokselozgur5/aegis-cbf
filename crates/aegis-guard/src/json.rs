@@ -65,6 +65,51 @@ fn raise(flag: &mut Flag, trouble: bool) {
     }
 }
 
+/// Parses one raw JSON line, refusing any object that repeats a key.
+pub fn parse(line: &str, machine: &Machine) -> Option<Frame> {
+    let value: Value = serde_json::from_str(line).ok()?;
+    unique_keys(line).then(|| read(&value, machine)).flatten()
+}
+
+fn unique_keys(line: &str) -> bool {
+    use std::collections::BTreeSet;
+    let (bytes, mut i, mut stack) = (line.as_bytes(), 0, Vec::<Option<(BTreeSet<String>, bool)>>::new());
+    while let Some(&b) = bytes.get(i) {
+        i += 1;
+        match b {
+            b'{' => stack.push(Some((BTreeSet::new(), true))),
+            b'[' => stack.push(None),
+            b'}' | b']' => {
+                stack.pop();
+            }
+            b',' | b':' => {
+                if let Some(Some((_, key_next))) = stack.last_mut() {
+                    *key_next = b == b',';
+                }
+            }
+            b'"' => {
+                let start = i - 1;
+                while let Some(&c) = bytes.get(i) {
+                    i += 1 + usize::from(c == b'\\');
+                    if c == b'"' {
+                        break;
+                    }
+                }
+                if let Some(Some((keys, true))) = stack.last_mut() {
+                    let Some(k) = line.get(start..i).and_then(|s| serde_json::from_str(s).ok()) else {
+                        return false;
+                    };
+                    if !keys.insert(k) {
+                        return false;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    true
+}
+
 /// None when the frame cannot be read; the caller treats that as a stop.
 ///
 /// The benchmark frames carry no source for an approval, so one without it counts as given at
