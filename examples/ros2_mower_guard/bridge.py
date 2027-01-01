@@ -200,3 +200,52 @@ class MowerGuardBridge:
             if val is not None:
                 payload[key] = val
         self._pending_approval = payload
+
+    def _is_valid_machine_approval(self, approval: dict[str, Any] | None, now_ms: float) -> bool:
+        if approval is None or approval.get("source") != "machine":
+            return False
+        issued = approval.get("issued_t_ms")
+        if not (_finite(issued) and _finite(now_ms)):
+            return False
+        issued_f = float(issued)
+        age_ms = now_ms - issued_f
+        if issued_f in self._used_approvals or age_ms < -CLOCK_TOLERANCE_MS or age_ms > MAX_APPROVAL_AGE_MS:
+            return False
+        if self._power_on_locked and issued_f <= self._lock_since_ms:
+            return False
+        return not (self._silence_latched and issued_f <= self._silence_since_ms)
+
+    def _collect_sensors(self, now_ms: float, *, untrusted_replay: bool = False) -> tuple[dict[str, Any], bool]:
+        sensors: dict[str, Any] = {"estop_pressed": self._estop_pressed}
+        stamps: list[float] = []
+        fault = False
+        if self._imu is None:
+            if self._require_imu:
+                sensors["imu_ok"] = False
+        else:
+            att, t_imu = self._imu
+            stamps.append(t_imu)
+            fault = fault or att.imu_fault
+            if not att.imu_fault:
+                sensors["slope_deg"], sensors["tilt_deg"] = att.slope_deg, att.tilt_deg
+        for key, rec in (("forward_clearance_m", self._front_range), ("rear_clearance_m", self._rear_range), ("speed_mps", self._speed)):
+            if rec is not None:
+                val, t_rec, bad = rec
+                stamps.append(t_rec)
+                if bad or val is None:
+                    fault = True
+                else:
+                    sensors[key] = val
+        if self._blade_zone_clear is not None:
+            sensors["blade_zone_clear"] = self._blade_zone_clear
+        if untrusted_replay:
+            sensors["replay"] = True
+        if stamps and _finite(now_ms):
+            ages = [now_ms - ts for ts in stamps]
+            if any(a < -CLOCK_TOLERANCE_MS for a in ages):
+                fault = True
+            else:
+                sensors["last_update_ms"] = max(0.0, max(ages))
+        if fault:
+            sensors["failed"] = True
+        return (sensors, fault)
