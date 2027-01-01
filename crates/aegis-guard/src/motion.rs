@@ -233,10 +233,8 @@ impl Guard {
 
     /// What speaks against moving backwards, planned or not.
     fn backward_objection(&self, f: &Frame, closing: Closing, stop: &Stopping) -> Option<Reason> {
-        let drives = matches!(f.action, Action::Drive(_) | Action::Turn | Action::Dock(_));
         let gap = match f.rear_m {
-            Sensed::Good(gap) => Some(gap),
-            _ if !drives && f.speed_mps == Sensed::Absent => None,
+            Sensed::Good(gap) => gap,
             _ => return Some(Reason::NoRange),
         };
         if f.rear_blocked == Flag::Set {
@@ -255,7 +253,7 @@ impl Guard {
             }
         }
         let margin = self.margin_m(f, stop, true);
-        let gap = self.effective_gap(gap?, closing.behind, margin, stop, true);
+        let gap = self.effective_gap(gap, closing.behind, margin, stop, true);
         (!stop.before(gap, closing.behind, margin)).then_some(Reason::TooClose)
     }
 

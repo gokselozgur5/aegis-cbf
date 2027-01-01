@@ -65,9 +65,8 @@ impl Still {
                 return;
             }
             if now < reach_m * NEAR_REACH {
-                let ds = prev_s.zip(sample_s).map_or(dt, |(a, b)| if b > a { b - a } else { dt });
                 self.range = Some((sample_s, r));
-                self.travelled_m += speed * ds;
+                self.travelled_m += speed * dt;
                 return;
             }
         }
