@@ -140,41 +140,51 @@ class LiveGuardSession:
                 pass
             self._close_unlocked()
             return {"decision": "stop", "reason": "guard_unavailable", **env}
+
+
+MAX_BODY_BYTES = 65536
 ASSETS = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
     "/replay.js": ("replay.js", "text/javascript; charset=utf-8"),
+    "/live.js": ("live.js", "text/javascript; charset=utf-8"),
 }
 
 
 class ReplayServer(ThreadingHTTPServer):
-    def __init__(self, address: tuple[str, int], rust_guard: Path | None = None):
+    def __init__(self, address: tuple[str, int], rust_guard: Path | None = None, live_guard: Path | None = None):
         self.approaches = json.dumps(approach_events(rust_guard)).encode()
+        self.live = LiveGuardSession(live_guard)
         super().__init__(address, ReplayHandler)
+
+    def server_close(self) -> None:
+        self.live.close()
+        super().server_close()
 
 
 class ReplayHandler(BaseHTTPRequestHandler):
-    def do_GET(self):
-        if self.path == "/api/events":
-            data = json.dumps(scenario_events()).encode()
-            content_type = "application/json"
-        elif self.path == "/api/approaches":
-            data = self.server.approaches
-            content_type = "application/json"
-        elif self.path in ASSETS:
-            filename, content_type = ASSETS[self.path]
-            data = (WEB / filename).read_bytes()
-        else:
-            self.send_error(404)
-            return
-
-        self.send_response(200)
+    def _send_bytes(self, status: int, content_type: str, data: bytes) -> None:
+        self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         self.wfile.write(data)
+
+    def _send_json(self, status: int, payload: dict) -> None:
+        self._send_bytes(status, "application/json", json.dumps(payload, allow_nan=False).encode())
+
+    def do_GET(self):
+        if self.path == "/api/events":
+            self._send_bytes(200, "application/json", json.dumps(scenario_events()).encode())
+        elif self.path == "/api/approaches":
+            self._send_bytes(200, "application/json", self.server.approaches)
+        elif self.path in ASSETS:
+            filename, content_type = ASSETS[self.path]
+            self._send_bytes(200, content_type, (WEB / filename).read_bytes())
+        else:
+            self.send_error(404)
 
 
 if __name__ == "__main__":
