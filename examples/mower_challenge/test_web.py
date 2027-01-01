@@ -214,3 +214,34 @@ class LiveSandboxHttpTests(unittest.TestCase):
         self.assertEqual(self.frame(400, estop_pressed=True, estop_reset_valid=True, speed_mps=0.0)["reason"], "stop_button")
         self.assertEqual(self.frame(500, estop_pressed=False, estop_reset_valid=False, speed_mps=0.0)["reason"], "stop_button")
         self.assertEqual(self.frame(600, estop_pressed=False, estop_reset_valid=True, speed_mps=0.0)["decision"], "proceed")
+
+    def test_frozen_range_slope_envelope_and_calibration(self):
+        status, cal = self.post("/api/live/reset", json.dumps({"wet_brake": 2.5, "tested_slope": 12.0}).encode())
+        self.assertEqual((status, cal["machine"]["steepest_deg"]), (200, 12.0))
+        outcomes = [self.frame(100 * i, forward_clearance_m=2.4) for i in range(1, 7)]
+        self.assertEqual([r["decision"] for r in outcomes[:5]], ["proceed"] * 5)
+        self.assertEqual((outcomes[5]["decision"], outcomes[5]["reason"]), ("stop", "frozen_range"))
+        self.post("/api/live/reset", b"{}")
+        wet_slope = self.frame(100, slope_deg=-6.0, rain_mm=1.0)
+        self.assertEqual(wet_slope["decision"], "proceed")
+        self.assertGreater(wet_slope["envelope_m"], 1.55)
+        self.assertEqual(self.frame(200, slope_deg=-10.0, rain_mm=1.0)["reason"], "too_steep")
+        self.post("/api/live/reset", b"{}")
+        self.assertEqual(self.frame(100, tilt_deg=26.0)["reason"], "tilted")
+
+    def test_adversarial_live_payloads_and_invalid_resets(self):
+        for bad in (b"{", b"[]", b'{"wet_brake":true,"tested_slope":10}', b'{"wet_brake":0.2,"tested_slope":20}',
+                    b'{"wet_brake":2.0}', b'{"extra":1}', b'{"wet_brake":2.5,"wet_brake":2.5,"tested_slope":10}'):
+            self.assertEqual(self.post("/api/live/reset", bad)[0], 400, bad)
+        self.post("/api/live/reset", b"{}")
+        self.assertEqual(self.frame(100)["decision"], "proceed")
+        for raw in (b'{"t_ms":200,"t_ms":200}', b'{"t_ms":NaN}', b"\xff", b"[]"):
+            ans = self.post("/api/live/frame", raw)[1]
+            self.assertEqual((ans["decision"], ans["reason"]), ("stop", "unreadable"), raw)
+        self.assertEqual(self.frame(300, speed_mps=0.0)["reason"], "waiting_for_person")
+        self.assertEqual(self.post("/api/live/frame", b"{}", {"Content-Length": "-1"})[0], 400)
+        self.assertEqual(self.post("/api/live/frame", b"{}", {"Content-Length": "70000"})[0], 413)
+        conn = HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
+        conn.request("POST", "/api/live/unknown", body=b"{}", headers={"Content-Length": "2"})
+        self.assertEqual(conn.getresponse().status, 404)
+        conn.close()
