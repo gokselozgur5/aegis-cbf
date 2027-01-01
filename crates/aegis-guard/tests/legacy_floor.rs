@@ -18,6 +18,28 @@ fn a_reading_that_gets_fresher_does_not_shrink_the_closing_speed() {
 }
 
 #[test]
+fn a_fresher_reading_in_front_of_a_held_mower_keeps_the_closing_speed_of_the_frames() {
+    // 0.26 m in one frame of 100 ms. The mower stands, so none of it is its own speed.
+    let seen = answers(&[
+        r#"{"t_ms":0,"sensors":{"last_update_ms":0,"rain_mm":0,"forward_clearance_m":3.76,"front_person":true},"planned_action":{"type":"drive","speed_mps":1.5}}"#,
+        r#"{"t_ms":100,"sensors":{"last_update_ms":100,"rain_mm":0,"forward_clearance_m":3.76,"front_person":false},"planned_action":{"type":"drive","speed_mps":1.5}}"#,
+        r#"{"t_ms":200,"sensors":{"last_update_ms":0,"rain_mm":0,"forward_clearance_m":3.5,"front_person":false},"planned_action":{"type":"drive","speed_mps":1.5},"approval":{"issued_t_ms":200}}"#,
+    ]);
+    assert_eq!(seen[2], Some(Reason::TooClose));
+}
+
+#[test]
+fn a_sure_step_and_then_a_faster_one_count_whatever_the_age_of_the_readings() {
+    // By frame times 2 m/s and then 6 m/s on top of our own 1 m/s.
+    let seen = answers(&[
+        r#"{"t_ms":0,"sensors":{"last_update_ms":100,"rain_mm":0,"forward_clearance_m":3.9,"speed_mps":1.0},"planned_action":{"type":"drive","speed_mps":1.0}}"#,
+        r#"{"t_ms":100,"sensors":{"last_update_ms":0,"rain_mm":0,"forward_clearance_m":3.6,"speed_mps":1.0},"planned_action":{"type":"drive","speed_mps":1.0}}"#,
+        r#"{"t_ms":200,"sensors":{"last_update_ms":50,"rain_mm":0,"forward_clearance_m":2.9,"speed_mps":1.0},"planned_action":{"type":"drive","speed_mps":1.0}}"#,
+    ]);
+    assert_eq!(seen, [None, None, Some(Reason::TooClose)]);
+}
+
+#[test]
 fn a_jump_still_counts_on_the_frame_after_a_slow_plan_was_followed() {
     let seen = answers(&[
         r#"{"t_ms":0,"sensors":{"last_update_ms":0,"rain_mm":1.5,"forward_clearance_m":1.55,"blade_zone_clear":true},"planned_action":{"type":"blade","state":"on"}}"#,
