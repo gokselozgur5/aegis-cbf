@@ -46,4 +46,50 @@
   }
   for (const ctrl of [ui.speed, ui.slope, ui.tilt, ui.rain]) ctrl.addEventListener("input", syncLabels);
   syncLabels();
+
+  function arcPath(frontPx, lenPx, halfBase, halfTip) {
+    const tipX = Math.min(596, frontPx + Math.max(8, lenPx));
+    const r = Math.max(halfTip, 20);
+    return `M ${frontPx} ${120 - halfBase} L ${tipX} ${120 - halfTip} A ${r} ${r} 0 0 1 ${tipX} ${120 + halfTip} L ${frontPx} ${120 + halfBase} Z`;
+  }
+
+  function computeLiveRange() {
+    const frontX = state.mowerX + 0.30;
+    if (!state.actor || state.actor.x < frontX - 0.15 || Math.abs(state.actor.y - LANE_Y_M) > 0.65) return { rangeM: 4.0, nearPerson: false };
+    const gap = Math.min(4.0, Math.hypot(Math.max(0.04, state.actor.x - frontX), Math.max(0, Math.abs(state.actor.y - LANE_Y_M) - 0.15)));
+    return { rangeM: Number(gap.toFixed(3)), nearPerson: state.actor.kind === "child" && gap <= 0.24 };
+  }
+
+  function renderStage(shownRangeM) {
+    const mx = Math.round(state.mowerX * PX_PER_M), frontPx = mx + 30, cm = Math.round(state.envelopeM * 100);
+    const tone = state.decision === "proceed" ? "proceed" : (state.reason === "waiting_for_person" ? "waiting" : "stop");
+    ui.svgMower.setAttribute("transform", `translate(${mx},120)`);
+    ui.svgBlade.setAttribute("data-on", String(state.rustBladeOn && state.decision === "proceed"));
+    ui.svgEnv.setAttribute("d", arcPath(frontPx, state.envelopeM * PX_PER_M, 36, 54));
+    ui.svgEnv.setAttribute("data-state", tone);
+    ui.svgMargin.setAttribute("d", arcPath(frontPx, state.marginM * PX_PER_M, 26, 32));
+    ui.svgLabel.setAttribute("x", String(Math.min(510, frontPx + 10)));
+    ui.svgLabel.textContent = ui.envelope.textContent = `CBF Stop: ${cm} cm`;
+    ui.verdict.dataset.verdict = tone;
+    ui.verdict.textContent = `${state.decision.toUpperCase()}: ${state.reason}`;
+    ui.planner.textContent = `Planner: DRIVE ${Number(ui.speed.value).toFixed(2)} m/s`;
+    ui.clearance.textContent = `Range: ${shownRangeM.toFixed(2)} m${state.frozenRange !== null ? " (FROZEN)" : ""}`;
+    ui.brake.textContent = `Brake: ${state.brakeMps2.toFixed(2)} m/s2`;
+    ui.svgActor.hidden = !state.actor;
+    if (state.actor) {
+      ui.svgActor.setAttribute("transform", `translate(${Math.round(state.actor.x * PX_PER_M)},${Math.round(state.actor.y * PX_PER_M)})`);
+      ui.svgActorLabel.textContent = state.actor.kind === "dog" ? "DOG 1.4 m/s" : "CHILD";
+    }
+  }
+
+  function placeFromEvent(ev) {
+    const rect = ui.lawn.getBoundingClientRect ? ui.lawn.getBoundingClientRect() : { left: 0, top: 0, width: 600, height: 240 };
+    const xM = Math.max(0.2, Math.min(5.8, ((ev.clientX - rect.left) / (rect.width || 600)) * 6.0));
+    const yM = Math.max(0.25, Math.min(2.15, ((ev.clientY - rect.top) / (rect.height || 240)) * 2.4));
+    state.actor = { x: xM, y: yM, kind: ui.actorKind.value === "dog" ? "dog" : "child" };
+    renderStage(state.frozenRange ?? computeLiveRange().rangeM);
+  }
+  ui.lawn.addEventListener("pointerdown", (ev) => { state.dragging = true; placeFromEvent(ev); });
+  ui.lawn.addEventListener("pointermove", (ev) => { if (state.dragging) placeFromEvent(ev); });
+  ui.lawn.addEventListener("pointerup", () => { state.dragging = false; });
 })();
