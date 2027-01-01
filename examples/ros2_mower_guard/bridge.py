@@ -280,3 +280,38 @@ class MowerGuardBridge:
         if approval is not None:
             frame["approval"] = approval
         return (frame, approval, valid_app, valid_rst)
+
+    def _evaluate(
+        self, planned: dict[str, Any], lin_mps: float, ang_radps: float,
+        now_ms: float, *, untrusted_replay: bool = False,
+    ) -> SafeCommand:
+        if not self._ensure_guard_alive():
+            self._last_safe = SafeCommand.stopped("guard_unavailable", locked=True, silent=self._silence_latched)
+            return self._last_safe
+        reversed_clock = not _finite(now_ms) or (self._last_wall_ms is not None and now_ms <= self._last_wall_ms)
+        if _finite(now_ms) and (self._last_wall_ms is None or now_ms > self._last_wall_ms):
+            self._last_wall_ms = float(now_ms)
+        frame, approval, valid_app, valid_rst = self._build_frame(
+            planned, now_ms, untrusted_replay=untrusted_replay
+        )
+        decision, reason = self._query_guard(frame)
+        if _finite(now_ms) and (self._last_sent_t_ms is None or now_ms > self._last_sent_t_ms):
+            self._last_sent_t_ms = float(now_ms)
+        if decision == "proceed" and not reversed_clock:
+            if self._silence_latched and not (valid_app or valid_rst):
+                self._guard_blade_on = False
+                self._last_safe = SafeCommand.stopped("waiting_for_person", locked=self._power_on_locked, silent=True)
+                return self._last_safe
+            self._power_on_locked = self._rust_saw_power_lock = self._estop_latched = False
+            self._silence_latched = False
+            if approval is not None and _finite(approval.get("issued_t_ms")):
+                self._used_approvals.add(float(approval["issued_t_ms"]))
+            if planned.get("type") == "blade":
+                self._guard_blade_on = planned.get("state") != "off"
+            blade_out = bool(self._blade_requested and self._guard_blade_on)
+            self._last_safe = SafeCommand(float(lin_mps), float(ang_radps), blade_out, "proceed", reason, False, False)
+            return self._last_safe
+        self._guard_blade_on = False
+        stop_reason = "time_went_back" if (decision == "proceed" and reversed_clock) else reason
+        self._last_safe = SafeCommand.stopped(stop_reason, locked=self._power_on_locked, silent=self._silence_latched)
+        return self._last_safe
