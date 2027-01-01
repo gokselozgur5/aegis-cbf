@@ -119,6 +119,27 @@ class LiveGuardSession:
             ok = self._ensure_unlocked()
             machine = {k: v for k, v in spec.items() if k != "args"}
             return {"status": "reset" if ok else "guard_unavailable", "profile": "mower", "machine": machine}
+
+    def on_frame(self, raw: bytes) -> dict:
+        try:
+            frame = _parse_json(raw)
+            line = json.dumps(frame, separators=(",", ":"), allow_nan=False) if type(frame) is dict else "unreadable"
+        except (UnicodeDecodeError, ValueError, TypeError, RecursionError):
+            frame, line = None, "unreadable"
+        with self._lock:
+            env = braking_envelope(frame, self._spec)
+            if not self._ensure_unlocked():
+                return {"decision": "stop", "reason": "guard_unavailable", **env}
+            try:
+                self._proc.stdin.write(line.encode("utf-8") + b"\n")
+                self._proc.stdin.flush()
+                ans = _parse_json(self._proc.stdout.readline())
+                if type(ans) is dict and ans.get("decision") in ("proceed", "stop") and type(ans.get("reason")) is str:
+                    return {"decision": ans["decision"], "reason": ans["reason"], **env}
+            except (OSError, UnicodeDecodeError, ValueError, TypeError, RecursionError):
+                pass
+            self._close_unlocked()
+            return {"decision": "stop", "reason": "guard_unavailable", **env}
 ASSETS = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
