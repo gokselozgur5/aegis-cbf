@@ -43,3 +43,25 @@ fn a_repeated_sample_whose_age_grows_is_not_counted_twice_as_frozen() {
     let aged = [(0.0, 0.0, 1.50), (25.0, 25.0, 1.50)];
     assert_eq!(answers(1.5, &aged), [None, None]);
 }
+
+/// Frames every 25 ms that carry one sample for 100 ms. From 100 ms on the range stays the same.
+fn fast_loop(range_m: f64, frames: u32) -> Vec<(f64, f64, f64)> {
+    let first = |i: u32| if i < 4 { range_m + 0.15 } else { range_m };
+    (0..frames)
+        .map(|i| (25.0 * f64::from(i), 25.0 * f64::from(i % 4), first(i)))
+        .collect()
+}
+
+#[test]
+fn a_loop_faster_than_the_sensor_counts_the_way_between_two_samples() {
+    // The same wall as above. Between two samples lie 0.15 m, not the 0.0375 m of one frame.
+    let seen = answers(1.5, &fast_loop(1.55, 9));
+    assert_eq!(seen[7..], [None, Some(Reason::TooClose)]);
+}
+
+#[test]
+fn a_loop_faster_than_the_sensor_finds_a_range_that_stays_frozen() {
+    // 350 ms after the range froze at 2 m the mower has driven 0.525 m towards it.
+    let seen = answers(1.5, &fast_loop(2.0, 19));
+    assert_eq!(seen[17..], [None, Some(Reason::FrozenRange)]);
+}
