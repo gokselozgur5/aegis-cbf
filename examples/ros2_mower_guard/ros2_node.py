@@ -46,3 +46,37 @@ def decision_to_json(cmd: SafeCommand) -> str:
         "decision": cmd.decision, "reason": cmd.reason,
         "power_on_locked": cmd.power_on_locked, "silence_latched": cmd.silence_latched,
     })
+
+
+def apply_machine_approval_msg(bridge: MowerGuardBridge, msg: Any, now_ms: float) -> None:
+    raw = getattr(msg, "data", msg)
+    if isinstance(raw, bool):
+        if raw:
+            bridge.submit_approval(issued_t_ms=now_ms, source="machine")
+        return
+    if not isinstance(raw, str):
+        return
+    text = raw.strip()
+    if text == "reset":
+        bridge.update_estop(pressed=bridge._estop_pressed, reset_valid=True)
+        return
+    if text.startswith("{"):
+        try:
+            obj = json.loads(text)
+        except ValueError:
+            return
+        if not isinstance(obj, dict):
+            return
+        if "estop_reset_valid" in obj:
+            bridge.update_estop(
+                pressed=obj.get("estop_pressed", bridge._estop_pressed),
+                reset_valid=obj["estop_reset_valid"] is True,
+            )
+            return
+        issued = obj.get("issued_t_ms", now_ms)
+        bridge.submit_approval(
+            issued_t_ms=issued, source=str(obj.get("source", "remote")),
+            action=obj.get("action"), target=obj.get("target"), expires_t_ms=obj.get("expires_t_ms"),
+        )
+        return
+    bridge.submit_approval(issued_t_ms=now_ms, source="machine" if text == "machine" else "remote")
