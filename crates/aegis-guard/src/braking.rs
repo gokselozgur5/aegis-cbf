@@ -99,8 +99,13 @@ pub(crate) const LEAST_MPS2: f64 = 0.3;
 
 /// What a slope down leaves of the braking on level ground.
 pub(crate) fn left_on_slope(level_mps2: f64, downhill_deg: f64) -> f64 {
-    let angle = downhill_deg * core::f64::consts::PI / 180.0;
-    // Downhill the wheels press less on the ground, and the weight pulls. The angle is at
-    // least its sine, and 1 - angle^2 / 2 at most its cosine, so this is never too much.
-    level_mps2 * (1.0 - angle * angle / 2.0) - G * angle
+    left_on_tilt(level_mps2, downhill_deg, downhill_deg)
+}
+
+/// Braking left along the path when the ground leans by `tilt_deg` in all.
+pub(crate) fn left_on_tilt(level_mps2: f64, downhill_deg: f64, tilt_deg: f64) -> f64 {
+    let down = downhill_deg * core::f64::consts::PI / 180.0;
+    let lean = downhill_deg.max(tilt_deg.abs()) * core::f64::consts::PI / 180.0;
+    // Downhill and lateral lean reduce wheel normal force, and downhill weight pulls forward.
+    level_mps2 * (1.0 - lean * lean / 2.0) - G * down
 }

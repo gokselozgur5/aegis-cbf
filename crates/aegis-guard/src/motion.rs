@@ -165,14 +165,14 @@ impl Guard {
         objection.or_else(blade_too_close)
     }
 
-    /// Braking left in the direction of travel, given the weather and the slope.
+    /// Braking left in the direction of travel, given the weather, slope and total tilt.
     pub(crate) fn braking_mps2(&self, f: &Frame, backwards: bool) -> f64 {
         let down = down_deg(f, |s| self.slope.downhill_deg(f.t_ms, s, backwards));
-        braking::left_on_slope(self.level_brake_mps2(f), down)
+        braking::left_on_tilt(self.level_brake_mps2(f), down, tilt_abs(f))
     }
 
     fn steep(&self, f: &Frame, backwards: bool) -> bool {
-        let down = down_deg(f, |s| self.slope.steep_deg(f.t_ms, s, backwards));
+        let down = down_deg(f, |s| self.slope.steep_deg(f.t_ms, s, backwards)).max(tilt_abs(f));
         down > self.machine.steepest_deg
             || braking::left_on_slope(self.level_brake_mps2(f), down) < braking::LEAST_MPS2
     }
@@ -275,6 +275,13 @@ impl Guard {
             return Err(Reason::Tilted);
         }
         Ok(age_s)
+    }
+}
+
+fn tilt_abs(f: &Frame) -> f64 {
+    match f.tilt_deg {
+        Sensed::Good(t) if t.is_finite() => t.abs(),
+        _ => 0.0,
     }
 }
 
