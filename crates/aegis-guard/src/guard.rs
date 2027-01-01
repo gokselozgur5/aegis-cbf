@@ -17,6 +17,8 @@ const SAME_RANGE_M: f64 = 0.01;
 const NEAR_REACH: f64 = 0.95;
 /// Stands in for the reach of the range sensor when the machine does not know it.
 const UNKNOWN_REACH_M: f64 = 4.0;
+/// Longest frame step counted in the margin when the machine sets no silence limit.
+const UNBOUNDED_STEP_S: f64 = 0.4;
 
 #[derive(Clone, Copy, PartialEq)]
 enum State {
@@ -260,7 +262,11 @@ impl Guard {
         }
         let closing = self.follow(f, dt.filter(|_| !backwards));
         if let Some(step_s) = dt.filter(|_| !backwards) {
-            let limit_s = self.machine.max_silence_ms / 1000.0;
+            let limit_s = if self.machine.max_silence_ms.is_finite() {
+                self.machine.max_silence_ms / 1000.0
+            } else {
+                UNBOUNDED_STEP_S
+            };
             self.longest_step_s = self.longest_step_s.max(step_s.min(limit_s));
         }
         if !backwards {
