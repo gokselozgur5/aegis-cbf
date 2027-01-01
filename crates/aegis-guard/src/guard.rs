@@ -377,7 +377,7 @@ impl Guard {
                 self.joining = false;
                 m
             }
-            _ => self.pace(f, dt.unwrap_or(0.0)),
+            _ => self.pace(f, driven, dt.unwrap_or(0.0)),
         };
         // Between two frames we were as fast as in the first one, if we are braking.
         let before = core::mem::replace(&mut self.last_rolling, rolling);
@@ -405,7 +405,7 @@ impl Guard {
         }
     }
 
-    fn pace(&mut self, f: &Frame, step_s: f64) -> f64 {
+    fn pace(&mut self, f: &Frame, driven: f64, step_s: f64) -> f64 {
         if self.joining && step_s > 0.0 {
             self.joining = false;
             let r = if self.allowed_mps < 0.0 { &self.behind } else { &self.ahead };
@@ -414,13 +414,17 @@ impl Guard {
                 self.last_rolling = self.allowed_mps;
             }
         }
-        let (before, target) = (self.last_rolling, if self.state == State::Running { self.allowed_mps } else { 0.0 });
-        if (before == 0.0 || target.signum() == before.signum()) && target.abs() >= before.abs() {
-            (before.abs() + MAX_ACCEL_MPS2 * step_s).min(target.abs()).copysign(target)
+        if self.state != State::Running {
+            return 0.0;
+        }
+        let before = self.last_rolling;
+        let same_way = (before == 0.0 || driven.signum() == before.signum())
+            && (self.allowed_mps == 0.0 || driven.signum() == self.allowed_mps.signum());
+        let cap = if same_way { self.allowed_mps.abs().min(driven.abs()) } else { 0.0 };
+        if same_way && cap >= before.abs() {
+            (before.abs() + MAX_ACCEL_MPS2 * step_s).min(cap).copysign(driven)
         } else {
-            let drop = self.braking_mps2(f, before < 0.0).max(0.0) * step_s;
-            let floor = if target.signum() == before.signum() { target.abs() } else { 0.0 };
-            (before.abs() - drop).max(floor).copysign(before)
+            driven
         }
     }
 

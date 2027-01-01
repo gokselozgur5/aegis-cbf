@@ -22,6 +22,7 @@ pub(crate) struct Track {
     last_speed: Option<f64>,
     closing: f64,
     own_peak: f64,
+    repeated_own: Option<f64>,
 }
 
 impl Track {
@@ -30,6 +31,7 @@ impl Track {
         last_speed: None,
         closing: 0.0,
         own_peak: 0.0,
+        repeated_own: None,
     };
 
     /// Raw closing rate in m/s between the last sample and `r`, before taking our speed off.
@@ -55,18 +57,23 @@ impl Track {
         let ds = s - before_s;
         if ds.abs() <= SAME_SAMPLE_S && (before - now).abs() <= 1e-6 {
             self.own_peak = self.own_peak.max(own.0);
+            if self.last_speed.is_none() {
+                self.repeated_own = Some(own.0);
+            }
             return self.closing;
         }
         self.last = Some((s, now));
         let rate = (before - now) / if ds > SAME_SAMPLE_S { ds } else { fdt };
         let speed = rate - self.own_peak.max(own.0);
+        let at_plan = (before - now) / fdt - own.1.max(own.0);
+        let rep = self.repeated_own.take();
         self.own_peak = 0.0;
-        self.closing = self.step(speed, rate - own.1.max(own.0), cautious);
+        self.closing = self.step(speed, at_plan, rep, cautious);
         self.closing
     }
 
-    fn step(&mut self, speed: f64, at_plan: f64, cautious: bool) -> f64 {
-        let earlier = self.last_speed.replace(speed);
+    fn step(&mut self, speed: f64, at_plan: f64, rep_own: Option<f64>, cautious: bool) -> f64 {
+        let earlier = self.last_speed.replace(speed).or_else(|| rep_own.map(|o| -o));
         if (SURE_RUNNER_MPS..=MAX_RUNNER_MPS).contains(&speed) {
             return speed;
         }
