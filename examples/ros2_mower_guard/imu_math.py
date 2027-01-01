@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 from dataclasses import dataclass
+from itertools import islice
 import math
 from typing import Sequence
 
@@ -22,12 +23,15 @@ def _finite(v: object) -> bool:
 def attitude_from_quaternion(
     x: float, y: float, z: float, w: float, orientation_covariance: Sequence[float] | None = None
 ) -> AttitudeResult:
-    if orientation_covariance is not None and (
-        len(orientation_covariance) == 0
-        or not all(_finite(v) for v in orientation_covariance)
-        or float(orientation_covariance[0]) < 0.0
-    ):
-        return AttitudeResult(None, None, True)
+    if orientation_covariance is not None:
+        if isinstance(orientation_covariance, (str, bytes, dict, set)):
+            return AttitudeResult(None, None, True)
+        try:
+            cov = list(islice(orientation_covariance, 10))
+        except TypeError:
+            return AttitudeResult(None, None, True)
+        if len(cov) != 9 or not all(_finite(v) for v in cov) or float(cov[0]) < 0.0:
+            return AttitudeResult(None, None, True)
     if not all(_finite(c) for c in (x, y, z, w)):
         return AttitudeResult(None, None, True)
     norm = math.hypot(x, y, z, w)
