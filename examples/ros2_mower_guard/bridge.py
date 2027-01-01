@@ -83,7 +83,7 @@ class MowerGuardBridge:
         self._blade_requested, self._guard_blade_on = False, False
         self._blade_zone_clear: bool | None = None
         self._last_wall_ms = self._last_sent_t_ms = self._last_planner_ms = None
-        self._last_cmd_stamp_ms: float | None = None
+        self._last_cmd_stamp_ms = self._last_stop_ms = None
         self._imu: tuple[AttitudeResult, float] | None = None
         self._front_range = self._rear_range = self._speed = None
         self._pending_approval: dict[str, Any] | None = None
@@ -217,7 +217,9 @@ class MowerGuardBridge:
             return False
         if self._power_on_locked and issued_f <= self._lock_since_ms:
             return False
-        return not (self._silence_latched and issued_f <= self._silence_since_ms)
+        if self._last_stop_ms is not None and issued_f <= self._last_stop_ms + CLOCK_TOLERANCE_MS:
+            return False
+        return not (self._silence_latched and issued_f <= self._silence_since_ms + CLOCK_TOLERANCE_MS)
 
     def _collect_sensors(self, now_ms: float, *, untrusted_replay: bool = False) -> tuple[dict[str, Any], bool]:
         sensors: dict[str, Any] = {"estop_pressed": self._estop_pressed}
@@ -263,6 +265,14 @@ class MowerGuardBridge:
         if approval is not None and approval.get("source") != "machine":
             approval = {**approval, "source": "remote"}
         valid_app = self._is_valid_machine_approval(approval, now_ms)
+        if approval is not None and not valid_app and _finite(approval.get("issued_t_ms")):
+            iss = float(approval["issued_t_ms"])
+            if (
+                iss in self._used_approvals
+                or (self._last_stop_ms is not None and iss <= self._last_stop_ms + CLOCK_TOLERANCE_MS)
+                or (self._silence_latched and iss <= self._silence_since_ms + CLOCK_TOLERANCE_MS)
+            ):
+                approval = {**approval, "source": "remote"}
         valid_rst = self._pending_reset_edge and not self._estop_pressed
         if valid_rst:
             self._pending_reset_edge = False
@@ -308,6 +318,7 @@ class MowerGuardBridge:
                 return self._last_safe
             self._power_on_locked = self._rust_saw_power_lock = self._estop_latched = False
             self._silence_latched = False
+            self._last_stop_ms = None
             if approval is not None and _finite(approval.get("issued_t_ms")):
                 self._used_approvals.add(float(approval["issued_t_ms"]))
             if planned.get("type") == "blade":
@@ -316,7 +327,11 @@ class MowerGuardBridge:
             self._last_safe = SafeCommand(float(lin_mps), float(ang_radps), blade_out, "proceed", reason, False, False)
             return self._last_safe
         self._guard_blade_on = False
+        if approval is not None and _finite(approval.get("issued_t_ms")):
+            self._used_approvals.add(float(approval["issued_t_ms"]))
         stop_reason = "time_went_back" if (decision == "proceed" and reversed_clock) else reason
+        if _finite(now_ms) and (stop_reason not in ("waiting_for_person", "stop_button") or self._estop_pressed):
+            self._last_stop_ms = max(self._last_stop_ms if self._last_stop_ms is not None else -math.inf, float(now_ms))
         self._last_safe = SafeCommand.stopped(stop_reason, locked=self._power_on_locked, silent=self._silence_latched)
         return self._last_safe
 
