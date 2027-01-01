@@ -104,6 +104,33 @@ class BridgeSafetyIntegrationTests(unittest.TestCase):
             bridge.submit_approval(issued_t_ms=345.0, source="machine")
             self.assertEqual(bridge.on_twist_command(0.5, 0.0, 350.0).decision, "proceed")
 
+    def test_vetoed_unlock_rearms_for_fresh_approval_and_button_repress(self) -> None:
+        with MowerGuardBridge() as bridge:
+            _feed_nominal(bridge, 90.0)
+            self.assertEqual(bridge.on_twist_command(0.5, 0.0, 100.0).reason, "stop_button")
+            _feed_nominal(bridge, 190.0)
+            bridge.update_front_range(0.2, 190.0)
+            bridge.submit_approval(issued_t_ms=195.0, source="machine")
+            self.assertEqual(bridge.on_twist_command(0.5, 0.0, 200.0).reason, "stop_button")
+            _feed_nominal(bridge, 290.0)
+            bridge.submit_approval(issued_t_ms=295.0, source="machine")
+            res_a = bridge.on_twist_command(0.5, 0.0, 300.0)
+            self.assertEqual((res_a.decision, res_a.reason), ("proceed", "clear"))
+            bridge.update_estop(pressed=True, reset_valid=False)
+            _feed_nominal(bridge, 390.0)
+            self.assertEqual(bridge.on_twist_command(0.5, 0.0, 400.0).reason, "stop_button")
+            bridge.update_estop(pressed=False, reset_valid=False)
+            _feed_nominal(bridge, 490.0)
+            bridge.update_front_range(0.2, 490.0)
+            bridge.update_estop(pressed=False, reset_valid=True)
+            self.assertEqual(bridge.on_twist_command(0.5, 0.0, 500.0).reason, "stop_button")
+            bridge.update_estop(pressed=False, reset_valid=False)
+            bridge.update_estop(pressed=False, reset_valid=True)
+            _feed_nominal(bridge, 590.0)
+            bridge.update_front_range(3.5, 590.0)
+            res_b = bridge.on_twist_command(0.5, 0.0, 600.0)
+            self.assertEqual((res_b.decision, res_b.reason), ("proceed", "clear"))
+
     def test_subprocess_crash_and_estop_latch_require_physical_reset(self) -> None:
         with MowerGuardBridge() as bridge:
             _feed_nominal(bridge, 90.0)
