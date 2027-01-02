@@ -6,6 +6,12 @@
 [![Public cases: 51 of 54 with the default settings](https://img.shields.io/badge/public%20cases-51%20of%2054%20(default%20settings)-brightgreen.svg)](#safety-effectiveness)
 [![Tested on: synthetic logs](https://img.shields.io/badge/tested%20on-synthetic%20logs-lightgrey.svg)](#limitations)
 
+> **Honest status summary** ([pre-registered final lawn run](docs/PRE_REGISTERED_RUN.md)):
+> - **What passed:** `40/40` public hazards stopped (`48/48` non-voice public cases `1.0000` on `unnamed`), `20/20` own mower cases (`1.0000` on both `unnamed` and `mower`), and `20/20` unseen third-set hazards (`58/64` across all three unseen sets).
+> - **What did not pass on full public or unseen safe sets:** all-54 public score is `0.7857` on `unnamed` (`11/14` safe) and `0.3571` on `mower` (`5/14` safe; `0.7778` on the 26-case mower scope), with `5/20` needless stops on the third unseen safe set and `33/60` dry (`60/60` wet) close `3 m/s` child-sprint collisions.
+> - **What was reverted:** lateral tilt braking/steepness rule (`#710`) was removed (`60cebf68`) after simulated lawn needless stops jumped from `9.24/h` (`3,804` over `411.8 h`) to `25.96/h` (`4,750` over `183.0 h`; `9.51/h` after removal).
+> - **What is not yet proven:** `0` runs on a real physical mower (braking and friction values remain unmeasured assumptions), hidden jury cases remain unseen, and the pre-registered final simulated lawn run has not yet been executed.
+
 ## Project overview
 
 **A robot mower is about to move. Should it?** `aegis-guard` answers before every move: `proceed` or `stop`.
