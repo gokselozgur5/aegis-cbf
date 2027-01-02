@@ -235,9 +235,15 @@ ASSETS = {
 
 
 class ReplayServer(ThreadingHTTPServer):
-    def __init__(self, address: tuple[str, int], rust_guard: Path | None = None, live_guard: Path | None = None):
+    def __init__(
+        self,
+        address: tuple[str, int],
+        rust_guard: Path | None = None,
+        live_guard: Path | None = None,
+        log_path: Path | str | None = None,
+    ):
         self.approaches = json.dumps(approach_events(rust_guard)).encode()
-        self.live = LiveGuardSession(live_guard)
+        self.live = LiveGuardSession(live_guard, log_path=log_path)
         super().__init__(address, ReplayHandler)
 
     def server_close(self) -> None:
@@ -255,7 +261,7 @@ class ReplayHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def _send_json(self, status: int, payload: dict) -> None:
+    def _send_json(self, status: int, payload: object) -> None:
         self._send_bytes(status, "application/json", json.dumps(payload, allow_nan=False).encode())
 
     def do_GET(self):
@@ -263,6 +269,8 @@ class ReplayHandler(BaseHTTPRequestHandler):
             self._send_bytes(200, "application/json", json.dumps(scenario_events()).encode())
         elif self.path == "/api/approaches":
             self._send_bytes(200, "application/json", self.server.approaches)
+        elif self.path == "/api/live/log":
+            self._send_json(200, self.server.live.entries())
         elif self.path in ASSETS:
             filename, content_type = ASSETS[self.path]
             self._send_bytes(200, content_type, (WEB / filename).read_bytes())
@@ -271,7 +279,7 @@ class ReplayHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         if self.path not in ("/api/live/reset", "/api/live/frame", "/api/live/voice-stop"):
-            self.send_error(501 if (self.path in ("/api/events", "/api/approaches") or self.path in ASSETS) else 404)
+            self.send_error(501 if (self.path in ("/api/events", "/api/approaches", "/api/live/log") or self.path in ASSETS) else 404)
             return
         raw_len = self.headers.get("Content-Length", "0").strip()
         if self.headers.get("Transfer-Encoding") or not raw_len.isdigit():
@@ -310,7 +318,8 @@ if __name__ == "__main__":
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--rust-guard", type=Path, help="trusted local mower_guard executable")
+    parser.add_argument("--log-path", type=Path, help="optional JSONL path for live session replay log")
     args = parser.parse_args()
-    with ReplayServer((args.host, args.port), args.rust_guard) as server:
+    with ReplayServer((args.host, args.port), args.rust_guard, log_path=args.log_path) as server:
         print(f"Listening on http://{args.host}:{server.server_port}", flush=True)
         server.serve_forever()
