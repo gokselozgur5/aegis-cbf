@@ -215,6 +215,32 @@ class LiveSandboxHttpTests(unittest.TestCase):
         self.assertEqual(self.frame(500, estop_pressed=False, estop_reset_valid=False, speed_mps=0.0)["reason"], "stop_button")
         self.assertEqual(self.frame(600, estop_pressed=False, estop_reset_valid=True, speed_mps=0.0)["decision"], "proceed")
 
+    def test_voice_stop_endpoint_and_frame_latch_until_physical_clear(self):
+        self.post("/api/live/reset", b"{}")
+        self.assertEqual(self.frame(100)["decision"], "proceed")
+        t_ms = 100
+        for noise in ("[Music]", "[BLANK_AUDIO]", "Star.", "top.", "stopping", "(coughs)", "*starts*"):
+            code, res = self.post("/api/live/voice-stop", json.dumps({"sensors": {"voice_transcript": noise}}).encode())
+            self.assertEqual((code, res["triggered"], res["decision"], res["reason"]), (200, False, "proceed", "clear"), noise)
+            t_ms += 100
+            ans = self.frame(t_ms, forward_clearance_m=4.0, voice_transcript=noise)
+            self.assertEqual((ans["decision"], ans["reason"]), ("proceed", "clear"), noise)
+        bridged = {"t_ms": 100, "planned_action": {"type": "beep"}, "sensors": {"voice_transcript": "stop"}}
+        code, hit = self.post("/api/live/voice-stop", json.dumps(bridged).encode())
+        self.assertEqual((code, hit["triggered"], hit["decision"], hit["reason"]), (200, True, "stop", "voice_stop"))
+        held = self.frame(t_ms + 100, speed_mps=0.0)
+        self.assertEqual((held["decision"], held["reason"]), ("stop", "voice_stop"))
+        remote = self.frame(t_ms + 200, approval={"issued_t_ms": t_ms + 190, "source": "remote", "action": "drive"}, speed_mps=0.0)
+        self.assertEqual((remote["decision"], remote["reason"]), ("stop", "voice_stop"))
+        cleared = self.frame(t_ms + 300, approval={"issued_t_ms": t_ms + 290, "source": "machine", "action": "drive"}, speed_mps=0.0)
+        self.assertEqual((cleared["decision"], cleared["reason"]), ("proceed", "clear"))
+        inline = self.frame(t_ms + 400, voice_transcript="\r\x1b[2K Stop!")
+        self.assertEqual((inline["decision"], inline["reason"]), ("stop", "voice_stop"))
+        self.assertEqual(self.frame(t_ms + 500, speed_mps=0.0)["reason"], "voice_stop")
+        self.assertEqual(self.frame(t_ms + 600, estop_reset_valid=True, speed_mps=0.0)["decision"], "proceed")
+        for bad in (b"{", b"[]", b"{}", b'{"voice_transcript":5}', b'{"sensors":{"voice_transcript":null}}'):
+            self.assertEqual(self.post("/api/live/voice-stop", bad)[0], 400, bad)
+
     def test_frozen_range_slope_envelope_and_calibration(self):
         status, cal = self.post("/api/live/reset", json.dumps({"wet_brake": 2.5, "tested_slope": 12.0}).encode())
         self.assertEqual((status, cal["machine"]["steepest_deg"]), (200, 12.0))
