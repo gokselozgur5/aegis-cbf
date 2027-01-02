@@ -75,7 +75,7 @@ impl Track {
         };
         let ds = s - bs;
         (ds.abs() > SAME_SAMPLE_S || (before - now).abs() > 1e-6)
-            .then(|| (before - now) / if ds > SAME_SAMPLE_S { ds } else { fdt })
+            .then_some((before - now) / if ds > SAME_SAMPLE_S { ds } else { fdt })
     }
 
     /// How fast the thing comes closer by its own motion, from a reading sampled at `sample_s`.
