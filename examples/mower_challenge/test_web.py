@@ -413,3 +413,50 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 })().catch((e) => { console.error(e); process.exit(1); });
 """
         subprocess.run(["node", "-e", harness, f"http://127.0.0.1:{self.server.server_port}"], input=script, check=True, timeout=5)
+
+    @unittest.skipUnless(shutil.which("node"), "Node is required to exercise live sandbox JavaScript")
+    def test_live_js_configurable_10_to_40_hz_loop_populates_session_log(self):
+        conn = HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
+        conn.request("GET", "/"); page = conn.getresponse().read().decode()
+        conn.request("GET", "/live.js"); script = conn.getresponse().read()
+        conn.close()
+        for opt in ('id="ctrl-hz"', 'value="10"', 'value="20"', 'value="25"', 'value="40"'):
+            self.assertIn(opt, page)
+        harness = """
+const assert = require("node:assert/strict"), vm = require("node:vm");
+const base = process.argv[1], els = new Map(), timers = [];
+const defaults = {"#ctrl-hz": "10", "#ctrl-speed": "0.80", "#ctrl-slope": "0", "#ctrl-tilt": "0", "#ctrl-rain": "0", "#actor-kind": "child"};
+const getEl = (id) => {
+  if (!els.has(id)) els.set(id, { value: defaults[id] ?? "", checked: false, hidden: false, textContent: "", attrs: {}, dataset: {},
+    setAttribute(k, v) { this.attrs[k] = String(v); }, getBoundingClientRect: () => ({ left: 0, top: 0, width: 600, height: 240 }),
+    addEventListener(ev, fn) { this[ev] = fn; } });
+  return els.get(id);
+};
+vm.runInNewContext(require("node:fs").readFileSync(0, "utf8"), {
+  document: { querySelector: getEl },
+  setInterval: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
+  clearInterval() {}, fetch: (p, opts) => fetch(base + p, opts),
+});
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+(async () => {
+  await wait(120);
+  assert.equal(timers.at(-1).ms, 100);
+  assert.equal(els.get("#btn-loop").textContent, "Pause 10 Hz");
+  els.get("#ctrl-hz").value = "40"; els.get("#ctrl-hz").change();
+  assert.equal(timers.at(-1).ms, 25);
+  assert.equal(els.get("#btn-loop").textContent, "Pause 40 Hz");
+  assert.equal(els.get("#btn-step").textContent, "Step 25 ms");
+  await timers.at(-1).fn(); await timers.at(-1).fn();
+  assert.match(els.get("#bond-status").textContent, /40 Hz/);
+  els.get("#btn-loop").click();
+  const countAfterPause = timers.length;
+  els.get("#ctrl-hz").value = "20"; els.get("#ctrl-hz").change();
+  assert.equal(timers.length, countAfterPause);
+  assert.equal(els.get("#btn-loop").textContent, "Run 20 Hz");
+  assert.equal(els.get("#btn-step").textContent, "Step 50 ms");
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+        subprocess.run(["node", "-e", harness, f"http://127.0.0.1:{self.server.server_port}"], input=script, check=True, timeout=5)
+        status, log_entries = self.get("/api/live/log")
+        self.assertEqual((status, [e["t_ms"] for e in log_entries]), (200, [100, 125, 150]))
+        self.assertTrue(all(e["decision"] == "proceed" and e["forward_clearance_m"] == 4.0 for e in log_entries))
