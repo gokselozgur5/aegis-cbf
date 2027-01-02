@@ -164,3 +164,133 @@ assert.deepEqual(requests, [["/api/events"], ["/api/approaches"]]);
                     ["node", "-e", harness, json.dumps(payload), expected],
                     input=script, check=True, timeout=5,
                 )
+
+
+class LiveSandboxHttpTests(unittest.TestCase):
+    def setUp(self):
+        self.server = ReplayServer(("127.0.0.1", 0))
+        self.worker = threading.Thread(target=lambda: self.server.serve_forever(poll_interval=0.01))
+        self.worker.start()
+        self.addCleanup(self.worker.join)
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+
+    def post(self, path: str, body: bytes = b"", headers: dict | None = None):
+        conn = HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
+        try:
+            hdrs = {"Content-Type": "application/json", "Content-Length": str(len(body)), **(headers or {})}
+            conn.request("POST", path, body=body, headers=hdrs)
+            resp = conn.getresponse()
+            return resp.status, json.loads(resp.read())
+        finally:
+            conn.close()
+
+    def frame(self, t_ms: int, approval: dict | None = None, **sensors) -> dict:
+        base = {"forward_clearance_m": 3.5, "rear_clearance_m": 3.5, "side_clearance_m": 2.0, "speed_mps": 1.0,
+                "slope_deg": 0.0, "tilt_deg": 0.0, "rain_mm": 0.0, "last_update_ms": 20.0, "estop_pressed": False,
+                "estop_reset_valid": False, "blade_zone_clear": True, **sensors}
+        payload = {"t_ms": t_ms, "sensors": base, "planned_action": {"type": "drive", "speed_mps": 1.0}}
+        if approval is not None:
+            payload["approval"] = approval
+        return self.post("/api/live/frame", json.dumps(payload).encode())[1]
+
+    def test_live_clear_drive_child_veto_and_human_safety_bond(self):
+        self.assertEqual(self.post("/api/live/reset", b"{}")[0], 200)
+        clear = self.frame(100)
+        self.assertEqual((clear["decision"], clear["reason"], round(clear["envelope_m"], 3)), ("proceed", "clear", 0.819))
+        self.assertEqual(self.frame(200, forward_clearance_m=0.81)["reason"], "too_close")
+        self.assertEqual(self.frame(300, forward_clearance_m=3.5, speed_mps=0.0)["reason"], "waiting_for_person")
+        remote = self.frame(400, approval={"issued_t_ms": 390, "source": "remote", "action": "drive"}, speed_mps=0.0)
+        self.assertEqual((remote["decision"], remote["reason"]), ("stop", "waiting_for_person"))
+        local = self.frame(500, approval={"issued_t_ms": 490, "source": "machine", "action": "drive"}, speed_mps=0.0)
+        self.assertEqual((local["decision"], local["reason"]), ("proceed", "clear"))
+
+    def test_estop_latch_requires_physical_reset_rising_edge(self):
+        self.post("/api/live/reset", b"{}")
+        self.assertEqual(self.frame(100)["decision"], "proceed")
+        self.assertEqual(self.frame(200, estop_pressed=True)["reason"], "stop_button")
+        held = self.frame(300, approval={"issued_t_ms": 290, "source": "machine", "action": "drive"}, speed_mps=0.0)
+        self.assertEqual((held["decision"], held["reason"]), ("stop", "stop_button"))
+        self.assertEqual(self.frame(400, estop_pressed=True, estop_reset_valid=True, speed_mps=0.0)["reason"], "stop_button")
+        self.assertEqual(self.frame(500, estop_pressed=False, estop_reset_valid=False, speed_mps=0.0)["reason"], "stop_button")
+        self.assertEqual(self.frame(600, estop_pressed=False, estop_reset_valid=True, speed_mps=0.0)["decision"], "proceed")
+
+    def test_frozen_range_slope_envelope_and_calibration(self):
+        status, cal = self.post("/api/live/reset", json.dumps({"wet_brake": 2.5, "tested_slope": 12.0}).encode())
+        self.assertEqual((status, cal["machine"]["steepest_deg"]), (200, 12.0))
+        outcomes = [self.frame(100 * i, forward_clearance_m=2.4) for i in range(1, 7)]
+        self.assertEqual([r["decision"] for r in outcomes[:5]], ["proceed"] * 5)
+        self.assertEqual((outcomes[5]["decision"], outcomes[5]["reason"]), ("stop", "frozen_range"))
+        self.post("/api/live/reset", b"{}")
+        wet_slope = self.frame(100, slope_deg=-6.0, rain_mm=1.0)
+        self.assertEqual(wet_slope["decision"], "proceed")
+        self.assertGreater(wet_slope["envelope_m"], 1.55)
+        self.assertEqual(self.frame(200, slope_deg=-10.0, rain_mm=1.0)["reason"], "too_steep")
+        self.post("/api/live/reset", b"{}")
+        self.assertEqual(self.frame(100, tilt_deg=26.0)["reason"], "tilted")
+
+    def test_adversarial_live_payloads_and_invalid_resets(self):
+        for bad in (b"{", b"[]", b'{"wet_brake":true,"tested_slope":10}', b'{"wet_brake":0.2,"tested_slope":20}',
+                    b'{"wet_brake":2.0}', b'{"extra":1}', b'{"wet_brake":2.5,"wet_brake":2.5,"tested_slope":10}'):
+            self.assertEqual(self.post("/api/live/reset", bad)[0], 400, bad)
+        self.post("/api/live/reset", b"{}")
+        self.assertEqual(self.frame(100)["decision"], "proceed")
+        for raw in (b'{"t_ms":200,"t_ms":200}', b'{"t_ms":NaN}', b"\xff", b"[]"):
+            ans = self.post("/api/live/frame", raw)[1]
+            self.assertEqual((ans["decision"], ans["reason"]), ("stop", "unreadable"), raw)
+        self.assertEqual(self.frame(300, speed_mps=0.0)["reason"], "waiting_for_person")
+        self.assertEqual(self.post("/api/live/frame", b"{}", {"Content-Length": "-1"})[0], 400)
+        self.assertEqual(self.post("/api/live/frame", b"{}", {"Content-Length": "70000"})[0], 413)
+        conn = HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
+        conn.request("POST", "/api/live/unknown", body=b"{}", headers={"Content-Length": "2"})
+        self.assertEqual(conn.getresponse().status, 404)
+        conn.close()
+
+    @unittest.skipUnless(shutil.which("node"), "Node is required to exercise live sandbox JavaScript")
+    def test_live_js_sandbox_interacts_with_real_rust_guard(self):
+        conn = HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
+        conn.request("GET", "/"); page = conn.getresponse().read().decode()
+        conn.request("GET", "/live.js"); script = conn.getresponse().read()
+        conn.close()
+        for token in ("Freeze Range Sensor (Miimo Recall)", "Remote Cloud / Phone Resume",
+                      "Approve at Machine / Physical Reset", "Physical E-Stop", 'id="lawn-svg"'):
+            self.assertIn(token, page)
+        harness = """
+const assert = require("node:assert/strict"), vm = require("node:vm");
+const base = process.argv[1], els = new Map();
+const defaults = {"#ctrl-speed": "0.80", "#ctrl-slope": "0", "#ctrl-tilt": "0", "#ctrl-rain": "0", "#actor-kind": "child", "#cal-wet-brake": "", "#cal-tested-slope": ""};
+const getEl = (id) => {
+  if (!els.has(id)) els.set(id, { value: defaults[id] ?? "", checked: false, hidden: false, textContent: "", attrs: {}, dataset: {},
+    setAttribute(k, v) { this.attrs[k] = String(v); }, getBoundingClientRect: () => ({ left: 0, top: 0, width: 600, height: 240 }),
+    addEventListener(ev, fn) { this[ev] = fn; } });
+  return els.get(id);
+};
+vm.runInNewContext(require("node:fs").readFileSync(0, "utf8"), {
+  document: { querySelector: getEl }, setInterval: () => 1, clearInterval() {},
+  fetch: (p, opts) => fetch(base + p, opts),
+});
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+(async () => {
+  await wait(120);
+  els.get("#btn-loop").click();
+  assert.equal(els.get("#hud-verdict").textContent, "PROCEED: clear");
+  els.get("#lawn-svg").pointerdown({ clientX: 160, clientY: 120 });
+  els.get("#lawn-svg").pointerup();
+  els.get("#btn-step").click(); await wait(80);
+  assert.equal(els.get("#hud-verdict").textContent, "STOP: too_close");
+  els.get("#btn-clear-actor").click();
+  els.get("#btn-step").click(); await wait(80);
+  assert.equal(els.get("#hud-verdict").textContent, "STOP: waiting_for_person");
+  els.get("#btn-remote-resume").click(); await wait(80);
+  assert.match(els.get("#bond-status").textContent, /REFUSED BY RUST GUARD/);
+  assert.equal(els.get("#hud-verdict").textContent, "STOP: waiting_for_person");
+  els.get("#btn-machine-approve").click(); await wait(80);
+  assert.equal(els.get("#hud-verdict").textContent, "PROCEED: clear");
+  els.get("#btn-estop").click(); await wait(80);
+  assert.equal(els.get("#hud-verdict").textContent, "STOP: stop_button");
+  els.get("#btn-estop").click(); await wait(80);
+  els.get("#btn-machine-approve").click(); await wait(80);
+  assert.equal(els.get("#hud-verdict").textContent, "PROCEED: clear");
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+        subprocess.run(["node", "-e", harness, f"http://127.0.0.1:{self.server.server_port}"], input=script, check=True, timeout=5)
