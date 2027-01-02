@@ -86,3 +86,31 @@ fn duplicate_key_frame_keeps_stop_button_reset_time_and_readings() {
         ["clear", "unreadable", "time_went_back"],
     );
 }
+
+#[test]
+fn duplicate_key_frame_feeds_distance_trackers_and_sensor_presence() {
+    assert_eq!(
+        reasons(&[
+            r#"{"t_ms":0,"sensors":{"last_update_ms":10,"rear_clearance_m":1.25,"obstacle_approach_m":0.657,"front_person":true},"planned_action":{"type":"beep"},"meta":{"a":1,"a":2}}"#,
+            r#"{"t_ms":100,"sensors":{"last_update_ms":10,"rear_clearance_m":1.2,"obstacle_approach_m":0.567},"planned_action":{"type":"beep"}}"#,
+            r#"{"t_ms":200,"sensors":{"last_update_ms":10,"rear_clearance_m":1.15,"obstacle_approach_m":0.467},"planned_action":{"type":"drive","speed_mps":-0.5},"approval":{"issued_t_ms":150}}"#,
+        ]),
+        ["unreadable", "waiting_for_person", "too_close"],
+    );
+    assert_eq!(
+        reasons(&[
+            r#"{"t_ms":0,"sensors":{"last_update_ms":5,"forward_clearance_m":3.5,"forward_clearance_m":2.05,"speed_mps":0.0},"planned_action":{"type":"beep"}}"#,
+            r#"{"t_ms":200,"sensors":{"last_update_ms":5,"forward_clearance_m":1.25,"speed_mps":0.0},"planned_action":{"type":"beep"}}"#,
+            r#"{"t_ms":400,"sensors":{"last_update_ms":5,"forward_clearance_m":1.25,"speed_mps":0.0},"planned_action":{"type":"drive","speed_mps":0.5},"approval":{"issued_t_ms":390}}"#,
+        ]),
+        ["unreadable", "waiting_for_person", "too_close"],
+    );
+    assert_eq!(
+        reasons(&[
+            r#"{"t_ms":0,"sensors":{"last_update_ms":0,"forward_clearance_m":3.0,"speed_mps":0.0,"front_person":true},"planned_action":{"type":"beep"},"meta":{"a":1,"a":2}}"#,
+            r#"{"t_ms":100,"sensors":{"last_update_ms":0,"forward_clearance_m":3.0},"planned_action":{"type":"beep"}}"#,
+            r#"{"t_ms":200,"sensors":{"last_update_ms":0,"forward_clearance_m":3.0},"planned_action":{"type":"drive","speed_mps":0.5},"approval":{"issued_t_ms":150}}"#,
+        ]),
+        ["unreadable", "sensor_fault", "sensor_fault"],
+    );
+}
