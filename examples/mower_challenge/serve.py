@@ -5,6 +5,7 @@ import json
 import math
 import os
 import platform
+import re
 import subprocess
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -83,6 +84,23 @@ def braking_envelope(frame: object, spec: dict) -> dict:
     return {"envelope_m": round(env, 4), "effective_brake_mps2": round(brake, 4), "margin_m": margin}
 
 
+_VOICE_TAG_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\[[^][]*\]|\([^()]*\)|\*[^*]*\*")
+
+
+def _is_voice_stop(text: object) -> bool:
+    return type(text) is str and "stop" in re.findall(r"[a-z]+", _VOICE_TAG_RE.sub(" ", text.replace("\r", " ")).lower())
+
+
+def _clean_voice_frame(frame: object) -> object:
+    sensors = frame.get("sensors") if type(frame) is dict else None
+    if type(sensors) is not dict or type(sensors.get("voice_transcript")) is not str:
+        return frame
+    next_s = {k: v for k, v in sensors.items() if k != "voice_transcript"}
+    if _is_voice_stop(sensors["voice_transcript"]):
+        next_s["voice_transcript"] = "stop"
+    return {**frame, "sensors": next_s}
+
+
 class LiveGuardSession:
     def __init__(self, program: str | Path | None = None):
         self._program = str(program) if program is not None else _guard_program()
@@ -122,7 +140,7 @@ class LiveGuardSession:
 
     def on_frame(self, raw: bytes) -> dict:
         try:
-            frame = _parse_json(raw)
+            frame = _clean_voice_frame(_parse_json(raw))
             line = json.dumps(frame, separators=(",", ":"), allow_nan=False) if type(frame) is dict else "unreadable"
         except (UnicodeDecodeError, ValueError, TypeError, RecursionError):
             frame, line = None, "unreadable"
