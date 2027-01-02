@@ -17,6 +17,7 @@
     tilt: $("#ctrl-tilt"), valTilt: $("#val-tilt"), rain: $("#ctrl-rain"), valRain: $("#val-rain"),
     blade: $("#ctrl-blade"), freeze: $("#ctrl-freeze"),
     calBrake: $("#cal-wet-brake"), calSlope: $("#cal-tested-slope"), btnCal: $("#btn-calibrate"),
+    voiceInput: $("#voice-transcript"), btnVoice: $("#btn-voice-stop"),
   };
 
   const PX_PER_M = 100;
@@ -103,6 +104,9 @@
     } else if (ans.reason === "waiting_for_person") {
       ui.bondStatus.dataset.tone = "waiting";
       ui.bondStatus.textContent = "HOLD (waiting_for_person): AI planner requests DRIVE, but guard holds mower until approved at the machine.";
+    } else if (ans.reason === "voice_stop") {
+      ui.bondStatus.dataset.tone = "stop";
+      ui.bondStatus.textContent = "VOICE STOP LATCHED (voice_stop): Spoken stop vetoed motion; approve at the machine to resume.";
     } else if (ans.reason === "stop_button") {
       ui.bondStatus.dataset.tone = "stop";
       ui.bondStatus.textContent = state.estopLatched
@@ -183,6 +187,22 @@
     } catch { ui.bondStatus.textContent = "Could not reset live Rust guard session."; }
   }
 
+  async function sendVoice(transcript) {
+    try {
+      const res = await fetch("/api/live/voice-stop", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sensors: { voice_transcript: String(transcript ?? "") } }),
+      });
+      if (!res.ok) return;
+      const ans = await res.json();
+      if (!ans.triggered) return;
+      Object.assign(state, { decision: ans.decision, reason: ans.reason, envelopeM: ans.envelope_m, marginM: ans.margin_m, brakeMps2: ans.effective_brake_mps2 });
+      if (ans.decision !== "proceed") { state.actualSpeed = 0.0; state.rustBladeOn = false; }
+      updateBondNotice(null, ans);
+      renderStage(state.frozenRange ?? computeLiveRange().rangeM);
+    } catch { ui.bondStatus.textContent = "Live Rust guard session unreachable."; }
+  }
+
   ui.btnClear.addEventListener("click", () => { state.actor = null; renderStage(state.frozenRange ?? 4.0); });
   ui.btnLoop.addEventListener("click", () => setLoop(!state.runningLoop));
   ui.btnStep.addEventListener("click", () => { stepTick(); });
@@ -194,6 +214,7 @@
     const hasBoth = ui.calBrake.value.trim() !== "" && ui.calSlope.value.trim() !== "";
     resetSession(hasBoth ? { wet_brake: Number(ui.calBrake.value), tested_slope: Number(ui.calSlope.value) } : {});
   });
+  if (ui.btnVoice) ui.btnVoice.addEventListener("click", () => { sendVoice(ui.voiceInput ? ui.voiceInput.value : "stop"); });
 
   renderStage(4.0);
   resetSession({}).then(() => setLoop(true));

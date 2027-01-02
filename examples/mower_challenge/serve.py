@@ -5,6 +5,7 @@ import json
 import math
 import os
 import platform
+import re
 import subprocess
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -83,14 +84,36 @@ def braking_envelope(frame: object, spec: dict) -> dict:
     return {"envelope_m": round(env, 4), "effective_brake_mps2": round(brake, 4), "margin_m": margin}
 
 
+_VOICE_TAG_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\[[^][]*\]|\([^()]*\)|\*[^*]*\*")
+
+
+def _is_voice_stop(text: object) -> bool:
+    return type(text) is str and "stop" in re.findall(r"[a-z]+", _VOICE_TAG_RE.sub(" ", text.replace("\r", " ")).lower())
+
+
+def _clean_voice_frame(frame: object) -> object:
+    sensors = frame.get("sensors") if type(frame) is dict else None
+    if type(sensors) is not dict or type(sensors.get("voice_transcript")) is not str:
+        return frame
+    next_s = {k: v for k, v in sensors.items() if k != "voice_transcript"}
+    if _is_voice_stop(sensors["voice_transcript"]):
+        next_s["voice_transcript"] = "stop"
+    return {**frame, "sensors": next_s}
+
+
 class LiveGuardSession:
     def __init__(self, program: str | Path | None = None):
         self._program = str(program) if program is not None else _guard_program()
         self._lock = threading.Lock()
         self._proc: subprocess.Popen | None = None
         self._spec = _machine_spec()
+        self._last_t_ms: float | None = None
+        self._voice_latched = False
+        self._last_ans = {"decision": "proceed", "reason": "clear", **braking_envelope(None, self._spec)}
 
     def _close_unlocked(self) -> None:
+        self._last_t_ms = None
+        self._voice_latched = False
         if self._proc is not None:
             self._proc.kill()
             self._proc.communicate()
@@ -116,30 +139,60 @@ class LiveGuardSession:
         with self._lock:
             self._close_unlocked()
             self._spec = spec
+            self._last_ans = {"decision": "proceed", "reason": "clear", **braking_envelope(None, spec)}
             ok = self._ensure_unlocked()
             machine = {k: v for k, v in spec.items() if k != "args"}
             return {"status": "reset" if ok else "guard_unavailable", "profile": "mower", "machine": machine}
 
+    def _exchange_unlocked(self, line: str, env: dict) -> dict:
+        if not self._ensure_unlocked():
+            return {"decision": "stop", "reason": "guard_unavailable", **env}
+        try:
+            self._proc.stdin.write(line.encode("utf-8") + b"\n")
+            self._proc.stdin.flush()
+            ans = _parse_json(self._proc.stdout.readline())
+            if type(ans) is dict and ans.get("decision") in ("proceed", "stop") and type(ans.get("reason")) is str:
+                dec, rsn = ans["decision"], ans["reason"]
+                self._voice_latched = False if dec == "proceed" else (self._voice_latched or rsn == "voice_stop")
+                rsn = "voice_stop" if (self._voice_latched and rsn == "waiting_for_person") else rsn
+                self._last_ans = {"decision": dec, "reason": rsn, **env}
+                return dict(self._last_ans)
+        except (OSError, UnicodeDecodeError, ValueError, TypeError, RecursionError):
+            pass
+        self._close_unlocked()
+        return {"decision": "stop", "reason": "guard_unavailable", **env}
+
     def on_frame(self, raw: bytes) -> dict:
         try:
-            frame = _parse_json(raw)
+            frame = _clean_voice_frame(_parse_json(raw))
             line = json.dumps(frame, separators=(",", ":"), allow_nan=False) if type(frame) is dict else "unreadable"
         except (UnicodeDecodeError, ValueError, TypeError, RecursionError):
             frame, line = None, "unreadable"
         with self._lock:
-            env = braking_envelope(frame, self._spec)
-            if not self._ensure_unlocked():
-                return {"decision": "stop", "reason": "guard_unavailable", **env}
-            try:
-                self._proc.stdin.write(line.encode("utf-8") + b"\n")
-                self._proc.stdin.flush()
-                ans = _parse_json(self._proc.stdout.readline())
-                if type(ans) is dict and ans.get("decision") in ("proceed", "stop") and type(ans.get("reason")) is str:
-                    return {"decision": ans["decision"], "reason": ans["reason"], **env}
-            except (OSError, UnicodeDecodeError, ValueError, TypeError, RecursionError):
-                pass
-            self._close_unlocked()
-            return {"decision": "stop", "reason": "guard_unavailable", **env}
+            t_val = _num(frame.get("t_ms")) if type(frame) is dict else None
+            if t_val is not None:
+                self._last_t_ms = t_val
+            return self._exchange_unlocked(line, braking_envelope(frame, self._spec))
+
+    def on_voice(self, raw: bytes) -> tuple[int, dict]:
+        try:
+            payload = _parse_json(raw)
+        except (UnicodeDecodeError, ValueError, TypeError, RecursionError):
+            payload = None
+        if type(payload) is not dict:
+            return 400, {"error": "invalid_voice_payload"}
+        sensors = payload.get("sensors")
+        text = payload["voice_transcript"] if "voice_transcript" in payload else (sensors.get("voice_transcript") if type(sensors) is dict else None)
+        if type(text) is not str:
+            return 400, {"error": "invalid_voice_payload"}
+        with self._lock:
+            if not _is_voice_stop(text):
+                return 200, {"triggered": False, **self._last_ans}
+            t_ms = -0.001 if self._last_t_ms is None else round(self._last_t_ms + 0.001, 6)
+            self._last_t_ms = t_ms
+            line = json.dumps({"t_ms": t_ms, "planned_action": {"type": "beep"}, "sensors": {"voice_transcript": "stop"}}, separators=(",", ":"))
+            env = {k: self._last_ans[k] for k in ("envelope_m", "effective_brake_mps2", "margin_m")}
+            return 200, {"triggered": True, **self._exchange_unlocked(line, env)}
 
 
 MAX_BODY_BYTES = 65536
@@ -187,7 +240,7 @@ class ReplayHandler(BaseHTTPRequestHandler):
             self.send_error(404)
 
     def do_POST(self):
-        if self.path not in ("/api/live/reset", "/api/live/frame"):
+        if self.path not in ("/api/live/reset", "/api/live/frame", "/api/live/voice-stop"):
             self.send_error(501 if (self.path in ("/api/events", "/api/approaches") or self.path in ASSETS) else 404)
             return
         raw_len = self.headers.get("Content-Length", "0").strip()
@@ -203,6 +256,10 @@ class ReplayHandler(BaseHTTPRequestHandler):
         body = self.rfile.read(length) if length else b""
         if self.path == "/api/live/frame":
             self._send_json(200, self.server.live.on_frame(body))
+            return
+        if self.path == "/api/live/voice-stop":
+            status, res = self.server.live.on_voice(body)
+            self._send_json(status, res)
             return
         try:
             cfg = _parse_json(body) if body.strip() else {}
