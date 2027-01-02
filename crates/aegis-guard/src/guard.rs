@@ -190,6 +190,55 @@ impl Guard {
         Reason::Unreadable
     }
 
+    /// Stops as unreadable, while keeping any safety-tightening state the frame carries.
+    pub fn refuse(&mut self, f: &Frame) -> Reason {
+        self.reset_was_set |= f.reset == Flag::Set;
+        let ahead = f.t_ms.is_finite() && self.last_t.is_none_or(|t| f.t_ms > t);
+        let dt = self.last_t.filter(|_| ahead).map(|t| (f.t_ms - t) / 1000.0);
+        if f.stop_button == Flag::Set
+            || dt.is_some_and(|d| d * 1000.0 > self.machine.max_silence_ms)
+        {
+            self.stop(f64::INFINITY);
+        }
+        if matches!(f.speed_mps, Sensed::Good(m) if m.abs() >= self.coasting.abs()) {
+            self.coast(f, None);
+        }
+        if ahead {
+            self.last_t = Some(f.t_ms);
+            self.slope.follow(f.t_ms, f.slope_deg);
+            let (mut capped, own) = (*f, f.action.speed());
+            if own.abs() > self.allowed_mps.abs() || own * self.allowed_mps < 0.0 {
+                capped.action = Action::Sound;
+            }
+            let (ah, sah, bh) = (self.ahead, self.still_ahead, self.behind);
+            let (sbh, ap) = (self.still_behind, self.approach);
+            let _ = self.follow(&capped, dt);
+            if !matches!(f.range_m, Sensed::Good(_)) {
+                (self.ahead, self.still_ahead) = (ah, sah);
+            }
+            if !matches!(f.rear_m, Sensed::Good(_)) {
+                (self.behind, self.still_behind) = (bh, sbh);
+            }
+            if !matches!(f.approach_m, Sensed::Good(_)) {
+                self.approach = ap;
+            }
+        }
+        if let Some(s) = dt {
+            let cap = if self.machine.max_silence_ms.is_finite() {
+                self.machine.max_silence_ms / 1000.0
+            } else {
+                UNBOUNDED_STEP_S
+            };
+            self.longest_step_s = self.longest_step_s.max(s.min(cap));
+        }
+        let _ = self.known.missing(f, false);
+        let reason = self.unreadable();
+        if f.stop_button == Flag::Set {
+            self.state = State::StopButton;
+        }
+        reason
+    }
+
     /// Call from a timer that does not depend on the planner. Silence is a stop. An approval
     /// has to be newer than the moment the silence was noticed, not than the latest call.
     pub fn check_alive(&mut self, now_ms: f64) -> Result<(), Reason> {
