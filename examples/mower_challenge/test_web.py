@@ -167,6 +167,33 @@ assert.deepEqual(requests, [["/api/events"], ["/api/approaches"]]);
                 )
 
 
+_NODE_WAIT_FOR = """
+let inflight = 0, settled = 0;
+const trackedFetch = async (p, opts) => {
+  inflight++;
+  try {
+    const res = await fetch(process.argv[1] + p, opts);
+    const text = await res.text();
+    return { ok: res.ok, status: res.status, json: async () => JSON.parse(text) };
+  } finally {
+    setImmediate(() => { inflight--; settled++; });
+  }
+};
+const waitFor = async (predicate, timeoutMs = 1500) => {
+  const deadline = Date.now() + timeoutMs;
+  while (!predicate()) {
+    if (Date.now() >= deadline) throw new Error(`waitFor timed out after ${timeoutMs}ms: ${predicate}`);
+    await new Promise((r) => setTimeout(r, 5));
+  }
+};
+const act = async (fn, predicate = () => true, timeoutMs = 1500) => {
+  const before = settled;
+  fn();
+  await waitFor(() => settled > before && inflight === 0 && predicate(), timeoutMs);
+};
+"""
+
+
 class LiveSandboxHttpTests(unittest.TestCase):
     def setUp(self):
         self.server = ReplayServer(("127.0.0.1", 0))
@@ -422,9 +449,9 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
         conn.close()
         for opt in ('id="ctrl-hz"', 'value="10"', 'value="20"', 'value="25"', 'value="40"'):
             self.assertIn(opt, page)
-        harness = """
+        harness = _NODE_WAIT_FOR + """
 const assert = require("node:assert/strict"), vm = require("node:vm");
-const base = process.argv[1], els = new Map(), timers = [];
+const els = new Map(), timers = [];
 const defaults = {"#ctrl-hz": "10", "#ctrl-speed": "0.80", "#ctrl-slope": "0", "#ctrl-tilt": "0", "#ctrl-rain": "0", "#actor-kind": "child"};
 const getEl = (id) => {
   if (!els.has(id)) els.set(id, { value: defaults[id] ?? "", checked: false, hidden: false, textContent: "", attrs: {}, dataset: {},
@@ -435,11 +462,10 @@ const getEl = (id) => {
 vm.runInNewContext(require("node:fs").readFileSync(0, "utf8"), {
   document: { querySelector: getEl },
   setInterval: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
-  clearInterval() {}, fetch: (p, opts) => fetch(base + p, opts),
+  clearInterval() {}, fetch: trackedFetch,
 });
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
-  await wait(120);
+  await waitFor(() => settled >= 2 && inflight === 0 && timers.length > 0);
   assert.equal(timers.at(-1).ms, 100);
   assert.equal(els.get("#btn-loop").textContent, "Pause 10 Hz");
   els.get("#ctrl-hz").value = "40"; els.get("#ctrl-hz").change();
