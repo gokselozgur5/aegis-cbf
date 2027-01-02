@@ -15,7 +15,7 @@ printf '%s\n' "$voice_dry" | grep -q '^voice=enabled ('
 printf '%s\n' "$voice_dry" | grep -q 'examples/voice_stop/filter.sh'
 
 python3 -B - "$LAUNCHER" <<'PY'
-import json, signal, socket, subprocess, sys, time, urllib.request
+import json, os, signal, socket, subprocess, sys, tempfile, time, urllib.request
 
 launcher = sys.argv[1]
 def free_port():
@@ -39,5 +39,31 @@ proc1 = subprocess.Popen([launcher, "--port", str(p1)], stdout=subprocess.PIPE, 
 assert wait_reset(p1)["status"] == "reset"
 proc1.send_signal(signal.SIGINT)
 assert proc1.wait(timeout=5) == 0
-print("PASS: virtual launcher dry-run, live sandbox, and clean shutdown verified")
+
+with tempfile.TemporaryDirectory() as tmp:
+    stt, model, pidf, outf = f"{tmp}/stt.sh", f"{tmp}/m.bin", f"{tmp}/stt.pid", f"{tmp}/out.log"
+    open(model, "wb").close()
+    with open(stt, "w", encoding="utf-8") as f:
+        f.write(f"#!/bin/sh\necho $$ > '{pidf}'\nprintf '[BLANK_AUDIO]\\nStop!\\n'\nexec sleep 30\n")
+    os.chmod(stt, 0o755)
+    env = {**os.environ, "WHISPER_STREAM": stt, "WHISPER_MODEL": model}
+    p2 = free_port()
+    with open(outf, "a", encoding="utf-8") as log:
+        proc2 = subprocess.Popen([launcher, "--port", str(p2), "--with-voice"], stdout=log, stderr=log, env=env)
+        assert wait_reset(p2)["status"] == "reset"
+        for _ in range(100):
+            if '"reason":"voice_stop"' in open(outf, encoding="utf-8").read():
+                break
+            time.sleep(0.05)
+        body = open(outf, encoding="utf-8").read()
+        assert '"reason":"voice_stop"' in body, body
+        stt_pid = int(open(pidf, encoding="utf-8").read().strip())
+        proc2.send_signal(signal.SIGTERM)
+        assert proc2.wait(timeout=5) == 0
+    try:
+        os.kill(stt_pid, 0)
+        raise AssertionError(f"orphan stt process still alive: {stt_pid}")
+    except ProcessLookupError:
+        pass
+print("PASS: virtual launcher dry-run, live sandbox, voice-stop pipeline, and clean shutdown verified")
 PY
