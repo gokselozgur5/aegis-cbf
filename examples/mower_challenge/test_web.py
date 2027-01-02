@@ -399,7 +399,7 @@ vm.runInNewContext(require("node:fs").readFileSync(0, "utf8"), {
         conn.close()
         for token in ('id="voice-transcript"', 'id="btn-voice-stop"', "Live Voice Stream (STT)"):
             self.assertIn(token, page)
-        harness = """
+        harness = _NODE_WAIT_FOR + """
 const assert = require("node:assert/strict"), vm = require("node:vm");
 const base = process.argv[1], els = new Map();
 const defaults = {"#ctrl-speed": "0.80", "#ctrl-slope": "0", "#ctrl-tilt": "0", "#ctrl-rain": "0", "#actor-kind": "child", "#cal-wet-brake": "", "#cal-tested-slope": "", "#voice-transcript": "stop"};
@@ -411,30 +411,29 @@ const getEl = (id) => {
 };
 vm.runInNewContext(require("node:fs").readFileSync(0, "utf8"), {
   document: { querySelector: getEl }, setInterval: () => 1, clearInterval() {},
-  fetch: (p, opts) => fetch(base + p, opts),
+  fetch: trackedFetch,
 });
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
-  await wait(120);
+  await waitFor(() => settled >= 2 && inflight === 0 && els.get("#btn-loop").textContent === "Pause 10 Hz");
   els.get("#btn-loop").click();
   for (const noise of ["[Music]", "[BLANK_AUDIO]", "Star.", "top."]) {
     els.get("#voice-transcript").value = noise;
-    els.get("#btn-voice-stop").click(); await wait(60);
+    await act(() => els.get("#btn-voice-stop").click());
     assert.equal(els.get("#hud-verdict").textContent, "PROCEED: clear");
   }
   els.get("#voice-transcript").value = "stop";
-  els.get("#btn-voice-stop").click(); await wait(80);
+  await act(() => els.get("#btn-voice-stop").click(), () => els.get("#hud-verdict").textContent === "STOP: voice_stop");
   assert.equal(els.get("#hud-verdict").textContent, "STOP: voice_stop");
-  els.get("#btn-step").click(); await wait(80);
+  await act(() => els.get("#btn-step").click());
   assert.equal(els.get("#hud-verdict").textContent, "STOP: voice_stop");
-  els.get("#btn-remote-resume").click(); await wait(80);
+  await act(() => els.get("#btn-remote-resume").click());
   assert.equal(els.get("#hud-verdict").textContent, "STOP: voice_stop");
-  els.get("#btn-machine-approve").click(); await wait(80);
+  await act(() => els.get("#btn-machine-approve").click(), () => els.get("#hud-verdict").textContent === "PROCEED: clear");
   assert.equal(els.get("#hud-verdict").textContent, "PROCEED: clear");
   await fetch(base + "/api/live/voice-stop", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ t_ms: 100, planned_action: { type: "beep" }, sensors: { voice_transcript: "stop" } }) });
-  els.get("#btn-step").click(); await wait(80);
+  await act(() => els.get("#btn-step").click(), () => els.get("#hud-verdict").textContent === "STOP: voice_stop");
   assert.equal(els.get("#hud-verdict").textContent, "STOP: voice_stop");
-  els.get("#btn-machine-approve").click(); await wait(80);
+  await act(() => els.get("#btn-machine-approve").click(), () => els.get("#hud-verdict").textContent === "PROCEED: clear");
   assert.equal(els.get("#hud-verdict").textContent, "PROCEED: clear");
 })().catch((e) => { console.error(e); process.exit(1); });
 """
