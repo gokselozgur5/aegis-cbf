@@ -10,10 +10,12 @@ use std::io::{self, BufRead, Write};
 use std::process::ExitCode;
 
 fn answer(guard: &mut Guard, machine: &Machine, line: &str) -> &'static str {
-    let frame = json::parse(line, machine);
-    let decision = match frame {
+    let decision = match json::parse(line, machine) {
         Some(frame) => guard.decide(&frame),
-        None => Err(guard.unreadable()),
+        None => Err(match json::salvage(line, machine) {
+            Some(frame) => guard.refuse(&frame),
+            None => guard.unreadable(),
+        }),
     };
     match decision {
         Ok(()) => "clear",
