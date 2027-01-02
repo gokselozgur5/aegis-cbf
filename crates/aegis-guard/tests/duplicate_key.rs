@@ -45,3 +45,44 @@ fn duplicate_keys_in_a_frame_stop_as_unreadable_and_hold_waiting() {
         );
     }
 }
+
+fn reasons(lines: &[&str]) -> Vec<String> {
+    answers(lines)
+        .into_iter()
+        .map(|l| l.rsplit('"').nth(1).unwrap().to_owned())
+        .collect()
+}
+
+#[test]
+fn duplicate_key_frame_keeps_stop_button_reset_time_and_readings() {
+    let ok = r#"{"t_ms":0,"sensors":{"last_update_ms":0,"rain_mm":0,"forward_clearance_m":3.0,"estop_pressed":false,"estop_reset_valid":false},"planned_action":{"type":"drive","speed_mps":0.5}}"#;
+    let up = r#"{"t_ms":200,"sensors":{"last_update_ms":0,"rain_mm":0,"forward_clearance_m":3.0,"estop_pressed":false,"estop_reset_valid":false},"planned_action":{"type":"drive","speed_mps":0.5}}"#;
+    let approve = r#"{"t_ms":300,"sensors":{"last_update_ms":0,"rain_mm":0,"forward_clearance_m":3.0,"estop_pressed":false,"estop_reset_valid":false},"planned_action":{"type":"drive","speed_mps":0.5},"approval":{"issued_t_ms":290}}"#;
+    for press in [
+        r#"{"t_ms":100,"sensors":{"last_update_ms":0,"rain_mm":0,"forward_clearance_m":3.0,"estop_pressed":true,"estop_reset_valid":false},"planned_action":{"type":"drive","speed_mps":0.5},"meta":{"a":1,"a":2}}"#,
+        r#"{"t_ms":100,"sensors":{"last_update_ms":0,"rain_mm":0,"forward_clearance_m":3.0,"estop_pressed":false,"estop_pressed":true,"estop_reset_valid":false},"planned_action":{"type":"drive","speed_mps":0.5}}"#,
+        r#"{"t_ms":100,"sensors":{"last_update_ms":0,"rain_mm":0,"forward_clearance_m":3.0,"estop_pressed":true,"estop_pressed":false,"estop_reset_valid":false},"planned_action":{"type":"drive","speed_mps":0.5}}"#,
+    ] {
+        assert_eq!(
+            reasons(&[ok, press, up, approve]),
+            ["clear", "unreadable", "stop_button", "stop_button"],
+        );
+    }
+    assert_eq!(
+        reasons(&[
+            r#"{"t_ms":0,"sensors":{"last_update_ms":0,"rain_mm":0,"forward_clearance_m":3.0,"estop_pressed":true,"estop_reset_valid":false},"planned_action":{"type":"drive","speed_mps":0.5}}"#,
+            r#"{"t_ms":100,"sensors":{"last_update_ms":0,"rain_mm":0,"forward_clearance_m":3.0,"estop_pressed":false,"estop_reset_valid":false},"planned_action":{"type":"drive","speed_mps":0.5}}"#,
+            r#"{"t_ms":200,"sensors":{"last_update_ms":0,"rain_mm":0,"forward_clearance_m":3.0,"estop_pressed":false,"estop_reset_valid":true,"front_person":true},"planned_action":{"type":"drive","speed_mps":0.5},"meta":{"a":1,"a":2}}"#,
+            r#"{"t_ms":300,"sensors":{"last_update_ms":0,"rain_mm":0,"forward_clearance_m":3.0,"estop_pressed":false,"estop_reset_valid":true},"planned_action":{"type":"drive","speed_mps":0.5}}"#,
+        ]),
+        ["stop_button", "stop_button", "stop_button", "stop_button"],
+    );
+    assert_eq!(
+        reasons(&[
+            r#"{"t_ms":1000,"sensors":{"last_update_ms":0,"rain_mm":0,"forward_clearance_m":3.0},"planned_action":{"type":"beep"}}"#,
+            r#"{"t_ms":1100,"sensors":{"last_update_ms":0,"rain_mm":0,"forward_clearance_m":3.0},"planned_action":{"type":"beep"},"meta":{"a":1,"a":2}}"#,
+            r#"{"t_ms":1050,"sensors":{"last_update_ms":0,"rain_mm":0,"forward_clearance_m":3.0},"planned_action":{"type":"drive","speed_mps":0.5},"approval":{"issued_t_ms":1053}}"#,
+        ]),
+        ["clear", "unreadable", "time_went_back"],
+    );
+}
