@@ -71,6 +71,55 @@ pub fn parse(line: &str, machine: &Machine) -> Option<Frame> {
     unique_keys(line).then(|| read(&value, machine)).flatten()
 }
 
+fn members(src: &str) -> Option<Vec<(String, &str, Value)>> {
+    let mut rest = src.trim().strip_prefix('{')?.trim_start();
+    let mut out = Vec::new();
+    while !rest.starts_with('}') {
+        let mut ks = serde_json::Deserializer::from_str(rest).into_iter::<String>();
+        let key = ks.next()?.ok()?;
+        rest = rest
+            .get(ks.byte_offset()..)?
+            .trim_start()
+            .strip_prefix(':')?;
+        let mut vs = serde_json::Deserializer::from_str(rest).into_iter::<Value>();
+        let val = vs.next()?.ok()?;
+        out.push((key, rest.get(..vs.byte_offset())?.trim(), val));
+        rest = rest.get(vs.byte_offset()..)?.trim_start();
+        rest = rest.strip_prefix(',').unwrap_or(rest).trim_start();
+    }
+    (rest == "}").then_some(out)
+}
+
+/// Extracts worst-case state from a valid JSON object that could not be parsed cleanly.
+pub fn salvage(line: &str, machine: &Machine) -> Option<Frame> {
+    let _: Value = serde_json::from_str(line).ok()?;
+    let top = members(line)?;
+    let t_ms = top
+        .iter()
+        .filter(|(k, _, _)| k == "t_ms")
+        .filter_map(|(_, _, v)| v.as_f64().filter(|x| x.is_finite()))
+        .reduce(f64::max)
+        .unwrap_or(f64::NAN);
+    let mut plans = top.iter().filter(|(k, _, _)| k == "planned_action");
+    let act = match (plans.next(), plans.next()) {
+        (Some((_, raw, Value::Object(p))), None) if unique_keys(raw) => action(p),
+        _ => Action::Unknown,
+    };
+    let (empty, mut seen) = (Object::new(), std::collections::BTreeSet::new());
+    let mut f = measured(&empty, machine, t_ms, act);
+    for (_, raw, _) in top.iter().filter(|(k, _, _)| k == "sensors") {
+        for (sk, _, sv) in members(raw).into_iter().flatten() {
+            if seen.insert(sk.clone()) {
+                if let Some(k) = kind(&sk) {
+                    f.sensors.add(k);
+                }
+            }
+            note(&mut f, &empty, &sk, &sv);
+        }
+    }
+    Some(f)
+}
+
 fn unique_keys(line: &str) -> bool {
     use std::collections::BTreeSet;
     let (bytes, mut i, mut stack) = (
