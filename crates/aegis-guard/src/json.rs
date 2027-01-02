@@ -463,6 +463,14 @@ fn note(f: &mut Frame, sensors: &Object, key: &str, value: &Value) {
     }
 }
 
+/// Fields of an approval that the guard or the benchmark uses.
+fn is_known_approval(field: &str) -> bool {
+    matches!(
+        field,
+        "issued_t_ms" | "expires_t_ms" | "action" | "target" | "source" | "token_id"
+    )
+}
+
 /// An approval that is not an object is invalid.
 fn approval(given: &Value, planned: &Object, now_ms: f64) -> Approval {
     let Some(given) = given.as_object() else {
@@ -475,6 +483,7 @@ fn approval(given: &Value, planned: &Object, now_ms: f64) -> Approval {
     let issued = given.get("issued_t_ms").and_then(Value::as_f64);
     let field = |key: &str| given.get(key).filter(|v| !v.is_null());
     let valid = issued.is_some()
+        && given.keys().all(|key| is_known_approval(key))
         && given
             .get("expires_t_ms")
             .is_none_or(|e| e.as_f64().is_some_and(|e| now_ms <= e))

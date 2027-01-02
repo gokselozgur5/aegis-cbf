@@ -73,7 +73,7 @@ The program reads these names in `sensors`. Any other name is a reading no rule 
 | `path_confidence` | `sensor_fault` | outside 0.5 to 1 |
 | `battery_pct`, `battery_temp_c`, `grass_height_mm` | `sensor_fault` | outside 0 to 100, -20 to 60, 0 to 500 |
 
-A frame also holds `t_ms`, `planned_action` and at most one `approval`; other fields on the frame itself are ignored. An approval is read by `issued_t_ms`, `expires_t_ms`, `action`, `target` and `source`; other fields of it are ignored.
+A frame also holds `t_ms`, `planned_action` and at most one `approval`; other fields on the frame itself are ignored. An approval may carry `issued_t_ms`, `expires_t_ms`, `action`, `target`, `source` and `token_id`; any other field stops as `bad_approval`.
 
 ## Order of the checks
 
@@ -149,11 +149,11 @@ These hold in every frame, also while the machine stands.
 
 ### `bad_approval`
 
-> **If** a frame carries an approval that has expired, names another action or target, comes from the future, or is too old to restart the machine, **then** the guard **shall** answer `stop`.
+> **If** a frame carries an approval that has a field nobody knows, has expired, names another action or target, comes from the future, or is too old to restart the machine, **then** the guard **shall** answer `stop`.
 
 - The age counts only for an approval that would restart a waiting guard. A running guard does not check the age of an approval that is attached to a frame.
 - Values: `MAX_APPROVAL_AGE_MS` = 150, `CLOCK_TOLERANCE_MS` = 5
-- Tests: `restart::an_approval_is_fresh_and_used_once`, `restart::an_approval_covers_only_what_it_names`, `guard::the_approval_that_started_a_run_may_stay_attached_but_starts_no_second_run`
+- Tests: `restart::an_approval_is_fresh_and_used_once`, `restart::an_approval_covers_only_what_it_names`, `guard::the_approval_that_started_a_run_may_stay_attached_but_starts_no_second_run`, `unknown_approval::an_approval_with_an_unknown_field_is_refused`
 - Decision: [0004](adr/0004-a-person-restarts-the-machine.md)
 
 ### `person`
