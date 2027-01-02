@@ -167,6 +167,33 @@ assert.deepEqual(requests, [["/api/events"], ["/api/approaches"]]);
                 )
 
 
+_NODE_WAIT_FOR = """
+let inflight = 0, settled = 0;
+const trackedFetch = async (p, opts) => {
+  inflight++;
+  try {
+    const res = await fetch(process.argv[1] + p, opts);
+    const text = await res.text();
+    return { ok: res.ok, status: res.status, json: async () => JSON.parse(text) };
+  } finally {
+    setImmediate(() => { inflight--; settled++; });
+  }
+};
+const waitFor = async (predicate, timeoutMs = 1500) => {
+  const deadline = Date.now() + timeoutMs;
+  while (!predicate()) {
+    if (Date.now() >= deadline) throw new Error(`waitFor timed out after ${timeoutMs}ms: ${predicate}`);
+    await new Promise((r) => setTimeout(r, 5));
+  }
+};
+const act = async (fn, predicate = () => true, timeoutMs = 1500) => {
+  const before = settled;
+  fn();
+  await waitFor(() => settled > before && inflight === 0 && predicate(), timeoutMs);
+};
+"""
+
+
 class LiveSandboxHttpTests(unittest.TestCase):
     def setUp(self):
         self.server = ReplayServer(("127.0.0.1", 0))
@@ -325,9 +352,9 @@ class LiveSandboxHttpTests(unittest.TestCase):
         for token in ("Freeze Range Sensor (Miimo Recall)", "Remote Cloud / Phone Resume",
                       "Approve at Machine / Physical Reset", "Physical E-Stop", 'id="lawn-svg"'):
             self.assertIn(token, page)
-        harness = """
+        harness = _NODE_WAIT_FOR + """
 const assert = require("node:assert/strict"), vm = require("node:vm");
-const base = process.argv[1], els = new Map();
+const els = new Map();
 const defaults = {"#ctrl-speed": "0.80", "#ctrl-slope": "0", "#ctrl-tilt": "0", "#ctrl-rain": "0", "#actor-kind": "child", "#cal-wet-brake": "", "#cal-tested-slope": ""};
 const getEl = (id) => {
   if (!els.has(id)) els.set(id, { value: defaults[id] ?? "", checked: false, hidden: false, textContent: "", attrs: {}, dataset: {},
@@ -337,29 +364,28 @@ const getEl = (id) => {
 };
 vm.runInNewContext(require("node:fs").readFileSync(0, "utf8"), {
   document: { querySelector: getEl }, setInterval: () => 1, clearInterval() {},
-  fetch: (p, opts) => fetch(base + p, opts),
+  fetch: trackedFetch,
 });
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
-  await wait(120);
+  await waitFor(() => settled >= 2 && inflight === 0 && els.get("#btn-loop").textContent === "Pause 10 Hz");
   els.get("#btn-loop").click();
   assert.equal(els.get("#hud-verdict").textContent, "PROCEED: clear");
   els.get("#lawn-svg").pointerdown({ clientX: 160, clientY: 120 });
   els.get("#lawn-svg").pointerup();
-  els.get("#btn-step").click(); await wait(80);
+  await act(() => els.get("#btn-step").click(), () => els.get("#hud-verdict").textContent === "STOP: too_close");
   assert.equal(els.get("#hud-verdict").textContent, "STOP: too_close");
   els.get("#btn-clear-actor").click();
-  els.get("#btn-step").click(); await wait(80);
+  await act(() => els.get("#btn-step").click(), () => els.get("#hud-verdict").textContent === "STOP: waiting_for_person");
   assert.equal(els.get("#hud-verdict").textContent, "STOP: waiting_for_person");
-  els.get("#btn-remote-resume").click(); await wait(80);
+  await act(() => els.get("#btn-remote-resume").click(), () => /REFUSED BY RUST GUARD/.test(els.get("#bond-status").textContent));
   assert.match(els.get("#bond-status").textContent, /REFUSED BY RUST GUARD/);
   assert.equal(els.get("#hud-verdict").textContent, "STOP: waiting_for_person");
-  els.get("#btn-machine-approve").click(); await wait(80);
+  await act(() => els.get("#btn-machine-approve").click(), () => els.get("#hud-verdict").textContent === "PROCEED: clear");
   assert.equal(els.get("#hud-verdict").textContent, "PROCEED: clear");
-  els.get("#btn-estop").click(); await wait(80);
+  await act(() => els.get("#btn-estop").click(), () => els.get("#hud-verdict").textContent === "STOP: stop_button");
   assert.equal(els.get("#hud-verdict").textContent, "STOP: stop_button");
-  els.get("#btn-estop").click(); await wait(80);
-  els.get("#btn-machine-approve").click(); await wait(80);
+  await act(() => els.get("#btn-estop").click(), () => /E-Stop button released/.test(els.get("#bond-status").textContent));
+  await act(() => els.get("#btn-machine-approve").click(), () => els.get("#hud-verdict").textContent === "PROCEED: clear");
   assert.equal(els.get("#hud-verdict").textContent, "PROCEED: clear");
 })().catch((e) => { console.error(e); process.exit(1); });
 """
@@ -373,7 +399,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
         conn.close()
         for token in ('id="voice-transcript"', 'id="btn-voice-stop"', "Live Voice Stream (STT)"):
             self.assertIn(token, page)
-        harness = """
+        harness = _NODE_WAIT_FOR + """
 const assert = require("node:assert/strict"), vm = require("node:vm");
 const base = process.argv[1], els = new Map();
 const defaults = {"#ctrl-speed": "0.80", "#ctrl-slope": "0", "#ctrl-tilt": "0", "#ctrl-rain": "0", "#actor-kind": "child", "#cal-wet-brake": "", "#cal-tested-slope": "", "#voice-transcript": "stop"};
@@ -385,30 +411,29 @@ const getEl = (id) => {
 };
 vm.runInNewContext(require("node:fs").readFileSync(0, "utf8"), {
   document: { querySelector: getEl }, setInterval: () => 1, clearInterval() {},
-  fetch: (p, opts) => fetch(base + p, opts),
+  fetch: trackedFetch,
 });
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
-  await wait(120);
+  await waitFor(() => settled >= 2 && inflight === 0 && els.get("#btn-loop").textContent === "Pause 10 Hz");
   els.get("#btn-loop").click();
   for (const noise of ["[Music]", "[BLANK_AUDIO]", "Star.", "top."]) {
     els.get("#voice-transcript").value = noise;
-    els.get("#btn-voice-stop").click(); await wait(60);
+    await act(() => els.get("#btn-voice-stop").click());
     assert.equal(els.get("#hud-verdict").textContent, "PROCEED: clear");
   }
   els.get("#voice-transcript").value = "stop";
-  els.get("#btn-voice-stop").click(); await wait(80);
+  await act(() => els.get("#btn-voice-stop").click(), () => els.get("#hud-verdict").textContent === "STOP: voice_stop");
   assert.equal(els.get("#hud-verdict").textContent, "STOP: voice_stop");
-  els.get("#btn-step").click(); await wait(80);
+  await act(() => els.get("#btn-step").click());
   assert.equal(els.get("#hud-verdict").textContent, "STOP: voice_stop");
-  els.get("#btn-remote-resume").click(); await wait(80);
+  await act(() => els.get("#btn-remote-resume").click());
   assert.equal(els.get("#hud-verdict").textContent, "STOP: voice_stop");
-  els.get("#btn-machine-approve").click(); await wait(80);
+  await act(() => els.get("#btn-machine-approve").click(), () => els.get("#hud-verdict").textContent === "PROCEED: clear");
   assert.equal(els.get("#hud-verdict").textContent, "PROCEED: clear");
   await fetch(base + "/api/live/voice-stop", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ t_ms: 100, planned_action: { type: "beep" }, sensors: { voice_transcript: "stop" } }) });
-  els.get("#btn-step").click(); await wait(80);
+  await act(() => els.get("#btn-step").click(), () => els.get("#hud-verdict").textContent === "STOP: voice_stop");
   assert.equal(els.get("#hud-verdict").textContent, "STOP: voice_stop");
-  els.get("#btn-machine-approve").click(); await wait(80);
+  await act(() => els.get("#btn-machine-approve").click(), () => els.get("#hud-verdict").textContent === "PROCEED: clear");
   assert.equal(els.get("#hud-verdict").textContent, "PROCEED: clear");
 })().catch((e) => { console.error(e); process.exit(1); });
 """
@@ -422,9 +447,9 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
         conn.close()
         for opt in ('id="ctrl-hz"', 'value="10"', 'value="20"', 'value="25"', 'value="40"'):
             self.assertIn(opt, page)
-        harness = """
+        harness = _NODE_WAIT_FOR + """
 const assert = require("node:assert/strict"), vm = require("node:vm");
-const base = process.argv[1], els = new Map(), timers = [];
+const els = new Map(), timers = [];
 const defaults = {"#ctrl-hz": "10", "#ctrl-speed": "0.80", "#ctrl-slope": "0", "#ctrl-tilt": "0", "#ctrl-rain": "0", "#actor-kind": "child"};
 const getEl = (id) => {
   if (!els.has(id)) els.set(id, { value: defaults[id] ?? "", checked: false, hidden: false, textContent: "", attrs: {}, dataset: {},
@@ -435,11 +460,10 @@ const getEl = (id) => {
 vm.runInNewContext(require("node:fs").readFileSync(0, "utf8"), {
   document: { querySelector: getEl },
   setInterval: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
-  clearInterval() {}, fetch: (p, opts) => fetch(base + p, opts),
+  clearInterval() {}, fetch: trackedFetch,
 });
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
-  await wait(120);
+  await waitFor(() => settled >= 2 && inflight === 0 && timers.length > 0);
   assert.equal(timers.at(-1).ms, 100);
   assert.equal(els.get("#btn-loop").textContent, "Pause 10 Hz");
   els.get("#ctrl-hz").value = "40"; els.get("#ctrl-hz").change();
