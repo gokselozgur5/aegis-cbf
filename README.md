@@ -53,6 +53,22 @@ Host adapters stay in `std` and translate live simulation, robot topics, and mic
   +----------------------------------------------------------------------------------+
 ```
 
+### Virtual runtime quick start
+
+Run the `10-40 Hz` browser sandbox (`http://127.0.0.1:8080`), the prebuilt Rust `aegis-guard` binary, and the live `whisper-stream` voice-stop pipeline with one POSIX command (zero extra Python dependencies):
+
+```sh
+./examples/virtual_runtime/run_virtual.sh --with-voice
+```
+
+Drop `--with-voice` when running without a microphone or `whisper-stream`, or pass `--dry-run` to check binary resolution offline.
+
+| Runtime adapter | Description |
+| :--- | :--- |
+| [`examples/virtual_runtime/`](examples/virtual_runtime/) | Single POSIX `sh` launcher (`run_virtual.sh`) tying the live web sandbox, JSONL replay log, Rust guard, and voice pipeline together |
+| [`examples/ros2_mower_guard/`](examples/ros2_mower_guard/) | ROS 2 Humble and Jazzy safety filter node with REP-103 quaternion attitude and an independent `50 ms` wall-clock silence watchdog |
+| [`examples/voice_stop/`](examples/voice_stop/) | Zero-Python `whisper-stream` to POSIX `filter.sh` bridge feeding heard `"stop"` frames into `aegis-guard` |
+
 ## Challenge approach
 
 ```mermaid
