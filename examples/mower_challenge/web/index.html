@@ -13,7 +13,7 @@
     <header>
       <p class="context">Aegis-CBF | Stateful Rust Guard (mower profile)</p>
       <h1>Human-AI Mobility Safety Sandbox</h1>
-      <p>Drive a real stateful Rust CBF guard at 10 Hz or audit the commit-time episode replay.</p>
+      <p>Drive a real stateful Rust CBF guard at 10 to 40 Hz or audit the commit-time episode replay.</p>
       <div class="tabs" role="tablist" aria-label="Sandbox mode">
         <button id="tab-live" role="tab" aria-selected="true" aria-controls="panel-live" type="button">Live Garden Sandbox</button>
         <button id="tab-replay" role="tab" aria-selected="false" aria-controls="panel-replay" type="button">Episode Replay</button>
@@ -56,6 +56,12 @@
               <option value="dog">Place Running Dog (1.4 m/s)</option>
             </select>
             <button id="btn-clear-actor" type="button">Clear Obstacle</button>
+            <select id="ctrl-hz" aria-label="Simulation loop rate">
+              <option value="10" selected>10 Hz</option>
+              <option value="20">20 Hz</option>
+              <option value="25">25 Hz</option>
+              <option value="40">40 Hz</option>
+            </select>
             <button id="btn-loop" type="button">Pause 10 Hz</button>
             <button id="btn-step" type="button">Step 100 ms</button>
             <button id="btn-reset-live" type="button">Reset Session</button>

@@ -101,15 +101,41 @@ def _clean_voice_frame(frame: object) -> object:
     return {**frame, "sensors": next_s}
 
 
+def _log_entry(frame: object, out: dict) -> dict:
+    d = frame if type(frame) is dict else {}
+    s = d.get("sensors") if type(d.get("sensors")) is dict else {}
+    p = d.get("planned_action") if type(d.get("planned_action")) is dict else {}
+    t_val, sv = _num(d.get("t_ms")), _num(s.get("speed_mps"))
+    t_ms = int(t_val) if (t_val is not None and t_val.is_integer()) else t_val
+    speed = sv if sv is not None else _num(p.get("speed_mps"))
+    return {"t_ms": t_ms, "decision": out["decision"], "reason": out["reason"],
+            "speed_mps": speed, "forward_clearance_m": _num(s.get("forward_clearance_m"))}
+
+
 class LiveGuardSession:
-    def __init__(self, program: str | Path | None = None):
+    def __init__(self, program: str | Path | None = None, log_path: str | Path | None = None):
         self._program = str(program) if program is not None else _guard_program()
+        self._log_path = Path(log_path) if log_path is not None else None
+        self._log: list[dict] = []
         self._lock = threading.Lock()
         self._proc: subprocess.Popen | None = None
         self._spec = _machine_spec()
         self._last_t_ms: float | None = None
         self._voice_latched = False
         self._last_ans = {"decision": "proceed", "reason": "clear", **braking_envelope(None, self._spec)}
+
+    def entries(self) -> list[dict]:
+        with self._lock:
+            return list(self._log)
+
+    def _record_unlocked(self, frame: object, out: dict) -> dict:
+        entry = _log_entry(frame, out)
+        self._log.append(entry)
+        if self._log_path is not None:
+            self._log_path.parent.mkdir(parents=True, exist_ok=True)
+            with self._log_path.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps(entry, separators=(",", ":"), allow_nan=False) + "\n")
+        return out
 
     def _close_unlocked(self) -> None:
         self._last_t_ms = None
@@ -140,6 +166,10 @@ class LiveGuardSession:
             self._close_unlocked()
             self._spec = spec
             self._last_ans = {"decision": "proceed", "reason": "clear", **braking_envelope(None, spec)}
+            self._log.clear()
+            if self._log_path is not None:
+                self._log_path.parent.mkdir(parents=True, exist_ok=True)
+                self._log_path.write_bytes(b"")
             ok = self._ensure_unlocked()
             machine = {k: v for k, v in spec.items() if k != "args"}
             return {"status": "reset" if ok else "guard_unavailable", "profile": "mower", "machine": machine}
@@ -172,7 +202,7 @@ class LiveGuardSession:
             t_val = _num(frame.get("t_ms")) if type(frame) is dict else None
             if t_val is not None:
                 self._last_t_ms = t_val
-            return self._exchange_unlocked(line, braking_envelope(frame, self._spec))
+            return self._record_unlocked(frame, self._exchange_unlocked(line, braking_envelope(frame, self._spec)))
 
     def on_voice(self, raw: bytes) -> tuple[int, dict]:
         try:
@@ -205,9 +235,15 @@ ASSETS = {
 
 
 class ReplayServer(ThreadingHTTPServer):
-    def __init__(self, address: tuple[str, int], rust_guard: Path | None = None, live_guard: Path | None = None):
+    def __init__(
+        self,
+        address: tuple[str, int],
+        rust_guard: Path | None = None,
+        live_guard: Path | None = None,
+        log_path: Path | str | None = None,
+    ):
         self.approaches = json.dumps(approach_events(rust_guard)).encode()
-        self.live = LiveGuardSession(live_guard)
+        self.live = LiveGuardSession(live_guard, log_path=log_path)
         super().__init__(address, ReplayHandler)
 
     def server_close(self) -> None:
@@ -225,7 +261,7 @@ class ReplayHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def _send_json(self, status: int, payload: dict) -> None:
+    def _send_json(self, status: int, payload: object) -> None:
         self._send_bytes(status, "application/json", json.dumps(payload, allow_nan=False).encode())
 
     def do_GET(self):
@@ -233,6 +269,8 @@ class ReplayHandler(BaseHTTPRequestHandler):
             self._send_bytes(200, "application/json", json.dumps(scenario_events()).encode())
         elif self.path == "/api/approaches":
             self._send_bytes(200, "application/json", self.server.approaches)
+        elif self.path == "/api/live/log":
+            self._send_json(200, self.server.live.entries())
         elif self.path in ASSETS:
             filename, content_type = ASSETS[self.path]
             self._send_bytes(200, content_type, (WEB / filename).read_bytes())
@@ -241,7 +279,7 @@ class ReplayHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         if self.path not in ("/api/live/reset", "/api/live/frame", "/api/live/voice-stop"):
-            self.send_error(501 if (self.path in ("/api/events", "/api/approaches") or self.path in ASSETS) else 404)
+            self.send_error(501 if (self.path in ("/api/events", "/api/approaches", "/api/live/log") or self.path in ASSETS) else 404)
             return
         raw_len = self.headers.get("Content-Length", "0").strip()
         if self.headers.get("Transfer-Encoding") or not raw_len.isdigit():
@@ -280,7 +318,8 @@ if __name__ == "__main__":
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--rust-guard", type=Path, help="trusted local mower_guard executable")
+    parser.add_argument("--log-path", type=Path, help="optional JSONL path for live session replay log")
     args = parser.parse_args()
-    with ReplayServer((args.host, args.port), args.rust_guard) as server:
+    with ReplayServer((args.host, args.port), args.rust_guard, log_path=args.log_path) as server:
         print(f"Listening on http://{args.host}:{server.server_port}", flush=True)
         server.serve_forever()

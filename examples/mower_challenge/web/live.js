@@ -10,7 +10,7 @@
     svgEnv: $("#svg-envelope"), svgMargin: $("#svg-margin"), svgLabel: $("#svg-envelope-label"),
     svgMower: $("#svg-mower"), svgBlade: $("#svg-blade"), svgActor: $("#svg-actor"),
     svgActorLabel: $("#svg-actor-label"), actorKind: $("#actor-kind"),
-    btnClear: $("#btn-clear-actor"), btnLoop: $("#btn-loop"), btnStep: $("#btn-step"),
+    btnClear: $("#btn-clear-actor"), hz: $("#ctrl-hz"), btnLoop: $("#btn-loop"), btnStep: $("#btn-step"),
     btnReset: $("#btn-reset-live"), bondStatus: $("#bond-status"),
     btnRemote: $("#btn-remote-resume"), btnApprove: $("#btn-machine-approve"), btnEstop: $("#btn-estop"),
     speed: $("#ctrl-speed"), valSpeed: $("#val-speed"), slope: $("#ctrl-slope"), valSlope: $("#val-slope"),
@@ -47,6 +47,17 @@
   }
   for (const ctrl of [ui.speed, ui.slope, ui.tilt, ui.rain]) ctrl.addEventListener("input", syncLabels);
   syncLabels();
+
+  function loopHz() {
+    const hz = ui.hz ? Number(ui.hz.value) : 10;
+    return Number.isFinite(hz) && hz >= 10 && hz <= 40 ? Math.round(hz) : 10;
+  }
+
+  function syncRateUi() {
+    const hz = loopHz(), dtMs = Math.round(1000 / hz);
+    ui.btnLoop.textContent = `${state.runningLoop ? "Pause" : "Run"} ${hz} Hz`;
+    ui.btnStep.textContent = `Step ${dtMs} ms`;
+  }
 
   function arcPath(frontPx, lenPx, halfBase, halfTip) {
     const tipX = Math.min(596, frontPx + Math.max(8, lenPx));
@@ -117,16 +128,17 @@
       ui.bondStatus.textContent = `VETOED BY RUST GUARD (${ans.reason}): Motion and cutter blade inhibited.`;
     } else {
       ui.bondStatus.dataset.tone = "ok";
-      ui.bondStatus.textContent = "Rust guard permits motion (10 Hz). Click or drag on the lawn to place a child or running dog.";
+      ui.bondStatus.textContent = `Rust guard permits motion (${loopHz()} Hz). Click or drag on the lawn to place a child or running dog.`;
     }
   }
 
   async function stepTick() {
     if (state.inFlight) return;
     state.inFlight = true;
-    state.tMs += 100;
+    const hz = loopHz(), dtMs = Math.round(1000 / hz), dtS = dtMs / 1000;
+    state.tMs += dtMs;
     if (state.actor && state.actor.kind === "dog" && state.actor.x > state.mowerX + 0.54) {
-      state.actor.x = Math.max(state.mowerX + 0.52, Number((state.actor.x - 0.14).toFixed(3)));
+      state.actor.x = Math.max(state.mowerX + 0.52, Number((state.actor.x - 1.4 * dtS).toFixed(3)));
     }
     const live = computeLiveRange();
     state.frozenRange = ui.freeze.checked ? (state.frozenRange ?? Math.min(live.rangeM, 2.5)) : null;
@@ -144,14 +156,14 @@
     };
     if (live.nearPerson && state.frozenRange === null) sensors.camera_person = true;
     const payload = { t_ms: state.tMs, sensors, planned_action: planned };
-    if (bond) payload.approval = { issued_t_ms: state.tMs - 10, source: bond, action: planned.type };
+    if (bond) payload.approval = { issued_t_ms: Math.max(0, state.tMs - 10), source: bond, action: planned.type };
     try {
       const res = await fetch("/api/live/frame", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
       const ans = await res.json();
       Object.assign(state, { decision: ans.decision, reason: ans.reason, envelopeM: ans.envelope_m, marginM: ans.margin_m, brakeMps2: ans.effective_brake_mps2 });
       if (ans.decision === "proceed") {
         if (planned.type === "blade") state.rustBladeOn = planned.state === "on";
-        else { state.actualSpeed = Number(ui.speed.value); state.mowerX += state.actualSpeed * 0.1; if (!state.actor && state.mowerX > 5.1) state.mowerX = 0.8; }
+        else { state.actualSpeed = Number(ui.speed.value); state.mowerX += state.actualSpeed * dtS; if (!state.actor && state.mowerX > 5.1) state.mowerX = 0.8; }
       } else { state.actualSpeed = 0.0; state.rustBladeOn = false; }
       updateBondNotice(bond, ans);
       renderStage(rangeM);
@@ -167,8 +179,8 @@
   function setLoop(active) {
     clearInterval(state.timer);
     state.runningLoop = active;
-    ui.btnLoop.textContent = active ? "Pause 10 Hz" : "Run 10 Hz";
-    if (active) state.timer = setInterval(stepTick, 100);
+    syncRateUi();
+    if (active) state.timer = setInterval(stepTick, Math.round(1000 / loopHz()));
   }
 
   async function resetSession(cfg) {
@@ -204,6 +216,7 @@
   }
 
   ui.btnClear.addEventListener("click", () => { state.actor = null; renderStage(state.frozenRange ?? 4.0); });
+  if (ui.hz) ui.hz.addEventListener("change", () => (state.runningLoop ? setLoop(true) : syncRateUi()));
   ui.btnLoop.addEventListener("click", () => setLoop(!state.runningLoop));
   ui.btnStep.addEventListener("click", () => { stepTick(); });
   ui.btnReset.addEventListener("click", () => { resetSession({}); });

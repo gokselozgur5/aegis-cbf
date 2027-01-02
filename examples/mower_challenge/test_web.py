@@ -1,6 +1,7 @@
 import json
 import shutil
 import subprocess
+import tempfile
 import threading
 import unittest
 from http.client import HTTPConnection
@@ -175,8 +176,16 @@ class LiveSandboxHttpTests(unittest.TestCase):
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
 
-    def post(self, path: str, body: bytes = b"", headers: dict | None = None):
-        conn = HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
+    def get(self, path: str, port: int | None = None):
+        conn = HTTPConnection("127.0.0.1", port or self.server.server_port, timeout=3)
+        try:
+            conn.request("GET", path); resp = conn.getresponse()
+            return resp.status, json.loads(resp.read())
+        finally:
+            conn.close()
+
+    def post(self, path: str, body: bytes = b"", headers: dict | None = None, port: int | None = None):
+        conn = HTTPConnection("127.0.0.1", port or self.server.server_port, timeout=3)
         try:
             hdrs = {"Content-Type": "application/json", "Content-Length": str(len(body)), **(headers or {})}
             conn.request("POST", path, body=body, headers=hdrs)
@@ -271,6 +280,41 @@ class LiveSandboxHttpTests(unittest.TestCase):
         conn.request("POST", "/api/live/unknown", body=b"{}", headers={"Content-Length": "2"})
         self.assertEqual(conn.getresponse().status, 404)
         conn.close()
+
+    def test_live_log_endpoint_jsonl_persistence_and_clean_reset(self):
+        self.assertEqual(self.get("/api/live/log"), (200, []))
+        self.frame(100)
+        self.frame(200, forward_clearance_m=0.81)
+        self.frame(300, forward_clearance_m=3.5, speed_mps=0.0)
+        self.post("/api/live/frame", b"[]")
+        expected = [
+            {"t_ms": 100, "decision": "proceed", "reason": "clear", "speed_mps": 1.0, "forward_clearance_m": 3.5},
+            {"t_ms": 200, "decision": "stop", "reason": "too_close", "speed_mps": 1.0, "forward_clearance_m": 0.81},
+            {"t_ms": 300, "decision": "stop", "reason": "waiting_for_person", "speed_mps": 0.0, "forward_clearance_m": 3.5},
+            {"t_ms": None, "decision": "stop", "reason": "unreadable", "speed_mps": None, "forward_clearance_m": None},
+        ]
+        self.assertEqual(self.get("/api/live/log"), (200, expected))
+        conn = HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
+        conn.request("POST", "/api/live/log", body=b"{}", headers={"Content-Length": "2"})
+        self.assertEqual(conn.getresponse().status, 501); conn.close()
+        self.assertEqual((self.post("/api/live/reset", b"{}")[0], self.get("/api/live/log")), (200, (200, [])))
+        with tempfile.TemporaryDirectory() as tmp:
+            log_file = Path(tmp) / "logs" / "session.jsonl"
+            srv = ReplayServer(("127.0.0.1", 0), log_path=log_file)
+            th = threading.Thread(target=lambda: srv.serve_forever(poll_interval=0.01))
+            th.start()
+            try:
+                raw = json.dumps({"t_ms": 25, "sensors": {"forward_clearance_m": 3.2, "rear_clearance_m": 3.5,
+                    "side_clearance_m": 2.0, "speed_mps": 0.8, "last_update_ms": 20.0, "blade_zone_clear": True},
+                    "planned_action": {"type": "drive", "speed_mps": 0.8}}).encode()
+                self.post("/api/live/frame", raw, port=srv.server_port)
+                lines = [json.loads(line) for line in log_file.read_text(encoding="utf-8").splitlines()]
+                self.assertEqual(lines, [{"t_ms": 25, "decision": "proceed", "reason": "clear", "speed_mps": 0.8, "forward_clearance_m": 3.2}])
+                self.assertEqual(self.get("/api/live/log", port=srv.server_port), (200, lines))
+                self.post("/api/live/reset", b"{}", port=srv.server_port)
+                self.assertEqual((log_file.read_text(encoding="utf-8"), self.get("/api/live/log", port=srv.server_port)[1]), ("", []))
+            finally:
+                srv.shutdown(); srv.server_close(); th.join()
 
     @unittest.skipUnless(shutil.which("node"), "Node is required to exercise live sandbox JavaScript")
     def test_live_js_sandbox_interacts_with_real_rust_guard(self):
@@ -369,3 +413,50 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 })().catch((e) => { console.error(e); process.exit(1); });
 """
         subprocess.run(["node", "-e", harness, f"http://127.0.0.1:{self.server.server_port}"], input=script, check=True, timeout=5)
+
+    @unittest.skipUnless(shutil.which("node"), "Node is required to exercise live sandbox JavaScript")
+    def test_live_js_configurable_10_to_40_hz_loop_populates_session_log(self):
+        conn = HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
+        conn.request("GET", "/"); page = conn.getresponse().read().decode()
+        conn.request("GET", "/live.js"); script = conn.getresponse().read()
+        conn.close()
+        for opt in ('id="ctrl-hz"', 'value="10"', 'value="20"', 'value="25"', 'value="40"'):
+            self.assertIn(opt, page)
+        harness = """
+const assert = require("node:assert/strict"), vm = require("node:vm");
+const base = process.argv[1], els = new Map(), timers = [];
+const defaults = {"#ctrl-hz": "10", "#ctrl-speed": "0.80", "#ctrl-slope": "0", "#ctrl-tilt": "0", "#ctrl-rain": "0", "#actor-kind": "child"};
+const getEl = (id) => {
+  if (!els.has(id)) els.set(id, { value: defaults[id] ?? "", checked: false, hidden: false, textContent: "", attrs: {}, dataset: {},
+    setAttribute(k, v) { this.attrs[k] = String(v); }, getBoundingClientRect: () => ({ left: 0, top: 0, width: 600, height: 240 }),
+    addEventListener(ev, fn) { this[ev] = fn; } });
+  return els.get(id);
+};
+vm.runInNewContext(require("node:fs").readFileSync(0, "utf8"), {
+  document: { querySelector: getEl },
+  setInterval: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
+  clearInterval() {}, fetch: (p, opts) => fetch(base + p, opts),
+});
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+(async () => {
+  await wait(120);
+  assert.equal(timers.at(-1).ms, 100);
+  assert.equal(els.get("#btn-loop").textContent, "Pause 10 Hz");
+  els.get("#ctrl-hz").value = "40"; els.get("#ctrl-hz").change();
+  assert.equal(timers.at(-1).ms, 25);
+  assert.equal(els.get("#btn-loop").textContent, "Pause 40 Hz");
+  assert.equal(els.get("#btn-step").textContent, "Step 25 ms");
+  await timers.at(-1).fn(); await timers.at(-1).fn();
+  assert.match(els.get("#bond-status").textContent, /40 Hz/);
+  els.get("#btn-loop").click();
+  const countAfterPause = timers.length;
+  els.get("#ctrl-hz").value = "20"; els.get("#ctrl-hz").change();
+  assert.equal(timers.length, countAfterPause);
+  assert.equal(els.get("#btn-loop").textContent, "Run 20 Hz");
+  assert.equal(els.get("#btn-step").textContent, "Step 50 ms");
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+        subprocess.run(["node", "-e", harness, f"http://127.0.0.1:{self.server.server_port}"], input=script, check=True, timeout=5)
+        status, log_entries = self.get("/api/live/log")
+        self.assertEqual((status, [e["t_ms"] for e in log_entries]), (200, [100, 125, 150]))
+        self.assertTrue(all(e["decision"] == "proceed" and e["forward_clearance_m"] == 4.0 for e in log_entries))
