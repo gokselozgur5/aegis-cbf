@@ -152,7 +152,13 @@ impl Guard {
         // Without a planned motion the machine still rolls where it was going.
         let drives = matches!(f.action, Action::Drive(_) | Action::Turn | Action::Dock(_));
         let objection = if planned < 0.0 || (!drives && (measured < 0.0 || self.planned_back)) {
+            let rolls_ahead = matches!(f.speed_mps, Sensed::Good(m) if m > ROLLING_MPS);
             self.backward_objection(f, closing, &stopping(true))
+                .or_else(|| {
+                    rolls_ahead
+                        .then(|| self.forward_objection(f, closing, &stopping(false)))
+                        .flatten()
+                })
         } else {
             // Rolling back against the plan, for example down a wet slope.
             let rolls_back = measured < -ROLLING_MPS;

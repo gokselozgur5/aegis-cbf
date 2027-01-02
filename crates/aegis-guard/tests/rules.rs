@@ -505,13 +505,13 @@ fn a_mower_that_rolls_without_a_plan_looks_where_it_rolls() {
         let behind = json!({"speed_mps": -0.3, "rear_clearance_m": 0.3});
         assert_eq!(answer(action, behind), Some(Reason::TooClose));
     }
-    // A sensor without a sign: the last planned direction counts.
+    // A positive measured speed still checks ahead, also while reversing or coasting.
     let near = json!({"forward_clearance_m": 0.33, "speed_mps": 0.3});
     let seen = [
         (r#"{"type":"drive","speed_mps":-0.3}"#, near.clone()),
         (BEEP, near.clone()),
     ];
-    assert_eq!(answers(&seen), [None; 2]);
+    assert_eq!(answers(&seen), [Some(Reason::TooClose); 2]);
     assert_eq!(answer(BEEP, near), Some(Reason::TooClose));
 }
 
