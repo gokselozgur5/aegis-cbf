@@ -174,6 +174,26 @@ class LiveGuardSession:
                 self._last_t_ms = t_val
             return self._exchange_unlocked(line, braking_envelope(frame, self._spec))
 
+    def on_voice(self, raw: bytes) -> tuple[int, dict]:
+        try:
+            payload = _parse_json(raw)
+        except (UnicodeDecodeError, ValueError, TypeError, RecursionError):
+            payload = None
+        if type(payload) is not dict:
+            return 400, {"error": "invalid_voice_payload"}
+        sensors = payload.get("sensors")
+        text = payload["voice_transcript"] if "voice_transcript" in payload else (sensors.get("voice_transcript") if type(sensors) is dict else None)
+        if type(text) is not str:
+            return 400, {"error": "invalid_voice_payload"}
+        with self._lock:
+            if not _is_voice_stop(text):
+                return 200, {"triggered": False, **self._last_ans}
+            t_ms = -0.001 if self._last_t_ms is None else round(self._last_t_ms + 0.001, 6)
+            self._last_t_ms = t_ms
+            line = json.dumps({"t_ms": t_ms, "planned_action": {"type": "beep"}, "sensors": {"voice_transcript": "stop"}}, separators=(",", ":"))
+            env = {k: self._last_ans[k] for k in ("envelope_m", "effective_brake_mps2", "margin_m")}
+            return 200, {"triggered": True, **self._exchange_unlocked(line, env)}
+
 
 MAX_BODY_BYTES = 65536
 ASSETS = {
@@ -220,7 +240,7 @@ class ReplayHandler(BaseHTTPRequestHandler):
             self.send_error(404)
 
     def do_POST(self):
-        if self.path not in ("/api/live/reset", "/api/live/frame"):
+        if self.path not in ("/api/live/reset", "/api/live/frame", "/api/live/voice-stop"):
             self.send_error(501 if (self.path in ("/api/events", "/api/approaches") or self.path in ASSETS) else 404)
             return
         raw_len = self.headers.get("Content-Length", "0").strip()
@@ -236,6 +256,10 @@ class ReplayHandler(BaseHTTPRequestHandler):
         body = self.rfile.read(length) if length else b""
         if self.path == "/api/live/frame":
             self._send_json(200, self.server.live.on_frame(body))
+            return
+        if self.path == "/api/live/voice-stop":
+            status, res = self.server.live.on_voice(body)
+            self._send_json(status, res)
             return
         try:
             cfg = _parse_json(body) if body.strip() else {}
