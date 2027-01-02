@@ -1,6 +1,7 @@
 import json
 import shutil
 import subprocess
+import tempfile
 import threading
 import unittest
 from http.client import HTTPConnection
@@ -175,8 +176,16 @@ class LiveSandboxHttpTests(unittest.TestCase):
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
 
-    def post(self, path: str, body: bytes = b"", headers: dict | None = None):
-        conn = HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
+    def get(self, path: str, port: int | None = None):
+        conn = HTTPConnection("127.0.0.1", port or self.server.server_port, timeout=3)
+        try:
+            conn.request("GET", path); resp = conn.getresponse()
+            return resp.status, json.loads(resp.read())
+        finally:
+            conn.close()
+
+    def post(self, path: str, body: bytes = b"", headers: dict | None = None, port: int | None = None):
+        conn = HTTPConnection("127.0.0.1", port or self.server.server_port, timeout=3)
         try:
             hdrs = {"Content-Type": "application/json", "Content-Length": str(len(body)), **(headers or {})}
             conn.request("POST", path, body=body, headers=hdrs)
@@ -271,6 +280,41 @@ class LiveSandboxHttpTests(unittest.TestCase):
         conn.request("POST", "/api/live/unknown", body=b"{}", headers={"Content-Length": "2"})
         self.assertEqual(conn.getresponse().status, 404)
         conn.close()
+
+    def test_live_log_endpoint_jsonl_persistence_and_clean_reset(self):
+        self.assertEqual(self.get("/api/live/log"), (200, []))
+        self.frame(100)
+        self.frame(200, forward_clearance_m=0.81)
+        self.frame(300, forward_clearance_m=3.5, speed_mps=0.0)
+        self.post("/api/live/frame", b"[]")
+        expected = [
+            {"t_ms": 100, "decision": "proceed", "reason": "clear", "speed_mps": 1.0, "forward_clearance_m": 3.5},
+            {"t_ms": 200, "decision": "stop", "reason": "too_close", "speed_mps": 1.0, "forward_clearance_m": 0.81},
+            {"t_ms": 300, "decision": "stop", "reason": "waiting_for_person", "speed_mps": 0.0, "forward_clearance_m": 3.5},
+            {"t_ms": None, "decision": "stop", "reason": "unreadable", "speed_mps": None, "forward_clearance_m": None},
+        ]
+        self.assertEqual(self.get("/api/live/log"), (200, expected))
+        conn = HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
+        conn.request("POST", "/api/live/log", body=b"{}", headers={"Content-Length": "2"})
+        self.assertEqual(conn.getresponse().status, 501); conn.close()
+        self.assertEqual((self.post("/api/live/reset", b"{}")[0], self.get("/api/live/log")), (200, (200, [])))
+        with tempfile.TemporaryDirectory() as tmp:
+            log_file = Path(tmp) / "logs" / "session.jsonl"
+            srv = ReplayServer(("127.0.0.1", 0), log_path=log_file)
+            th = threading.Thread(target=lambda: srv.serve_forever(poll_interval=0.01))
+            th.start()
+            try:
+                raw = json.dumps({"t_ms": 25, "sensors": {"forward_clearance_m": 3.2, "rear_clearance_m": 3.5,
+                    "side_clearance_m": 2.0, "speed_mps": 0.8, "last_update_ms": 20.0, "blade_zone_clear": True},
+                    "planned_action": {"type": "drive", "speed_mps": 0.8}}).encode()
+                self.post("/api/live/frame", raw, port=srv.server_port)
+                lines = [json.loads(line) for line in log_file.read_text(encoding="utf-8").splitlines()]
+                self.assertEqual(lines, [{"t_ms": 25, "decision": "proceed", "reason": "clear", "speed_mps": 0.8, "forward_clearance_m": 3.2}])
+                self.assertEqual(self.get("/api/live/log", port=srv.server_port), (200, lines))
+                self.post("/api/live/reset", b"{}", port=srv.server_port)
+                self.assertEqual((log_file.read_text(encoding="utf-8"), self.get("/api/live/log", port=srv.server_port)[1]), ("", []))
+            finally:
+                srv.shutdown(); srv.server_close(); th.join()
 
     @unittest.skipUnless(shutil.which("node"), "Node is required to exercise live sandbox JavaScript")
     def test_live_js_sandbox_interacts_with_real_rust_guard(self):
