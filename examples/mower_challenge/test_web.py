@@ -320,3 +320,52 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 })().catch((e) => { console.error(e); process.exit(1); });
 """
         subprocess.run(["node", "-e", harness, f"http://127.0.0.1:{self.server.server_port}"], input=script, check=True, timeout=5)
+
+    @unittest.skipUnless(shutil.which("node"), "Node is required to exercise live sandbox JavaScript")
+    def test_live_js_hud_streams_voice_stop_until_physical_clear(self):
+        conn = HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
+        conn.request("GET", "/"); page = conn.getresponse().read().decode()
+        conn.request("GET", "/live.js"); script = conn.getresponse().read()
+        conn.close()
+        for token in ('id="voice-transcript"', 'id="btn-voice-stop"', "Live Voice Stream (STT)"):
+            self.assertIn(token, page)
+        harness = """
+const assert = require("node:assert/strict"), vm = require("node:vm");
+const base = process.argv[1], els = new Map();
+const defaults = {"#ctrl-speed": "0.80", "#ctrl-slope": "0", "#ctrl-tilt": "0", "#ctrl-rain": "0", "#actor-kind": "child", "#cal-wet-brake": "", "#cal-tested-slope": "", "#voice-transcript": "stop"};
+const getEl = (id) => {
+  if (!els.has(id)) els.set(id, { value: defaults[id] ?? "", checked: false, hidden: false, textContent: "", attrs: {}, dataset: {},
+    setAttribute(k, v) { this.attrs[k] = String(v); }, getBoundingClientRect: () => ({ left: 0, top: 0, width: 600, height: 240 }),
+    addEventListener(ev, fn) { this[ev] = fn; } });
+  return els.get(id);
+};
+vm.runInNewContext(require("node:fs").readFileSync(0, "utf8"), {
+  document: { querySelector: getEl }, setInterval: () => 1, clearInterval() {},
+  fetch: (p, opts) => fetch(base + p, opts),
+});
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+(async () => {
+  await wait(120);
+  els.get("#btn-loop").click();
+  for (const noise of ["[Music]", "[BLANK_AUDIO]", "Star.", "top."]) {
+    els.get("#voice-transcript").value = noise;
+    els.get("#btn-voice-stop").click(); await wait(60);
+    assert.equal(els.get("#hud-verdict").textContent, "PROCEED: clear");
+  }
+  els.get("#voice-transcript").value = "stop";
+  els.get("#btn-voice-stop").click(); await wait(80);
+  assert.equal(els.get("#hud-verdict").textContent, "STOP: voice_stop");
+  els.get("#btn-step").click(); await wait(80);
+  assert.equal(els.get("#hud-verdict").textContent, "STOP: voice_stop");
+  els.get("#btn-remote-resume").click(); await wait(80);
+  assert.equal(els.get("#hud-verdict").textContent, "STOP: voice_stop");
+  els.get("#btn-machine-approve").click(); await wait(80);
+  assert.equal(els.get("#hud-verdict").textContent, "PROCEED: clear");
+  await fetch(base + "/api/live/voice-stop", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ t_ms: 100, planned_action: { type: "beep" }, sensors: { voice_transcript: "stop" } }) });
+  els.get("#btn-step").click(); await wait(80);
+  assert.equal(els.get("#hud-verdict").textContent, "STOP: voice_stop");
+  els.get("#btn-machine-approve").click(); await wait(80);
+  assert.equal(els.get("#hud-verdict").textContent, "PROCEED: clear");
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+        subprocess.run(["node", "-e", harness, f"http://127.0.0.1:{self.server.server_port}"], input=script, check=True, timeout=5)
