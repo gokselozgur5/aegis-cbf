@@ -107,8 +107,13 @@ class LiveGuardSession:
         self._lock = threading.Lock()
         self._proc: subprocess.Popen | None = None
         self._spec = _machine_spec()
+        self._last_t_ms: float | None = None
+        self._voice_latched = False
+        self._last_ans = {"decision": "proceed", "reason": "clear", **braking_envelope(None, self._spec)}
 
     def _close_unlocked(self) -> None:
+        self._last_t_ms = None
+        self._voice_latched = False
         if self._proc is not None:
             self._proc.kill()
             self._proc.communicate()
@@ -134,9 +139,28 @@ class LiveGuardSession:
         with self._lock:
             self._close_unlocked()
             self._spec = spec
+            self._last_ans = {"decision": "proceed", "reason": "clear", **braking_envelope(None, spec)}
             ok = self._ensure_unlocked()
             machine = {k: v for k, v in spec.items() if k != "args"}
             return {"status": "reset" if ok else "guard_unavailable", "profile": "mower", "machine": machine}
+
+    def _exchange_unlocked(self, line: str, env: dict) -> dict:
+        if not self._ensure_unlocked():
+            return {"decision": "stop", "reason": "guard_unavailable", **env}
+        try:
+            self._proc.stdin.write(line.encode("utf-8") + b"\n")
+            self._proc.stdin.flush()
+            ans = _parse_json(self._proc.stdout.readline())
+            if type(ans) is dict and ans.get("decision") in ("proceed", "stop") and type(ans.get("reason")) is str:
+                dec, rsn = ans["decision"], ans["reason"]
+                self._voice_latched = False if dec == "proceed" else (self._voice_latched or rsn == "voice_stop")
+                rsn = "voice_stop" if (self._voice_latched and rsn == "waiting_for_person") else rsn
+                self._last_ans = {"decision": dec, "reason": rsn, **env}
+                return dict(self._last_ans)
+        except (OSError, UnicodeDecodeError, ValueError, TypeError, RecursionError):
+            pass
+        self._close_unlocked()
+        return {"decision": "stop", "reason": "guard_unavailable", **env}
 
     def on_frame(self, raw: bytes) -> dict:
         try:
@@ -145,19 +169,10 @@ class LiveGuardSession:
         except (UnicodeDecodeError, ValueError, TypeError, RecursionError):
             frame, line = None, "unreadable"
         with self._lock:
-            env = braking_envelope(frame, self._spec)
-            if not self._ensure_unlocked():
-                return {"decision": "stop", "reason": "guard_unavailable", **env}
-            try:
-                self._proc.stdin.write(line.encode("utf-8") + b"\n")
-                self._proc.stdin.flush()
-                ans = _parse_json(self._proc.stdout.readline())
-                if type(ans) is dict and ans.get("decision") in ("proceed", "stop") and type(ans.get("reason")) is str:
-                    return {"decision": ans["decision"], "reason": ans["reason"], **env}
-            except (OSError, UnicodeDecodeError, ValueError, TypeError, RecursionError):
-                pass
-            self._close_unlocked()
-            return {"decision": "stop", "reason": "guard_unavailable", **env}
+            t_val = _num(frame.get("t_ms")) if type(frame) is dict else None
+            if t_val is not None:
+                self._last_t_ms = t_val
+            return self._exchange_unlocked(line, braking_envelope(frame, self._spec))
 
 
 MAX_BODY_BYTES = 65536
