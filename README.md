@@ -25,6 +25,50 @@ The child leaves, and the mower still waits. **Only a person lets it go on.**
 
 Written in Rust, for the [Drawerrr AI mobility safety challenge](https://www.drawerrr.com/challenge/ai-safety-and-control/autonomous-mobility-physical-ai-safety). The scene is drawn, and [the answers in its bar](docs/media/make_gif.py) come from the guard.
 
+### Layered safety architecture
+
+Host adapters stay in `std` and translate live simulation, robot topics, and microphone streams into canonical frames for the deterministic `#![no_std]` Rust guard:
+
+```text
+  std host inputs (simulation, robot bus, and speech stream)
+  +------------------------+  +--------------------------+  +------------------------+
+  | Web Sandbox            |  | ROS 2 Bridge             |  | Zero-Python Voice Stop |
+  | 10-40 Hz live sim      |  | REP-103 IMU attitude +   |  | whisper-stream ->      |
+  | + JSONL session replay |  | 50 ms silence watchdog   |  | POSIX sh/awk filter.sh |
+  +-----------+------------+  +------------+-------------+  +-----------+------------+
+              |                            |                            |
+              +----------------------------+----------------------------+
+                                           | canonical JSON frame
+                                           v
+  #![no_std] deterministic safety core (crates/aegis-guard, #![forbid(unsafe_code)])
+  +----------------------------------------+-----------------------------------------+
+  | CBF braking envelope  |  sensor age & stuck-range check  |  command/voice latch  |
+  +----------------------------------------+-----------------------------------------+
+                                           | proceed / stop + reason
+                                           v
+  machine-local physical approval handoff
+  +----------------------------------------+-----------------------------------------+
+  | Forces zero velocity and blade off on stop; stays latched until a fresh physical |
+  | reset button edge or operator approval at the machine (source="machine")         |
+  +----------------------------------------------------------------------------------+
+```
+
+### Virtual runtime quick start
+
+Run the `10-40 Hz` browser sandbox (`http://127.0.0.1:8080`), the prebuilt Rust `aegis-guard` binary, and the live `whisper-stream` voice-stop pipeline with one POSIX command (zero extra Python dependencies):
+
+```sh
+./examples/virtual_runtime/run_virtual.sh --with-voice
+```
+
+Drop `--with-voice` when running without a microphone or `whisper-stream`, or pass `--dry-run` to check binary resolution offline.
+
+| Runtime adapter | Description |
+| :--- | :--- |
+| [`examples/virtual_runtime/`](examples/virtual_runtime/) | Single POSIX `sh` launcher (`run_virtual.sh`) tying the live web sandbox, JSONL replay log, Rust guard, and voice pipeline together |
+| [`examples/ros2_mower_guard/`](examples/ros2_mower_guard/) | ROS 2 Humble and Jazzy safety filter node with REP-103 quaternion attitude and an independent `50 ms` wall-clock silence watchdog |
+| [`examples/voice_stop/`](examples/voice_stop/) | Zero-Python `whisper-stream` to POSIX `filter.sh` bridge feeding heard `"stop"` frames into `aegis-guard` |
+
 ## Challenge approach
 
 ```mermaid
