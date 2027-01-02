@@ -106,7 +106,7 @@ The other rules, in plain words. The [list of rules](docs/GUARD_RULES.md) has ev
 | an approval has expired or was given for something else | It is no approval for this |
 | a frame comes more than 300 ms after the last one, with the mower settings | Silence is not permission |
 
-After a stop, only a fresh approval given at the machine or a new press of the reset button starts it again. The stop button needs the reset button. An approval from before the stop does not count, and neither does a reset button that was held down all along. An approval that does not say where it was given counts as given at the machine, so a real mower has to fill that in.
+After a stop, only a fresh approval given at the machine or a new press of the reset button starts it again. The stop button needs the reset button. An approval from before the stop does not count, and neither does a reset button that was held down all along; on `mower`, the reset button also has to be reported as `false` before its first press counts, whereas `unnamed` accepts a first `true` when the button was never reported before. An approval that does not say where it was given counts as given at the machine, so a real mower has to fill that in.
 
 A turn keeps 0.1 m instead of the margin of 0.3 m. A dock move up to 0.3 m/s with the blade off keeps none, or the mower could never reach its charger. A mower parked within 0.1 m of a fence or dock cannot start the blades and waits for a person.
 
@@ -129,6 +129,7 @@ One braking rule serves every machine. Each machine supplies its own braking, to
 | When nothing reports the weather | counts as wet | counts as dry |
 | Longest silence | 300 ms | not known (margin counts up to 0.4 s) |
 | A turn needs to know what is ahead | yes | no |
+| A first reset press needs a prior `false` reading | yes | no |
 
 The benchmark does not say which machine a case belongs to, so its runs use `unnamed`, which expects a frame at least every 0.4 s. A real mower must use `mower`. `AEGIS_MACHINE=mower` selects it.
 

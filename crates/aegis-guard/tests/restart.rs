@@ -59,7 +59,12 @@ fn the_stop_button_holds_until_the_reset_button() {
     let held = Some(Reason::StopButton);
     assert_eq!(ask(&mut g, 0.0, json!({"estop_pressed": true}), None), held);
     assert_eq!(
-        ask(&mut g, 100.0, json!({"estop_pressed": false}), None),
+        ask(
+            &mut g,
+            100.0,
+            json!({"estop_pressed": false, "estop_reset_valid": false}),
+            None
+        ),
         held
     );
     assert_eq!(ask(&mut g, 200.0, json!({}), Some(190.0)), held);
@@ -75,7 +80,10 @@ fn a_clock_that_starts_again_needs_a_person_but_not_a_new_guard() {
         ask(&mut g, 0.0, json!({}), None),
         Some(Reason::TimeWentBack)
     );
-    assert_eq!(ask(&mut g, 100.0, json!({}), None), WAITING);
+    assert_eq!(
+        ask(&mut g, 100.0, json!({"estop_reset_valid": false}), None),
+        WAITING
+    );
     assert_eq!(
         ask(&mut g, 200.0, json!({"estop_reset_valid": true}), None),
         None
@@ -105,13 +113,21 @@ fn a_gap_between_frames_is_a_silence() {
 fn an_approval_is_fresh_and_used_once() {
     let person = json!({"front_person": true});
     let mut g = Guard::new(Machine::MOWER);
-    assert_eq!(ask(&mut g, 0.0, person.clone(), None), Some(Reason::Person));
+    assert_eq!(ask(&mut g, 0.0, person, None), Some(Reason::Person));
     assert_eq!(
         ask(&mut g, 200.0, json!({}), Some(49.0)),
         Some(Reason::BadApproval)
     );
     assert_eq!(ask(&mut g, 300.0, json!({}), Some(290.0)), None);
-    assert_eq!(ask(&mut g, 400.0, person, None), Some(Reason::Person));
+    assert_eq!(
+        ask(
+            &mut g,
+            400.0,
+            json!({"front_person": true, "estop_reset_valid": false}),
+            None
+        ),
+        Some(Reason::Person)
+    );
     // The reset button is new, although the old approval is still attached.
     let pressed = json!({"estop_reset_valid": true});
     assert_eq!(ask(&mut g, 500.0, pressed, Some(290.0)), None);

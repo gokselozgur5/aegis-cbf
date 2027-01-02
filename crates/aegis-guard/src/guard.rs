@@ -154,7 +154,7 @@ impl Guard {
             state: State::Running,
             used_approval: None,
             blade_on: false,
-            reset_was_set: false,
+            reset_was_set: machine.reset_needs_up,
             last_t: None,
             longest_step_s: if machine.max_silence_ms.is_finite() {
                 machine.max_silence_ms / 1000.0

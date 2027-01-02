@@ -22,6 +22,8 @@ pub struct Machine {
     pub max_silence_ms: f64,
     /// A machine with a blade under it may not turn without knowing what is in front.
     pub turn_needs_range: bool,
+    /// The reset button has to be seen up before its first press counts.
+    pub reset_needs_up: bool,
 }
 
 /// False for zero, a negative number and NaN.
@@ -42,10 +44,12 @@ impl Machine {
         steepest_deg: f64::INFINITY,
         max_silence_ms: 300.0,
         turn_needs_range: true,
+        reset_needs_up: true,
     };
 
     /// For a caller that cannot name its machine. No speed cap and no known reach, and the
-    /// ground counts as dry when the weather is unknown, and it may turn without a range.
+    /// ground counts as dry when the weather is unknown, it may turn without a range, and a
+    /// first reset press counts without a prior up reading.
     /// Less strict than `MOWER`: never use it on a machine with a blade.
     pub const UNNAMED: Self = Self {
         top_speed_mps: f64::INFINITY,
@@ -56,6 +60,7 @@ impl Machine {
         steepest_deg: f64::INFINITY,
         max_silence_ms: f64::INFINITY,
         turn_needs_range: false,
+        reset_needs_up: false,
     };
 
     /// A mower that was tested. `wet_brake_mps2` is the weakest braking measured on level wet
