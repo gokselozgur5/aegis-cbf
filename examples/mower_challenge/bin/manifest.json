@@ -1,11 +1,11 @@
 {
   "programs": {
-    "aegis-guard-darwin-aarch64": "d6631f2e5b4330643b042c9cd66fff15865421952f1c4e1b76bc9d1b431addef",
-    "aegis-guard-darwin-x86_64": "cba7aeb233d5cb70720416d1e201214349472be38ac7f345db29bd45909737bc",
-    "aegis-guard-linux-aarch64": "44392c85a2489842b696b22fd030ba22afe12f7cf9396aa066848e6e88c186d3",
-    "aegis-guard-linux-x86_64": "dab45004abcadb59fc435e01ce5db5989b6309653b54ac0427fc7879166c7db2",
-    "aegis-guard-windows-x86_64.exe": "6a2e9dc4839058ccfba3db42b94ae6c140147e188709707a56bb0e849518edce"
+    "aegis-guard-darwin-aarch64": "7d67710fb827518e7f0a225d2ef641124c1781234e19e04cb42e68438eb33f4a",
+    "aegis-guard-darwin-x86_64": "393253d8b69c64a55c7e8ee8b45f6e2887b15f26d92e39ede4d8fb74f15eae30",
+    "aegis-guard-linux-aarch64": "8b9fb592529d172c8240644e6f6715e059994e6c6012dac88efc43bde2f1d9bf",
+    "aegis-guard-linux-x86_64": "471677cc486dcfbbae99dc07bebe433118dcad850e82e949f1766ad6199e17a4",
+    "aegis-guard-windows-x86_64.exe": "810c281a7273d42ebe0d231cd0a3b6044a7333ac3e518d59288b5d4e77fcb4f7"
   },
-  "source": "466707f73e643a049a0ace3a3528b7c413d2559c763f5263c900e23af34a6f62",
+  "source": "bef2e6f6903beaa8cd82ab4eca2bdddae9cab28e1ce53ed9dbad7a8c7bb6f839",
   "toolchain": "1.100.0"
 }
