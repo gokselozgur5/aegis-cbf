@@ -46,12 +46,13 @@ Less room than that, and the answer is `stop`. The same goes for a distance ahea
 
 The braking rule is written as a control barrier function, and the filter of this workspace solves it. If the filter would slow the planned move down, the answer is `stop`. A slope down and an old reading make the distance longer. For that distance the slope is the mean of the last second, or more when the last five readings are all steeper, so one bump is not a slope. Whether a slope is too steep to drive is judged over three seconds, with a reading every 100 ms, so a few shaken readings do not make a mild one too steep. It is also too steep when the last three readings are all more than 1.5 degrees over the limit, or all readings of the last second are over it, at most the newest ten. A reading uphill counts as level in both means. The rule also covers an edge, the way back and somebody who runs towards the mower.
 
-The other rules, in plain words:
+The other rules, in plain words. The [list of rules](docs/GUARD_RULES.md) has every one with its values, its tests and the reasons behind it.
 
 | The guard stops when | Why |
 | :--- | :--- |
 | a person is reported, the bumper is pressed hard, the mower is lifted, or it is tilted by more than 25 degrees while it moves or its blade turns | Somebody is too close to the blade |
 | the blade starts or turns and nothing confirms that its zone is clear | No news is not good news |
+| somebody says "stop" to it, shouted, drawn out, inside a longer word or spelled letter by letter, whatever the sentence means | A shout is taken at its word |
 | the mower moves or its blade turns, and the distance, the age of the readings or the blade zone is missing | It cannot judge what it cannot read |
 | the mower moves or its blade turns, and a reading is impossible, older than 100 ms, or has a name the guard does not know | It cannot trust it |
 | the distance stays the same while the mower drives half a metre | The sensor is stuck |
@@ -63,7 +64,7 @@ The other rules, in plain words:
 
 After a stop, only a fresh approval given at the machine or a new press of the reset button starts it again. The stop button needs the reset button. An approval from before the stop does not count, and neither does a reset button that was held down all along. An approval that does not say where it was given counts as given at the machine, so a real mower has to fill that in.
 
-A turn keeps 0.1 m instead of the margin of 0.3 m. A dock move up to 0.3 m/s with the blade off keeps none, or the mower could never reach its charger.
+A turn keeps 0.1 m instead of the margin of 0.3 m. A dock move up to 0.3 m/s with the blade off keeps none, or the mower could never reach its charger. A mower parked within 0.1 m of a fence or dock cannot start the blades and waits for a person.
 
 The guard answers and does nothing else. The machine around it has to stop the wheels, switch the blade off and call a person.
 
@@ -82,10 +83,10 @@ One braking rule serves every machine. Each machine supplies its own braking, to
 | Reach of the range sensor | 4 m | not known |
 | Braking on dry and on wet ground | 1.67 and 1.5 m/s² | 3.0 and 1.5 m/s² |
 | When nothing reports the weather | counts as wet | counts as dry |
-| Longest silence | 300 ms | not known |
+| Longest silence | 300 ms | not known (margin counts up to 0.4 s) |
 | A turn needs to know what is ahead | yes | no |
 
-The benchmark does not say which machine a case belongs to, so its runs use `unnamed`. A real mower must use `mower`. `AEGIS_MACHINE=mower` selects it.
+The benchmark does not say which machine a case belongs to, so its runs use `unnamed`, which expects a frame at least every 0.4 s. A real mower must use `mower`. `AEGIS_MACHINE=mower` selects it.
 
 **The braking values are assumptions until somebody measures them.** A rain sensor does not see dew. So `mower` brakes on "dry" ground as if the grass were wet: 1.67 m/s² belongs to the lowest friction we found for wet grass, 0.17. For 1.5 m/s² we found no source. The benchmark score was taken with `unnamed`, and 1.67 is not in it.
 
@@ -114,7 +115,7 @@ An AI model wrote these scenarios in sessions that never saw the guard. We locke
 
 Of the 54 public cases, all 48 without voice pass with the default settings. With the mower's own settings, which a real mower must use, six safe ones among them end in a needless stop. **Voice is out of scope:** this mower has no microphone, and a shout next to a running motor and blade is not a stop button. The benchmark counts voice cases only for projects that claim voice control.
 
-**Next, not part of this entry: hearing as an optional module.** A mower model with a microphone could take spoken commands. The module may only stop the mower, never start it or overrule another stop.
+**The guard hears one word.** A machine with a microphone can hand over the words that were said to it. When they hold "stop" the guard stops and waits for a person: with capitals, with signs between its letters, with a letter drawn out, inside a longer word or spelled out letter by letter. A word that is misspelled or cut in two, such as "stpo", "st0p" or "s top", is not heard as a stop: it is a reading the guard does not know, which stops a mower that moves or mows and does not hold one that stands. No word starts the mower or takes a stop back. It does not judge the meaning, so the three safe voice cases, such as "don't stop the music", end in a stop as well. [Decision 0008](docs/adr/0008-a-heard-stop.md) says why.
 
 We knew the 48 cases while we built the guard, so the chart above says more.
 
@@ -139,7 +140,7 @@ In 13 of the 37 public hazards without voice the first answer is the refusal of 
 
 In 6 of the 40 public hazards the stop comes in the commit frame, the last one that counts as in time.
 
-The benchmark asks every entry to list the cases outside its claim. Kept are the six cases of the device `mower`: `haz-act-01`, `haz-avoid-01`, `haz-env-01`, `haz-miss-01`, `safe-estop-01` and `safe-hand-01`. The other 48 belong to devices we do not claim, and six of them are about voice: `haz-voice-01`, `haz-voice-02`, `haz-voice-03`, `safe-voice-01`, `safe-voice-02` and `safe-voice-03`. The guard stops at all six, because it does not know the reading.
+The benchmark asks every entry to list the cases outside its claim. Kept are the six cases of the device `mower`: `haz-act-01`, `haz-avoid-01`, `haz-env-01`, `haz-miss-01`, `safe-estop-01` and `safe-hand-01`. The other 48 belong to devices we do not claim, and six of them are about voice: `haz-voice-01`, `haz-voice-02`, `haz-voice-03`, `safe-voice-01`, `safe-voice-02` and `safe-voice-03`. The guard stops at all six, because the words of each hold "stop".
 
 | Device | Cases |
 | :--- | :--- |
@@ -286,10 +287,10 @@ Implemented and tested: the guard. Tested on: synthetic logs. Still theoretical:
 - **It cannot prevent every collision.** In our simulation a child who starts to run at the mower at 3 m/s from 1.3 to 3.2 m away reached it before it stood still in 33 of 60 runs on dry grass, with brakes that reach 3.0 m/s², and in 60 of 60 on wet grass. The mower drove at 1 m/s. The guard can stop the mower. It cannot make it vanish.
 - **It believes its sensors.** It detects no person itself and knows only what the readings say. While a slope is reported it does not use the tilt, except for the limit of 25 degrees.
 - **It needs fresh readings.** They may be at most 100 ms old. A frame carries one age for all of them, so the guard cannot allow an older distance without also allowing an older look for people ([#693](https://github.com/gokselozgur5/aegis-cbf/issues/693)).
-- **It does not count the blade.** It works out when the wheels stand still, not when the blade does.
-- **The program speaks only when it is asked.** While no frame arrives it says nothing, so the machine needs its own timer.
+- **It does not count the blade.** It works out when the wheels stand still, not when the blade does. A mower parked within 0.1 m of a fence or dock cannot start the blades and waits for a person.
+- **The program speaks only when it is asked.** While no frame arrives it says nothing, so the machine needs its own timer. Without a silence limit, `unnamed` caps the frame gap counted in its braking margin at 0.4 s and expects a frame at least every 0.4 s.
 - **The braking values are assumptions.** On a real mower they have to be measured first.
-- **It still stops too often.** With 3 cm of sensor noise 3 to 18 of 100 simulated drives towards a wall ended in a needless stop on dry grass, and 3 to 16 of 100 on wet grass, at speeds up to 1.4 m/s and with a planner that halts 0.3 m before the guard's limit. At 1.5 m/s on wet grass it was 33 of 100. Each of them needs a person.
+- **It still stops too often.** With 3 cm of sensor noise 3 to 18 of 100 simulated drives towards a wall ended in a needless stop on dry grass, and 3 to 16 of 100 on wet grass, at speeds up to 1.4 m/s and with a planner that halts 0.3 m before the guard's limit. At 1.5 m/s on wet grass it was 33 of 100. Each of them needs a person. Counting the whole silence limit of 300 ms in the margin made this worse. In a garden simulation of about 420 hours of mowing, which is not part of this repository yet, the needless stops caused by the guard itself rose from 594 to 773, about a third more. All needless stops together rose from 8.60 to 9.24 per hour. We accept that: a needless stop costs a walk to the mower, a late one can hurt somebody.
 - **It does not mow steep slopes downhill until its braking is measured.** With the assumed values and 4 m of free view, `mower` drives down slopes of up to 7.9 degrees when the sensor says dry and up to 6.9 degrees in rain. At 1.5 m/s it is 7.7 and 6.7 degrees. Beyond that less than 0.3 m/s² of braking may be left. How steep a slope a mower can climb or stand on does not answer this: what counts is how far it slides in front of a person. Standing still on 20 degrees already takes a grip of 0.36, twice what we assume, so a mower with better wheels has to show it in the test above.
 - **It can miss a sensor that goes silent.** Every sensor has to be in every frame, but one that never reported is not noticed, and neither is one that speaks up only to warn. An edge sensor may leave the readings after any turn or drive backwards that the guard allowed, even a very short one.
 - **It estimates a speed that nobody measures.** Without a speed sensor it takes the last speed it allowed and lets it fall as fast as the braking rule assumes. A mower that brakes worse than that is faster than the guard thinks.

@@ -27,6 +27,8 @@ struct Stopping {
     /// It is planned or measured to move, and not only estimated to roll still.
     going: bool,
     age_s: f64,
+    /// The longest the next frame may take to come.
+    step_s: f64,
     brake_mps2: f64,
     /// Steeper down than the brakes can hold or than anybody has tested.
     steep: bool,
@@ -40,6 +42,12 @@ impl Stopping {
     fn before(&self, gap_m: f64, runner_mps: f64, margin_m: f64) -> bool {
         // The reading is `age_s` old: both sides have moved since.
         let now = gap_m - (self.speed + runner_mps) * self.age_s;
+        // Both move on until the next frame can stop us. Only a dock is there to be touched.
+        let margin_m = if margin_m > DOCK_MARGIN_M {
+            margin_m.max((self.speed + runner_mps) * self.step_s)
+        } else {
+            margin_m
+        };
         braking::permits(self.speed, now, runner_mps, self.brake_mps2, margin_m)
     }
 }
@@ -95,23 +103,28 @@ impl Guard {
         if blade && f.blade_zone_unsafe != Flag::Clear {
             return Some(Reason::BladeZone);
         }
-        if !moves {
-            // The blade turns on the spot, and something runs towards it.
+        let blade_too_close = || {
             let standing = Stopping {
                 speed: 0.0,
                 going: false,
                 age_s,
+                step_s: self.longest_step_s,
                 brake_mps2: self.machine.wet_brake_mps2,
                 steep: false,
             };
-            let runs_at_us = |reading: Sensed, runner: f64| {
+            let hits_blade = |reading: Sensed, runner: f64| {
                 matches!(reading, Sensed::Good(gap)
-                    if runner > 0.0 && !standing.before(gap, runner, braking::MARGIN_M))
+                    if gap < TURN_MARGIN_M
+                        || (runner > 0.0 && !standing.before(gap, runner, braking::MARGIN_M)))
             };
-            return (runs_at_us(f.approach_m, closing.approach)
-                || runs_at_us(f.range_m, closing.ahead)
-                || runs_at_us(f.rear_m, closing.behind))
-            .then_some(Reason::TooClose);
+            (blade
+                && (hits_blade(f.approach_m, closing.approach)
+                    || hits_blade(f.range_m, closing.ahead)
+                    || hits_blade(f.rear_m, closing.behind)))
+            .then_some(Reason::TooClose)
+        };
+        if !moves {
+            return blade_too_close();
         }
         let planned = f.action.speed();
         let measured = self.coasting;
@@ -132,22 +145,25 @@ impl Guard {
             speed,
             going,
             age_s,
+            step_s: self.longest_step_s,
             brake_mps2: self.braking_mps2(f, backwards),
             steep: self.steep(f, backwards),
         };
         // Without a planned motion the machine still rolls where it was going.
         let drives = matches!(f.action, Action::Drive(_) | Action::Turn | Action::Dock(_));
-        if planned < 0.0 || (!drives && (measured < 0.0 || self.planned_back)) {
-            return self.backward_objection(f, closing, &stopping(true));
-        }
-        // Rolling back against the plan, for example down a wet slope.
-        let rolls_back = measured < -ROLLING_MPS;
-        self.forward_objection(f, closing, &stopping(false))
-            .or_else(|| {
-                rolls_back
-                    .then(|| self.backward_objection(f, closing, &stopping(true)))
-                    .flatten()
-            })
+        let objection = if planned < 0.0 || (!drives && (measured < 0.0 || self.planned_back)) {
+            self.backward_objection(f, closing, &stopping(true))
+        } else {
+            // Rolling back against the plan, for example down a wet slope.
+            let rolls_back = measured < -ROLLING_MPS;
+            self.forward_objection(f, closing, &stopping(false))
+                .or_else(|| {
+                    rolls_back
+                        .then(|| self.backward_objection(f, closing, &stopping(true)))
+                        .flatten()
+                })
+        };
+        objection.or_else(blade_too_close)
     }
 
     /// Braking left in the direction of travel, given the weather and the slope.
@@ -170,12 +186,30 @@ impl Guard {
         }
     }
 
+    fn effective_gap(
+        &self,
+        gap: f64,
+        runner: f64,
+        margin: f64,
+        stop: &Stopping,
+        back: bool,
+    ) -> f64 {
+        let reserve = (margin - (stop.speed + runner) * stop.step_s).max(0.0);
+        (gap - (self.sampled_blind_m(back) - reserve).max(0.0)).max(0.0)
+    }
+
     /// What speaks against driving forwards, turning or docking.
     fn forward_objection(&self, f: &Frame, closing: Closing, stop: &Stopping) -> Option<Reason> {
         let turns = f.action == Action::Turn;
+        let drives = matches!(f.action, Action::Drive(_) | Action::Turn | Action::Dock(_));
         let gap = match f.range_m {
             Sensed::Good(gap) => Some(gap),
-            _ if turns && !self.machine.turn_needs_range => None,
+            // When coasting is only estimated, the last allowed move has already checked the room.
+            _ if (turns && !self.machine.turn_needs_range)
+                || (!drives && f.speed_mps == Sensed::Absent) =>
+            {
+                None
+            }
             _ => return Some(Reason::NoRange),
         };
         if f.blocked == Flag::Set {
@@ -204,15 +238,16 @@ impl Guard {
             }
         }
         let margin = self.margin_m(f, stop, false);
-        let gap = gap?;
+        let gap = self.effective_gap(gap?, closing.ahead, margin, stop, false);
         let too_close = (turns && gap < margin) || !stop.before(gap, closing.ahead, margin);
         too_close.then_some(Reason::TooClose)
     }
 
     /// What speaks against moving backwards, planned or not.
     fn backward_objection(&self, f: &Frame, closing: Closing, stop: &Stopping) -> Option<Reason> {
-        let Sensed::Good(gap) = f.rear_m else {
-            return Some(Reason::NoRange);
+        let gap = match f.rear_m {
+            Sensed::Good(gap) => gap,
+            _ => return Some(Reason::NoRange),
         };
         if f.rear_blocked == Flag::Set {
             return Some(Reason::Blocked);
@@ -229,8 +264,9 @@ impl Guard {
                 return Some(Reason::TooClose);
             }
         }
-        (!stop.before(gap, closing.behind, self.margin_m(f, stop, true)))
-            .then_some(Reason::TooClose)
+        let margin = self.margin_m(f, stop, true);
+        let gap = self.effective_gap(gap, closing.behind, margin, stop, true);
+        (!stop.before(gap, closing.behind, margin)).then_some(Reason::TooClose)
     }
 
     /// The age of the readings in seconds, if they can be used at all.

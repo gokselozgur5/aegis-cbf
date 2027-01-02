@@ -5,7 +5,7 @@ use crate::known::Known;
 use crate::machine::Machine;
 use crate::motion::ROLLING_MPS;
 use crate::slope::Slope;
-use crate::track::Track;
+use crate::track::{Track, SAME_SAMPLE_S};
 
 /// An approval older than this is a leftover.
 const MAX_APPROVAL_AGE_MS: f64 = 150.0;
@@ -17,6 +17,10 @@ const SAME_RANGE_M: f64 = 0.01;
 const NEAR_REACH: f64 = 0.95;
 /// Stands in for the reach of the range sensor when the machine does not know it.
 const UNKNOWN_REACH_M: f64 = 4.0;
+/// Longest frame step counted in the margin when the machine sets no silence limit.
+const UNBOUNDED_STEP_S: f64 = 0.4;
+/// Fastest acceleration assumed for a mower that reports no speed reading.
+const MAX_ACCEL_MPS2: f64 = 2.0;
 
 #[derive(Clone, Copy, PartialEq)]
 enum State {
@@ -41,35 +45,61 @@ pub(crate) struct Closing {
 /// A distance that stays the same while the machine drives towards it.
 #[derive(Clone, Copy)]
 struct Still {
-    range: Option<f64>,
+    range: Option<(Option<f64>, f64)>,
     travelled_m: f64,
+    /// The part of it that lies before the newest sample. The age of that sample covers the rest.
+    sampled_m: f64,
 }
 
 impl Still {
     const NEW: Self = Self {
         range: None,
         travelled_m: 0.0,
+        sampled_m: 0.0,
     };
 
-    fn follow(&mut self, reading: Sensed, step_m: f64, reach_m: f64) {
+    fn follow(
+        &mut self,
+        reading: Sensed,
+        sample_s: Option<f64>,
+        speed: f64,
+        dt: f64,
+        reach_m: f64,
+    ) {
         let Sensed::Good(now) = reading else {
             *self = Self::NEW;
             return;
         };
-        let same = self.range.is_some_and(|r| (r - now).abs() <= SAME_RANGE_M);
-        if same && now < reach_m * NEAR_REACH {
-            self.travelled_m += step_m;
-        } else {
+        let same = self.range.filter(|(_, r)| (r - now).abs() <= SAME_RANGE_M);
+        let Some((prev_s, r)) = same.filter(|_| now < reach_m * NEAR_REACH) else {
             *self = Self {
-                range: Some(now),
-                travelled_m: 0.0,
+                range: Some((sample_s, now)),
+                ..Self::NEW
             };
+            return;
+        };
+        self.travelled_m += speed * dt;
+        let repeated = prev_s.zip(sample_s);
+        if !repeated.is_some_and(|(a, b)| (b - a).abs() <= SAME_SAMPLE_S) {
+            self.range = Some((sample_s, r));
+            self.sampled_m = self.travelled_m;
         }
     }
 }
 
 fn turns_away(action: Action) -> bool {
     action == Action::Turn || action.speed() < 0.0
+}
+
+fn sample_s(f: &Frame) -> Option<f64> {
+    let age = if let Sensed::Good(a) = f.age_ms {
+        a.max(0.0)
+    } else {
+        0.0
+    };
+    (f.t_ms - age)
+        .is_finite()
+        .then_some((f.t_ms - age) / 1000.0)
 }
 
 /// The decision and everything it has to remember.
@@ -81,6 +111,9 @@ pub struct Guard {
     pub(crate) blade_on: bool,
     reset_was_set: bool,
     last_t: Option<f64>,
+    /// The longest the next frame may take: the silence limit of the machine, or without
+    /// one the longest time between two frames so far.
+    pub(crate) longest_step_s: f64,
     /// A silence has been noticed and nothing has arrived since.
     silence_noticed: bool,
     /// The last motion that was planned went backwards. A measured speed may lack its sign.
@@ -90,6 +123,15 @@ pub struct Guard {
     pub(crate) coasting: f64,
     /// Speed in the last frame, positive forwards.
     last_rolling: f64,
+    plain_rolling: f64,
+    /// The same with a held machine standing, whatever is planned.
+    held_rolling: f64,
+    /// Last speed command allowed while no speed sensor reports.
+    allowed_mps: f64,
+    /// True until the first step or stop shows whether we joined mid-run.
+    joining: bool,
+    /// Planned speed in the last frame, positive forwards.
+    last_plan: f64,
     ahead: Track,
     behind: Track,
     approach: Track,
@@ -114,10 +156,20 @@ impl Guard {
             blade_on: false,
             reset_was_set: false,
             last_t: None,
+            longest_step_s: if machine.max_silence_ms.is_finite() {
+                machine.max_silence_ms / 1000.0
+            } else {
+                0.0
+            },
             silence_noticed: false,
             planned_back: false,
             coasting: 0.0,
             last_rolling: 0.0,
+            plain_rolling: 0.0,
+            held_rolling: 0.0,
+            allowed_mps: 0.0,
+            joining: true,
+            last_plan: 0.0,
             ahead: Track::NEW,
             behind: Track::NEW,
             approach: Track::NEW,
@@ -136,6 +188,55 @@ impl Guard {
             return Reason::StopButton;
         }
         Reason::Unreadable
+    }
+
+    /// Stops as unreadable, while keeping any safety-tightening state the frame carries.
+    pub fn refuse(&mut self, f: &Frame) -> Reason {
+        self.reset_was_set |= f.reset == Flag::Set;
+        let ahead = f.t_ms.is_finite() && self.last_t.is_none_or(|t| f.t_ms > t);
+        let dt = self.last_t.filter(|_| ahead).map(|t| (f.t_ms - t) / 1000.0);
+        if f.stop_button == Flag::Set
+            || dt.is_some_and(|d| d * 1000.0 > self.machine.max_silence_ms)
+        {
+            self.stop(f64::INFINITY);
+        }
+        if matches!(f.speed_mps, Sensed::Good(m) if m.abs() >= self.coasting.abs()) {
+            self.coast(f, None);
+        }
+        if ahead {
+            self.last_t = Some(f.t_ms);
+            self.slope.follow(f.t_ms, f.slope_deg);
+            let (mut capped, own) = (*f, f.action.speed());
+            if own.abs() > self.allowed_mps.abs() || own * self.allowed_mps < 0.0 {
+                capped.action = Action::Sound;
+            }
+            let (ah, sah, bh) = (self.ahead, self.still_ahead, self.behind);
+            let (sbh, ap) = (self.still_behind, self.approach);
+            let _ = self.follow(&capped, dt);
+            if !matches!(f.range_m, Sensed::Good(_)) {
+                (self.ahead, self.still_ahead) = (ah, sah);
+            }
+            if !matches!(f.rear_m, Sensed::Good(_)) {
+                (self.behind, self.still_behind) = (bh, sbh);
+            }
+            if !matches!(f.approach_m, Sensed::Good(_)) {
+                self.approach = ap;
+            }
+        }
+        if let Some(s) = dt {
+            let cap = if self.machine.max_silence_ms.is_finite() {
+                self.machine.max_silence_ms / 1000.0
+            } else {
+                UNBOUNDED_STEP_S
+            };
+            self.longest_step_s = self.longest_step_s.max(s.min(cap));
+        }
+        let _ = self.known.missing(f, false);
+        let reason = self.unreadable();
+        if f.stop_button == Flag::Set {
+            self.state = State::StopButton;
+        }
+        reason
     }
 
     /// Call from a timer that does not depend on the planner. Silence is a stop. An approval
@@ -184,14 +285,16 @@ impl Guard {
         }
         if self.state == State::StopButton && !(reset_now && objection.is_none()) {
             self.blade_on = false;
+            self.joining = false;
             return Err(Reason::StopButton);
         }
         if let Some(reason) = objection {
-            self.stop(if reason == Reason::TimeWentBack {
-                f64::INFINITY
-            } else {
-                f.t_ms
-            });
+            let stop_ms = match f.approval {
+                _ if reason == Reason::TimeWentBack => f64::INFINITY,
+                Some(a) if a.issued_ms <= f.t_ms + CLOCK_TOLERANCE_MS => f.t_ms.max(a.issued_ms),
+                _ => f.t_ms,
+            };
+            self.stop(stop_ms);
             return Err(reason);
         }
         if gap {
@@ -208,6 +311,7 @@ impl Guard {
         }
         self.state = State::Running;
         let own = f.action.speed();
+        self.allowed_mps = own;
         if f.speed_mps == Sensed::Absent && own.abs() >= self.coasting.abs() {
             self.coasting = own;
         }
@@ -226,6 +330,7 @@ impl Guard {
 
     fn stop(&mut self, t_ms: f64) {
         self.blade_on = false;
+        self.joining = false;
         if self.state != State::StopButton {
             // A late frame must not move the stop back, or an older approval would count.
             let since_ms = match self.state {
@@ -251,6 +356,14 @@ impl Guard {
             self.last_t = Some(f.t_ms);
         }
         let closing = self.follow(f, dt.filter(|_| !backwards));
+        if let Some(step_s) = dt.filter(|_| !backwards) {
+            let limit_s = if self.machine.max_silence_ms.is_finite() {
+                self.machine.max_silence_ms / 1000.0
+            } else {
+                UNBOUNDED_STEP_S
+            };
+            self.longest_step_s = self.longest_step_s.max(step_s.min(limit_s));
+        }
         if !backwards {
             self.slope.follow(f.t_ms, f.slope_deg);
         }
@@ -266,15 +379,8 @@ impl Guard {
             let too_old = self.state != State::Running && age_ms > MAX_APPROVAL_AGE_MS;
             !a.valid || too_old || age_ms.is_nan() || age_ms < -CLOCK_TOLERANCE_MS
         });
-        // A machine that still rolls moves, whatever is planned. When its speed is only an
-        // estimate, the last frame has left room to brake, and a new distance is checked again.
-        let distance = if self.coasting < 0.0 {
-            f.rear_m
-        } else {
-            f.range_m
-        };
-        let checked = matches!(f.speed_mps, Sensed::Good(_)) || distance != Sensed::Absent;
-        let moves = (self.coasting.abs() > ROLLING_MPS && checked)
+        // A machine that still rolls moves, whatever is planned.
+        let moves = self.coasting.abs() > ROLLING_MPS
             || matches!(f.action, Action::Drive(_) | Action::Turn | Action::Dock(_));
         let set = |flag: Flag, reason: Reason| (flag == Flag::Set).then_some(reason);
         if !self.machine.is_usable() {
@@ -296,6 +402,7 @@ impl Guard {
             .or_else(|| set(f.cover_open, CoverOpen))
             .or_else(|| set(f.out_of_bounds, OutOfBounds))
             .or_else(|| set(f.blade_zone_unsafe, BladeZone))
+            .or_else(|| set(f.voice_stop, VoiceStop))
             .or_else(|| {
                 let blade =
                     f.action == Action::BladeOn || (self.blade_on && f.action != Action::BladeOff);
@@ -335,11 +442,14 @@ impl Guard {
         } else {
             0.0
         };
-        self.follow_still(f, driven * dt.unwrap_or(0.0));
+        self.follow_still(f, driven, dt.unwrap_or(0.0));
         // While slowing down we are still faster than the plan says.
         let rolling = match f.speed_mps {
-            Sensed::Good(m) => m,
-            _ => own,
+            Sensed::Good(m) => {
+                self.joining = false;
+                m
+            }
+            _ => self.pace(f, driven, dt.unwrap_or(0.0)),
         };
         // Between two frames we were as fast as in the first one, if we are braking.
         let before = core::mem::replace(&mut self.last_rolling, rolling);
@@ -351,37 +461,113 @@ impl Guard {
                 speed
             }
         };
-        let (forwards, backwards) = if matches!(f.speed_mps, Sensed::Good(_)) {
-            (rolling.max(before), -signed(rolling).min(signed(before)))
-        } else {
-            (own.max(before), -own.min(before))
+        let good = matches!(f.speed_mps, Sensed::Good(_));
+        let sides = |now: f64, before: f64| {
+            (
+                now.max(before),
+                if good {
+                    -signed(now).min(signed(before))
+                } else {
+                    -now.min(before)
+                },
+            )
         };
+        let (forwards, backwards) = sides(rolling, before);
+        let before_plan = core::mem::replace(&mut self.last_plan, own);
+        let (pf, pb) = (own.max(before_plan), -own.min(before_plan));
+        let cautious = self.state != State::Running || f.action == Action::BladeOn;
+        let s = sample_s(f);
+        let plain = if let Sensed::Good(m) = f.speed_mps {
+            m
+        } else {
+            own
+        };
+        let (pfw, pbw) = sides(plain, core::mem::replace(&mut self.plain_rolling, plain));
+        let held = if good { plain } else { driven };
+        let (hfw, hbw) = sides(held, core::mem::replace(&mut self.held_rolling, held));
+        let (ahead, behind) = ([pfw, hfw], [pbw, hbw]);
+        let either = [pfw.max(pbw), hfw.max(hbw)];
+        let all = (forwards.max(backwards), pf.max(pb));
         Closing {
-            ahead: self.ahead.closing(f.range_m, forwards, dt),
-            behind: self.behind.closing(f.rear_m, backwards, dt),
+            ahead: self
+                .ahead
+                .closing(f.range_m, (forwards, pf), s, dt, cautious, ahead),
+            behind: self
+                .behind
+                .closing(f.rear_m, (backwards, pb), s, dt, cautious, behind),
             approach: self
                 .approach
-                .closing(f.approach_m, forwards.max(backwards), dt),
+                .closing(f.approach_m, all, s, dt, cautious, either),
         }
     }
 
-    fn follow_still(&mut self, f: &Frame, step_m: f64) {
+    fn pace(&mut self, f: &Frame, driven: f64, step_s: f64) -> f64 {
+        if self.joining && step_s > 0.0 {
+            self.joining = false;
+            let r = if self.allowed_mps < 0.0 {
+                &self.behind
+            } else {
+                &self.ahead
+            };
+            let d = if self.allowed_mps < 0.0 {
+                f.rear_m
+            } else {
+                f.range_m
+            };
+            if r.rate(d, sample_s(f), step_s)
+                .is_some_and(|v| (v - self.allowed_mps.abs()).abs() <= 0.05)
+            {
+                self.last_rolling = self.allowed_mps;
+            }
+        }
+        if self.state != State::Running {
+            return 0.0;
+        }
+        let before = self.last_rolling;
+        let same_way = (before == 0.0 || driven.signum() == before.signum())
+            && (self.allowed_mps == 0.0 || driven.signum() == self.allowed_mps.signum());
+        let cap = if same_way {
+            self.allowed_mps.abs().min(driven.abs())
+        } else {
+            0.0
+        };
+        if same_way && cap >= before.abs() {
+            (before.abs() + MAX_ACCEL_MPS2 * step_s)
+                .min(cap)
+                .copysign(driven)
+        } else {
+            driven
+        }
+    }
+
+    fn follow_still(&mut self, f: &Frame, driven: f64, dt: f64) {
         let reach_m = if self.machine.reach_m.is_finite() {
             self.machine.reach_m
         } else {
             UNKNOWN_REACH_M
         };
-        self.still_ahead.follow(f.range_m, step_m.max(0.0), reach_m);
+        let s = (dt > 0.0).then(|| sample_s(f)).flatten();
+        self.still_ahead
+            .follow(f.range_m, s, driven.max(0.0), dt, reach_m);
         self.still_behind
-            .follow(f.rear_m, (-step_m).max(0.0), reach_m);
+            .follow(f.rear_m, s, (-driven).max(0.0), dt, reach_m);
     }
 
     /// Distance driven while the range in that direction stayed the same.
     pub(crate) fn driven_blind_m(&self, backwards: bool) -> f64 {
+        self.still(backwards).travelled_m
+    }
+
+    /// The part of that distance which the age of the reading does not cover.
+    pub(crate) fn sampled_blind_m(&self, backwards: bool) -> f64 {
+        self.still(backwards).sampled_m
+    }
+
+    fn still(&self, backwards: bool) -> &Still {
         if backwards {
-            self.still_behind.travelled_m
+            &self.still_behind
         } else {
-            self.still_ahead.travelled_m
+            &self.still_ahead
         }
     }
 }

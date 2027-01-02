@@ -74,7 +74,7 @@ fn frame(i: u32, sensors: &str, action: &str) -> String {
 
 #[test]
 fn an_edge_is_braked_for_like_a_wall() {
-    // 1.2 m/s dry needs 0.3 + 0.24 + 0.431 = 0.971 m. Frame i reads 2.0 - 0.12 i, so frame 9 (0.92 m) is the first below.
+    // 1.2 m/s dry needs 0.36 + 0.24 + 0.431 = 1.031 m. Frame i reads 2.0 - 0.12 i, so frame 9 (0.92 m) is the first below.
     let run = |s: fn(f64) -> String| {
         first_stop((0..15).map(|i| {
             frame(

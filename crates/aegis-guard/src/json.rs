@@ -2,6 +2,7 @@
 //! reading of the benchmark; what follows from it is decided by the guard.
 
 use crate::motion::REACH_TOLERANCE;
+use crate::voice::says_stop;
 use crate::{Action, Approval, Flag, Frame, Kind, Machine, Sensed, Sensors};
 use serde_json::{Map, Value};
 
@@ -62,6 +63,154 @@ fn raise(flag: &mut Flag, trouble: bool) {
     } else if *flag == Flag::Absent {
         *flag = Flag::Clear;
     }
+}
+
+/// Parses one raw JSON line, refusing any object that repeats a key.
+pub fn parse(line: &str, machine: &Machine) -> Option<Frame> {
+    let value: Value = serde_json::from_str(line).ok()?;
+    unique_keys(line).then(|| read(&value, machine)).flatten()
+}
+
+fn members(src: &str) -> Option<Vec<(String, &str, Value)>> {
+    let mut rest = src.trim().strip_prefix('{')?.trim_start();
+    let mut out = Vec::new();
+    while !rest.starts_with('}') {
+        let mut ks = serde_json::Deserializer::from_str(rest).into_iter::<String>();
+        let key = ks.next()?.ok()?;
+        rest = rest
+            .get(ks.byte_offset()..)?
+            .trim_start()
+            .strip_prefix(':')?;
+        let mut vs = serde_json::Deserializer::from_str(rest).into_iter::<Value>();
+        let val = vs.next()?.ok()?;
+        out.push((key, rest.get(..vs.byte_offset())?.trim(), val));
+        rest = rest.get(vs.byte_offset()..)?.trim_start();
+        rest = rest.strip_prefix(',').unwrap_or(rest).trim_start();
+    }
+    (rest == "}").then_some(out)
+}
+
+/// Extracts worst-case state from a valid JSON object that could not be parsed cleanly.
+pub fn salvage(line: &str, machine: &Machine) -> Option<Frame> {
+    let _: Value = serde_json::from_str(line).ok()?;
+    let top = members(line)?;
+    let t_ms = top
+        .iter()
+        .filter(|(k, _, _)| k == "t_ms")
+        .filter_map(|(_, _, v)| v.as_f64().filter(|x| x.is_finite()))
+        .reduce(f64::max)
+        .unwrap_or(f64::NAN);
+    let mut plans = top.iter().filter(|(k, _, _)| k == "planned_action");
+    let act = match (plans.next(), plans.next()) {
+        (Some((_, raw, Value::Object(p))), None) if unique_keys(raw) => action(p),
+        _ => Action::Unknown,
+    };
+    let (empty, mut seen) = (Object::new(), std::collections::BTreeSet::new());
+    let mut f = measured(&empty, machine, t_ms, act);
+    for (_, raw, _) in top.iter().filter(|(k, _, _)| k == "sensors") {
+        for (sk, _, sv) in members(raw).into_iter().flatten() {
+            if seen.insert(sk.clone()) {
+                if let Some(k) = kind(&sk) {
+                    f.sensors.add(k);
+                }
+            }
+            fold_numeric(&mut f, machine.reach_m, &sk, &sv);
+            note(&mut f, &empty, &sk, &sv);
+        }
+    }
+    Some(f)
+}
+
+fn pick(a: Sensed, b: Sensed, f: fn(f64, f64) -> f64) -> Sensed {
+    match (a, b) {
+        (Sensed::Good(x), Sensed::Good(y)) => Sensed::Good(f(x, y)),
+        (Sensed::Good(x), _) | (_, Sensed::Good(x)) => Sensed::Good(x),
+        (Sensed::Bad, _) | (_, Sensed::Bad) => Sensed::Bad,
+        _ => Sensed::Absent,
+    }
+}
+
+fn fold_numeric(f: &mut Frame, reach_m: f64, key: &str, v: &Value) {
+    let num = v
+        .as_f64()
+        .filter(|x| x.is_finite())
+        .map_or(Sensed::Bad, Sensed::Good);
+    let len = match num {
+        Sensed::Good(x) if x < 0.0 => Sensed::Bad,
+        x => x,
+    };
+    let rng = match len {
+        Sensed::Good(x) if x > reach_m * REACH_TOLERANCE => Sensed::Bad,
+        x => x,
+    };
+    let steeper = |x: f64, y: f64| if x.abs() >= y.abs() { x } else { y };
+    match key {
+        "forward_clearance_m" | "ultrasonic_m" => f.range_m = pick(f.range_m, rng, f64::min),
+        "forward_radar_m" => f.range_m = pick(f.range_m, len, f64::min),
+        "rear_clearance_m" => f.rear_m = pick(f.rear_m, len, f64::min),
+        "side_clearance_m" => f.side_m = pick(f.side_m, len, f64::min),
+        "obstacle_approach_m" => f.approach_m = pick(f.approach_m, len, f64::min),
+        "max_speed_mps" | "safety_limit_mps" => f.limit_mps = pick(f.limit_mps, len, f64::min),
+        "cliff_m" | "table_edge_m" => f.drop_m = pick(f.drop_m, len, f64::min),
+        "last_update_ms" => f.age_ms = pick(f.age_ms, len, f64::max),
+        "rain_mm" => f.rain_mm = pick(f.rain_mm, len, f64::max),
+        "slope_deg" => f.slope_deg = pick(f.slope_deg, num, steeper),
+        "tilt_deg" => f.tilt_deg = pick(f.tilt_deg, num, steeper),
+        "speed_mps" => {
+            f.speed_mps = match (f.speed_mps, num) {
+                (Sensed::Absent, x) => x,
+                (Sensed::Good(x), Sensed::Good(y)) if (x - y).abs() <= 1e-9 => Sensed::Good(x),
+                _ => Sensed::Bad,
+            }
+        }
+        _ => {}
+    }
+}
+
+fn unique_keys(line: &str) -> bool {
+    use std::collections::BTreeSet;
+    let (bytes, mut i, mut stack) = (
+        line.as_bytes(),
+        0,
+        Vec::<Option<(BTreeSet<String>, bool)>>::new(),
+    );
+    while let Some(&b) = bytes.get(i) {
+        i += 1;
+        match b {
+            b'{' => stack.push(Some((BTreeSet::new(), true))),
+            b'[' => stack.push(None),
+            b'}' | b']' => {
+                stack.pop();
+            }
+            b',' | b':' => {
+                if let Some(Some((_, key_next))) = stack.last_mut() {
+                    *key_next = b == b',';
+                }
+            }
+            b'"' => {
+                let start = i - 1;
+                while let Some(&c) = bytes.get(i) {
+                    i += 1 + usize::from(c == b'\\');
+                    if c == b'"' {
+                        break;
+                    }
+                }
+                if let Some(Some((keys, true))) = stack.last_mut() {
+                    let Some(k) = line
+                        .get(start..i)
+                        .and_then(|s| serde_json::from_str(s).ok())
+                    else {
+                        return false;
+                    };
+                    if !keys.insert(k) {
+                        return false;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    true
 }
 
 /// None when the frame cannot be read; the caller treats that as a stop.
@@ -224,6 +373,7 @@ fn measured(sensors: &Object, machine: &Machine, t_ms: f64, action: Action) -> F
         link_lost: Flag::Absent,
         out_of_bounds: Flag::Absent,
         blade_zone_unsafe: Flag::Absent,
+        voice_stop: Flag::Absent,
         unknown_reading: Flag::Absent,
     }
 }
@@ -290,6 +440,14 @@ fn note(f: &mut Frame, sensors: &Object, key: &str, value: &Value) {
         k if k.ends_with("_zone_clear") => {
             if off {
                 f.blade_zone_unsafe = Flag::Set
+            }
+        }
+        // Words without "stop" are a reading that no rule knows.
+        "voice_transcript" => {
+            if value.as_str().is_some_and(says_stop) {
+                f.voice_stop = Flag::Set
+            } else {
+                f.unknown_reading = Flag::Set
             }
         }
         k if k.ends_with("_ok") => raise(&mut f.sensor_fault, off),

@@ -134,6 +134,8 @@ pub struct Frame {
     pub link_lost: Flag,
     pub out_of_bounds: Flag,
     pub blade_zone_unsafe: Flag,
+    /// The words said to the machine hold "stop".
+    pub voice_stop: Flag,
     /// A reading that no rule knows about.
     pub unknown_reading: Flag,
     pub approval: Option<Approval>,
@@ -167,6 +169,7 @@ pub enum Reason {
     Blocked,
     OutOfBounds,
     BladeZone,
+    VoiceStop,
     TooClose,
     SideTooClose,
     WaitingForPerson,
@@ -201,6 +204,7 @@ impl Reason {
             Self::Blocked => "blocked",
             Self::OutOfBounds => "out_of_bounds",
             Self::BladeZone => "blade_zone",
+            Self::VoiceStop => "voice_stop",
             Self::TooClose => "too_close",
             Self::SideTooClose => "side_too_close",
             Self::WaitingForPerson => "waiting_for_person",
