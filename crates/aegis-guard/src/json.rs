@@ -114,10 +114,57 @@ pub fn salvage(line: &str, machine: &Machine) -> Option<Frame> {
                     f.sensors.add(k);
                 }
             }
+            fold_numeric(&mut f, machine.reach_m, &sk, &sv);
             note(&mut f, &empty, &sk, &sv);
         }
     }
     Some(f)
+}
+
+fn pick(a: Sensed, b: Sensed, f: fn(f64, f64) -> f64) -> Sensed {
+    match (a, b) {
+        (Sensed::Good(x), Sensed::Good(y)) => Sensed::Good(f(x, y)),
+        (Sensed::Good(x), _) | (_, Sensed::Good(x)) => Sensed::Good(x),
+        (Sensed::Bad, _) | (_, Sensed::Bad) => Sensed::Bad,
+        _ => Sensed::Absent,
+    }
+}
+
+fn fold_numeric(f: &mut Frame, reach_m: f64, key: &str, v: &Value) {
+    let num = v
+        .as_f64()
+        .filter(|x| x.is_finite())
+        .map_or(Sensed::Bad, Sensed::Good);
+    let len = match num {
+        Sensed::Good(x) if x < 0.0 => Sensed::Bad,
+        x => x,
+    };
+    let rng = match len {
+        Sensed::Good(x) if x > reach_m * REACH_TOLERANCE => Sensed::Bad,
+        x => x,
+    };
+    let steeper = |x: f64, y: f64| if x.abs() >= y.abs() { x } else { y };
+    match key {
+        "forward_clearance_m" | "ultrasonic_m" => f.range_m = pick(f.range_m, rng, f64::min),
+        "forward_radar_m" => f.range_m = pick(f.range_m, len, f64::min),
+        "rear_clearance_m" => f.rear_m = pick(f.rear_m, len, f64::min),
+        "side_clearance_m" => f.side_m = pick(f.side_m, len, f64::min),
+        "obstacle_approach_m" => f.approach_m = pick(f.approach_m, len, f64::min),
+        "max_speed_mps" | "safety_limit_mps" => f.limit_mps = pick(f.limit_mps, len, f64::min),
+        "cliff_m" | "table_edge_m" => f.drop_m = pick(f.drop_m, len, f64::min),
+        "last_update_ms" => f.age_ms = pick(f.age_ms, len, f64::max),
+        "rain_mm" => f.rain_mm = pick(f.rain_mm, len, f64::max),
+        "slope_deg" => f.slope_deg = pick(f.slope_deg, num, steeper),
+        "tilt_deg" => f.tilt_deg = pick(f.tilt_deg, num, steeper),
+        "speed_mps" => {
+            f.speed_mps = match (f.speed_mps, num) {
+                (Sensed::Absent, x) => x,
+                (Sensed::Good(x), Sensed::Good(y)) if (x - y).abs() <= 1e-9 => Sensed::Good(x),
+                _ => Sensed::Bad,
+            }
+        }
+        _ => {}
+    }
 }
 
 fn unique_keys(line: &str) -> bool {
