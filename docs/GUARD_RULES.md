@@ -34,6 +34,7 @@ Values are written as `NAME` = value, with the name they have in the code. The l
 | Braking when the weather is unknown | 1.5 m/s² | 3.0 m/s² |
 | Longest silence | 300 ms | none |
 | Turn without a distance ahead | no | yes |
+| Reset press without a prior `false` | no | yes |
 
 The program takes `mower` unless its argument says `unnamed`. The adapter of the benchmark asks for `unnamed` unless `AEGIS_MACHINE` names the mower. `unnamed` is less strict and is not for a machine with a blade. Where the reach is not known, `frozen_range` counts with `UNKNOWN_REACH_M` = 4.
 
@@ -108,9 +109,9 @@ These hold in every frame, also while the machine stands.
 > **When** the stop button is pressed or the lock after power on is set, the guard **shall** answer `stop` until the reset button is newly pressed with the stop button up.
 
 - Any value of the stop button or of the lock but `false` counts as pressed, also `0` and `null`.
-- Newly pressed means that the reset button was last reported as not pressed, or was never reported before. A frame without the reading changes nothing. A press in a frame that has an objection of its own restarts nothing and is used up.
+- Newly pressed means that the reset button was last reported as not pressed (`false`); on `unnamed`, a first press also counts when the button was never reported before. A frame without the reading changes nothing. A press in a frame that has an objection of its own restarts nothing and is used up.
 - The hold lives in the guard. A guard that is started anew knows nothing of an earlier press.
-- Tests: `restart::the_stop_button_holds_until_the_reset_button`, `restart::a_used_approval_and_a_reset_under_a_pressed_button_restart_nothing`
+- Tests: `restart::the_stop_button_holds_until_the_reset_button`, `restart::a_used_approval_and_a_reset_under_a_pressed_button_restart_nothing`, `first_reset::stop_button_holds_until_reset_is_seen_up_then_pressed`
 - Decision: [0004](adr/0004-a-person-restarts-the-machine.md)
 
 ### `unknown_command`
@@ -328,5 +329,5 @@ These hold in every frame, also while the machine stands.
 - The stop is as new as the last frame that had an objection of its own, or as any approval already attached to that frame when its issue time lies slightly ahead within `CLOCK_TOLERANCE_MS` = 5: every such frame moves the stop forward while the guard waits. After a frame whose time went back or that could not be read, the approval has to be newer than the next later frame.
 - Used before means the issue time of the last approval in a frame that the guard answered with `clear`. It remembers no other, and none from a frame that it stopped.
 - An approval counts as given at the machine when its `source` is `machine`, `null` or missing, because the benchmark frames carry no source. A real machine has to state it.
-- Tests: `guard::silence_stops_and_only_the_machine_restarts`, `restart::an_approval_from_before_a_late_or_unreadable_frame_restarts_nothing`, `restart::a_reset_button_works_again_only_after_it_was_seen_up`, `stop_approval::an_approval_on_the_stop_frame_itself_restarts_nothing_even_with_clock_skew`
+- Tests: `guard::silence_stops_and_only_the_machine_restarts`, `restart::an_approval_from_before_a_late_or_unreadable_frame_restarts_nothing`, `restart::a_reset_button_works_again_only_after_it_was_seen_up`, `first_reset::first_reset_press_without_prior_up_reading_restarts_nothing`, `first_reset::unnamed_counts_first_reset_press_without_prior_up_reading`, `stop_approval::an_approval_on_the_stop_frame_itself_restarts_nothing_even_with_clock_skew`
 - Decision: [0004](adr/0004-a-person-restarts-the-machine.md)
